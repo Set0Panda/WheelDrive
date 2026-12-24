@@ -10,7 +10,7 @@ import { FreeDrive } from './free.js';
 import { TownView } from './townview.js';
 import { City, CityGps, CityTraffic } from './city.js';
 import { CityView } from './cityview.js';
-import { Exam, FAULTS, verdict } from './exam.js';
+import { Exam, FAULTS, LESSONS, lessonFor, verdict } from './exam.js';
 import { GRIP, needs, settle } from './weather.js';
 import { Gps, ICON, PLACES } from './gps.js';
 import { Crash } from './crash.js';
@@ -25,7 +25,7 @@ let town = new Town(), roads = town.asTrack(), traffic = new Traffic(town), gps 
 const exam = new Exam(town, traffic), car = new Car(roads); let free = new FreeDrive(town, traffic, exam);
 const CITIES = { castellon: 'Castellón de la Plana', valencia: 'Valencia' }, realms = { town: { town, roads, traffic, gps, crash, free, view: null } };
 S.city = CITIES[S.city] ? S.city : 'town';
-const HIST = 'wheeldrive.tests.v1';
+const HIST = 'wheeldrive.tests.v1', LESS = 'wheeldrive.lessons.v1';
 let game = null, faultT = 0; // game: null, 'test' or 'free'
 const inTown = () => game === 'test' || game === 'free';
 const STEP = 1 / 240;
@@ -136,7 +136,7 @@ function startTest() {
   place(); traffic.count = NORMAL; // a test always has the same traffic
   resume(); wait = 0; car.track = roads;
   mend(); gps.go('none');
-  exam.start(car, { exam: S.test.mode === 'exam', minutes: +S.test.min });
+  exam.start(car, { exam: S.test.mode === 'exam', minutes: +S.test.min, lesson: S.test.mode });
   putCar(exam.safe); traffic.reset(car); world.snapCamera(); acc = 0; showHud(); say(exam.exam ? '' : WARN[scene.sky] || '', 5);
 }
 function startFree() {
@@ -160,17 +160,24 @@ exam.onFault = (f) => {
   if (exam.exam) return;
   const b = document.createElement('b'); b.textContent = `${SEV[f.sev]}: ${f.en}`; $('xFault').replaceChildren(b, f.tip); $('xFault').className = f.sev; $('xFault').hidden = false; faultT = 6;
 };
+exam.onDrill = (clean, L) => say(clean ? `Clean ${L.one}: ${L.ok} of ${L.goal}` : `That ${L.one} had a mistake. Try another one.`, 3);
 exam.onEnd = (why, v) => {
-  const test = exam.exam, done = why === 'end' || why === 'fail', el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
-  $('rTitle').textContent = !done ? 'Session ended early' : v.pass ? 'Apto: you would pass' : 'No apto: you would fail';
+  const L = exam.lesson, next = lessonFor(exam.faults.map((f) => f.id)), done = why === 'end' || why === 'fail';
+  if (L && L.ok >= L.goal) { try { const d = lessons(); d[L.id] = (d[L.id] || 0) + 1; localStorage.setItem(LESS, JSON.stringify(d)); } catch { /* private mode */ } }
+  practise($('rLesson'), next, 'Practise this next: ');
+  const test = exam.exam, el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  $('rTitle').textContent = L ? L.ok >= L.goal ? `Lesson complete: ${L.name}` : `Lesson stopped: ${L.name}` : !done ? 'Session ended early' : v.pass ? 'Apto: you would pass' : 'No apto: you would fail';
   const seen = exam.looks[1] ? ` You used the look buttons before ${exam.looks[0]} of ${exam.looks[1]} manoeuvres; this is a tip, not a fault, because the game cannot see your eyes.` : '';
-  $('rSum').textContent = `${v.E} eliminatoria${v.E === 1 ? '' : 's'}, ${v.D} deficiente${v.D === 1 ? '' : 's'}, ${v.L} leve${v.L === 1 ? '' : 's'} in ${clock(exam.time)} and ${(exam.dist / 1000).toFixed(1)} km.${seen}`;
+  $('rSum').textContent = `${L ? `${L.ok} clean out of ${L.tries}. ` : ''}${v.E} eliminatoria${v.E === 1 ? '' : 's'}, ${v.D} deficiente${v.D === 1 ? '' : 's'}, ${v.L} leve${v.L === 1 ? '' : 's'} in ${clock(exam.time)} and ${(exam.dist / 1000).toFixed(1)} km.${seen}`;
   $('rList').replaceChildren(...(exam.faults.length ? exam.faults.map((f) => { const a = el('article', f.sev), d = el('div'); d.append(el('b', '', f.es), el('p', '', `${f.en}. ${f.tip}`), el('p', '', `DGT criteria ${f.ref}`)); a.append(el('span', 'sev', SEV[f.sev]), d, el('time', '', clock(f.t))); return a; }) : [el('p', '', 'No faults recorded.')]));
   if (done) { const h = history(); h.push({ d: Date.now(), test, min: S.test.min, pass: v.pass, n: [v.E, v.D, v.L], ids: exam.faults.map((f) => f.id) }); try { localStorage.setItem(HIST, JSON.stringify(h.slice(-20))); } catch { /* private mode */ } }
   game = null; setMode('report'); $('rDone').focus();
   if (S.test.voice && !muted && done) speak(v.pass ? 'Enhorabuena, está usted apto.' : 'Lo siento, no apto.', S.volume);
 };
 const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+function lessons() { try { return JSON.parse(localStorage.getItem(LESS)) || {}; } catch { return {}; } }
+function practise(b, id, text) { b.hidden = !id; if (!id) return; b.textContent = text + LESSONS[id].name; b.onclick = () => { S.test.mode = id; input.save(); startTest(); }; }
+function showMode() { const L = LESSONS[S.test.mode]; $('tMode').value = S.test.mode; $('tMinRow').hidden = !!L; $('tNote').hidden = !L; if (L) { const n = lessons()[S.test.mode]; $('tNote').textContent = `The examiner keeps bringing you back to the same skill until you have done ${L.goal} without a mistake. Mistakes here do not count towards your test results.${n ? ` You have finished this lesson ${n === 1 ? 'once' : `${n} times`}.` : ''}`; } }
 function history() { try { const h = JSON.parse(localStorage.getItem(HIST)); return Array.isArray(h) ? h : []; } catch { return []; } }
 function button(k) { return input.pad ? buttonName(input.pad, input.profile.buttons[k]).replace(/^(Right|Left)/, (w) => w.toLowerCase()) : 'not set'; }
 const keyNames = () => ({ ...(input.pad ? { lights: button('lights'), wipers: button('wipers'), left: button('indLeft'), right: button('indRight'), hand: button('handbrake'), up: button('shiftUp'), down: button('shiftDown') } : { lights: 'L', wipers: 'K', left: 'Z', right: 'X', hand: 'Space', up: 'E key', down: 'Q key' }), on: { lights: beams, wipers } });
@@ -181,6 +188,7 @@ function openTest() {
   const h = history(), by = {}; h.forEach((x) => x.ids?.forEach((i) => { by[i] = (by[i] || 0) + 1; }));
   const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([i, c]) => `${FAULTS[i]?.[2]} (${c})`);
   $('tHist').textContent = h.length ? `Last ${h.length} sessions: ${h.filter((x) => x.pass).length} passed.${top.length ? ` Most common mistakes: ${top.join(', ')}.` : ''}` : '';
+  practise($('tWeak'), lessonFor(h.slice(-6).flatMap((x) => x.ids || [])), 'Practise my weak spot: '); showMode();
   setMode('test'); $('tGo').focus({ preventScroll: true });
 }
 
@@ -207,7 +215,7 @@ function testStep(dt, st) {
   car.v = car.speed; traffic.update(dt); const hit = bump(dt);
   if (crashT > 0) { say('Crash! You will be put back on the road.', 0.3); if ((crashT -= dt) > 0) return; } // let it play out, without marking what happens next
   else { exam.contact = hit; exam.update(dt, st); if (exam.done) return; if (exam.crashed) { crashT = 2.5; return; } }
-  if (exam.crashed) { exam.crashed = false; mend(); putCar(exam.safe); if (exam.phase === 'park') exam.phase = 'drive'; exam.edgeKey = null; exam.entry = null; for (const c of traffic.cars) if (Math.hypot(c.x - car.x, c.z - car.z) < 12) traffic.spawn(c); world.snapCamera(); }
+  if (exam.crashed || exam.moveOn) { exam.crashed = exam.moveOn = false; mend(); putCar(exam.safe); if (exam.phase === 'park') exam.phase = 'drive'; exam.edgeKey = null; exam.entry = null; for (const c of traffic.cars) if (Math.hypot(c.x - car.x, c.z - car.z) < 12) traffic.spawn(c); world.snapCamera(); }
 }
 function limitSign(v) {
   $('xLimit').textContent = v; $('xLimit').className = car.speed * 3.6 > v + 3 ? 'over' : '';
@@ -215,7 +223,7 @@ function limitSign(v) {
 }
 function testHud(dt) {
   $('xTime').textContent = clock(exam.time);
-  const v = verdict(exam.faults); $('xCount').textContent = exam.exam ? 'Exam' : `${v.E} E, ${v.D} D, ${v.L} L`;
+  const v = verdict(exam.faults); $('xCount').textContent = exam.exam ? 'Exam' : exam.lesson ? `${exam.lesson.ok} of ${exam.lesson.goal} clean` : `${v.E} E, ${v.D} D, ${v.L} L`;
   $('xLimit').hidden = exam.exam; limitSign(exam.limit);
   if ((hintT -= dt) <= 0) { hintT = 0.25; $('xHint').textContent = exam.exam || !S.test.hints ? '' : exam.coach(keyNames(), car); }
   if (faultT > 0 && (faultT -= dt) <= 0) $('xFault').hidden = true;
@@ -227,7 +235,9 @@ $('bFree').onclick = openRide; $('fGo').onclick = startFree; $('fBack').onclick 
 $('bRestart').onclick = () => { if (confirmed($('bRestart'), 'Lose this test? Press again')) restart(); };
 $('bEnd').onclick = () => exam.finish('quit');
 $('tGo').onclick = startTest; $('tBack').onclick = $('rDone').onclick = leave; $('rAgain').onclick = openTest;
-for (const [id, k] of [['tMode', 'mode'], ['tMin', 'min']]) { $(id).value = S.test[k]; $(id).onchange = (e) => { S.test[k] = e.target.value; input.save(); }; }
+for (const k in LESSONS) $('tLessons').append(new Option(LESSONS[k].name, k));
+if (!['practice', 'exam'].includes(S.test.mode) && !LESSONS[S.test.mode]) S.test.mode = 'practice';
+for (const [id, k] of [['tMode', 'mode'], ['tMin', 'min']]) { $(id).value = S.test[k]; $(id).onchange = (e) => { S.test[k] = e.target.value; input.save(); showMode(); }; }
 for (const [id, k] of [['tEn', 'en'], ['tVoice', 'voice'], ['tHints', 'hints'], ['tMap', 'map']]) { $(id).checked = S.test[k]; $(id).onchange = (e) => { S.test[k] = e.target.checked; input.save(); if (k === 'voice' && e.target.checked && !hasSpanish()) $('tKeys').textContent = 'No Spanish voice was found on this PC, so instructions will appear as text only.'; }; }
 $('bSetup').onclick = $('bSetup2').onclick = () => setMode('setup');
 $('bOpts').onclick = $('bOpts2').onclick = () => setMode('settings');

@@ -84,6 +84,8 @@ To add a town, see `tools/build-city.py`: it turns an OpenStreetMap download int
 
 Choose *Practice* (a line under the examiner says what to do next, and each mistake is explained as it happens; the line can be switched off) or *Exam* (no hints, and one eliminatoria ends it, as on the day). Both finish with parallel parking and a report. The menu remembers your most common mistakes.
 
+**Short lessons:** under *Session* you can also pick one skill: *Roundabouts*, *STOP and giving way*, *Traffic lights, lanes and turns* or *Parallel parking*. The examiner keeps bringing you back to it until you have done it cleanly 4 or 5 times (parking: twice). *Practise my weak spot* on the test screen and *Practise this next* on the report choose the lesson from your own mistakes. Lessons do not count towards your test results.
+
 You fail with 1 eliminatoria, 2 deficientes, 1 deficiente and 5 leves, or 10 leves. Severities follow the DGT's *Criterios de calificación* (September 2019) and each fault in the report shows its section number. Check with your driving school for anything newer.
 
 **To park:** pass the free space, stop, pull the left paddle (Q) for reverse, back in, then press the handbrake.
