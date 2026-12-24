@@ -71,13 +71,16 @@ export const verdict = (faults) => { // one E, two D, one D and five L, or ten L
 export class Exam {
   constructor(town, traffic) { this.town = town; this.traffic = traffic; this.onSay = () => {}; this.onFault = () => {}; this.onEnd = () => {}; this.onDrill = () => {}; }
 
-  start(car, { exam, minutes, lesson = null }) {
-    this.lesson = LESSONS[lesson] ? { id: lesson, ...LESSONS[lesson], ok: 0, tries: 0, mark: 0, rels: {}, end: 0 } : null; if (this.lesson) { minutes = 15; this.routes(); }
+  start(car, { exam, minutes, lesson = null, again = null }) { // again: one place from the report, to be driven once without a mistake
+    const kind = again ? { name: again.en, one: 'try', goal: 1, at: (n, dir) => n === again.node && dir === again.dir, spot: again } : LESSONS[lesson];
+    this.trail = []; this.trailS = 9; this.turned = null;
+    this.lesson = kind ? { id: again ? 'again' : lesson, ...kind, ok: 0, tries: 0, mark: 0, rels: {}, end: 0 } : null; if (this.lesson) { minutes = 15; this.routes(); }
     this.car = car; this.exam = exam; this.goal = minutes * 60; this.time = 0; this.dist = 0;
     this.faults = []; this.cool = {}; this.timers = {}; this.phase = 'out'; this.plan = null; this.entry = null; this.over = null;
     this.ind = 0; this.indT = 99; this.indS = 99; this.indTurn = 0; this.look = -99; this.looks = [0, 0]; this.seen = {}; this.reversed = 0; this.done = false; this.edgeKey = null; this.lane = null; this.limitSince = 0; this.limit = 30; this.off = {}; this.again = null;
     const g = this.town.start, p = this.town.point(g.edge, g.sense, g.s, g.edge.hw - 1.13);
     this.safe = { x: p.x, z: p.z, psi: p.psi };
+    if (again) { const e = again.edge, q = this.town.point(e, again.sense, again.s, this.town.laneLat(e, 0)); this.safe = { x: q.x, z: q.z, psi: q.psi }; this.phase = 'drive'; this.say('Vamos a repetirlo.', 'Let us try that one again. Drive on when you are ready.'); return; }
     this.say('Buenos días. Cuando pueda, incorpórese a la circulación.', 'Good morning. When it is safe, pull out and drive on.', 'left');
   }
 
@@ -86,9 +89,21 @@ export class Exam {
   fault(id, wait = 8) {
     if (this.done || this.lesson?.end || this.cool[id] > this.time) return;
     this.cool[id] = this.time + wait;
-    const [sev, es, en, ref, tip] = FAULTS[id], f = { id, sev, es, en, ref, tip, t: this.time };
+    const [sev, es, en, ref, tip] = FAULTS[id], f = { id, sev, es, en, ref, tip, t: this.time, x: this.car.x, z: this.car.z, spot: this.spot(id, en) };
     this.faults.push(f); this.onFault(f);
     if (this.exam && sev === 'E') this.finish('fail');
+  }
+
+  // Where to start again to get another go at a mistake: the street and the turn it belongs to.
+  spot(id, en) {
+    const T = this.town, w = this.w, e = this.entry; if (id.startsWith('park') || id === 'reverse' || this.phase === 'park') return { park: true };
+    if (!w || this.phase === 'out' || /^no(Lights|Wipers)/.test(id)) return null;
+    let q = this.leaving || (e && { node: e.node, dir: e.dir, out: e.out });
+    if (!q && w.edge) { const p = this.plan; q = this.turned && (w.s < 45 || id === 'noEntry') ? this.turned : { node: w.dest, dir: w.dir, out: p?.node === w.dest ? p.outDir : null, at: w.s }; }
+    if (!q) return null;
+    const edge = q.node.arms[mod4(q.dir + 2)], sense = q.dir < 2 ? 1 : -1; if (!edge || (edge.oneway && edge.oneway !== sense)) return null;
+    const first = T.origin(edge, sense).S[edge.axis] + 5, s = Math.max(first, Math.min(edge.len - q.node.S[edge.axis] - 110, (q.at ?? Infinity) - 60));
+    return { edge, sense, s, node: q.node, dir: q.dir, out: q.out, en };
   }
 
   finish(why) { if (this.done) return; this.done = true; this.onEnd(why, verdict(this.faults)); }
@@ -171,7 +186,8 @@ export class Exam {
     const T = this.town, n = w.dest, opts = T.exits(n, w.dir);
     const score = ([d, e, sense]) => { const next = T.dest(e, sense); return (this.seen[next.type] || 0) * 2 + (this.seen[e.id] || 0) * 1.5 + (e.rural ? 1 : 0) + Math.random() * 1.5; }, L = this.lesson;
     const drill = L && (([d, e, sense]) => { const rel = mod4(d - w.dir); return L.cost[e.id + sense] + (L.at(n, w.dir) ? (L.rels[rel] || 0) * 90 : 0) + (this.seen[e.id] || 0) * 30 + Math.random() * 40; });
-    const [d] = opts.map((o) => [o, (drill || score)(o)]).reduce((a, b) => (b[1] < a[1] ? b : a))[0], rel = mod4(d - w.dir);
+    const same = L?.spot && L.at(n, w.dir) && opts.find(([d]) => d === L.spot.out);
+    const [d] = same || opts.map((o) => [o, (drill || score)(o)]).reduce((a, b) => (b[1] < a[1] ? b : a))[0], rel = mod4(d - w.dir);
     if (L) { L.mark = this.faults.length; if (L.at(n, w.dir)) L.rels[rel] = (L.rels[rel] || 0) + 1; }
     this.seen[n.type] = (this.seen[n.type] || 0) + 1; this.seen[w.edge.id] = (this.seen[w.edge.id] || 0) + 1;
     this.plan = { node: n, inDir: w.dir, outDir: d, rel, said: false, only: opts.length === 1 && n.type === 'bend' };
@@ -197,6 +213,8 @@ export class Exam {
     if (this.lesson && (this.lesson.end ? this.time > this.lesson.end : this.time > this.goal)) { this.finish('lesson'); return; }
     this.w = w; this.time += dt; this.dist += v * dt; this.indT += dt; this.indS += v * dt; this.v = v;
     if (ctl.look) this.look = this.time;
+    if ((this.trailS += v * dt) > 6) { this.trailS = 0; this.trail.push([c.x, c.z]); } // for the map in the report
+    if (this.lesson?.due && this.dist > this.lesson.due) { const L = this.lesson; L.due = 0; this.drill(this.faults.length === L.from); if (!L.ok) this.say('Lo intentamos otra vez.', 'We will go round and try again.'); }
     if (this.phase === 'parked') { // between two goes at parking: start again from the lane beside the space
       if (this.time > this.nextT && !this.lesson.end) { const g = this.gap, q = this.town.point(g.edge, g.sense, g.s, this.town.laneLat(g.edge, 0)); this.safe = { x: q.x, z: q.z, psi: q.psi }; this.phase = 'drive'; this.moveOn = true; } return;
     }
@@ -283,7 +301,7 @@ export class Exam {
     if (this.held('slow', kmh < limit * 0.5 && v > 0.5 && w.rem > 22 && w.s > 25 && gap > 30 && !z && this.edgeT > 4, 5, dt)) { this.fault('slow', 25); this.timers.slow = 0; }
     const sig = w.dest.type === 'lights' && w.rem < 25 ? T.signal(w.dest, w.dir, this.traffic.time) : 'g';
     const wait = sig !== 'g' || gap < 10 || z || (w.rem < 14 && w.dest.type !== 'lights' && w.dest.type !== 'bend' && this.traffic.conflicts(w.dest, w.dir, p?.rel ?? 0, this.car, 5).length) || (sig === 'g' && p?.rel === 3 && this.traffic.conflicts(w.dest, w.dir, 3, this.car, 6).length);
-    if (this.held('idle', v < 0.3 && !wait, 7, dt)) { this.fault('idle', 25); this.timers.idle = 0; if (p) { p.said = false; } }
+    if (this.held('idle', v < 0.3 && !wait && !(this.lesson?.spot && !p), 7, dt)) { this.fault('idle', 25); this.timers.idle = 0; if (p) { p.said = false; } }
     if (this.held('close', v > 6 && gap < v * 0.6, 2.5, dt)) this.fault('close', 20);
 
     // ---- where on the road
@@ -328,7 +346,7 @@ export class Exam {
     if (!this.entry && fw.node && w.edge && w.dest === fw.node && c.vx > 0.2 && w.rem < 4) {
       const n = fw.node, dir = w.dir, p = this.plan?.node === n ? this.plan : null, minor = n.minor.includes(dir);
       const rel = p ? p.rel : this.ind === 1 ? 1 : this.ind === -1 ? 3 : 0;
-      this.entry = { node: n, dir, lane: w.lane, two: w.edge.lanes === 2, ind: this.ind, indT: this.indT, indS: this.indS, rel, t: 0, ang: 0, mark: this.lesson?.mark };
+      this.entry = { node: n, dir, lane: w.lane, two: w.edge.lanes === 2, ind: this.ind, indT: this.indT, indS: this.indS, rel, t: 0, ang: 0, mark: this.lesson?.mark, out: p ? p.outDir : null };
       if (n.type === 'lights') {
         const s = T.signal(n, dir, TR.time);
         if (s === 'r') this.redHold = { node: n, dir, moved: 0 };
@@ -354,12 +372,14 @@ export class Exam {
     if (w.edge && (w.edge !== e.node.arms[mod4(e.dir + 2)] || w.sense !== (e.dir < 2 ? 1 : -1))) {
       const rel = mod4(w.dir - e.dir), n = e.node; this.entry = null; this.redHold = null;
       if (T.origin(w.edge, w.sense) !== n) return;
+      this.turned = this.leaving = { node: n, dir: e.dir, out: e.out ?? w.dir };
       if (n.type === 'round') { this.looked(); if (this.ind !== 1 && !(this.indT < 2.5 && this.indTurn > 0.2)) this.fault('ringSignal', 5); this.ind = 0; }
       else if (n.type !== 'bend') {
         if (rel === 1 || rel === 3) { this.checkSignal(rel === 1 ? 1 : -1, e); this.looked(); if (e.two && (rel === 1) !== (e.lane === 0)) this.fault('position'); }
         else if (rel === 0 && e.ind) this.fault('wrongSignal', 5);
       }
-      if (this.lesson?.at(n, e.dir)) this.drill(this.faults.length === e.mark);
+      this.leaving = null;
+      if (this.lesson?.at(n, e.dir)) { if (this.lesson.spot) { this.lesson.due = this.dist + 45; this.lesson.from = e.mark; } else this.drill(this.faults.length === e.mark); } // another go at a mistake also counts what follows the turn, such as a crossing
       const p = this.plan; if (p?.node === n && w.dir !== p.outDir && !p.only) this.say('No pasa nada, continúe.', 'No problem, carry on. A wrong turn is not a fault.', null);
     } else if (w.edge && w.edge === e.node.arms[mod4(e.dir + 2)] && w.rem > 5) this.entry = null; // backed off
   }

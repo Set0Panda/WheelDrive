@@ -6,7 +6,7 @@ const W = window.wheeldrive;
 // Tests must never touch the player's own settings, best lap or history.
 if (location.hostname !== 'localhost') throw new Error('Run the tests at http://localhost:8141/, which has its own storage.');
 W.input.save = () => {}; Storage.prototype.setItem = () => {};
-W.input.settings.profiles = {}; W.input.guard = false; // robots move pedals instantly; check-wheel.js turns this back on
+W.input.settings.profiles = {}; W.input.settings.startAt = 'usual'; W.input.guard = false; // robots move pedals instantly; check-wheel.js turns this back on
 const fake = { id: 'Logitech G HUB G29 Driving Force Racing Wheel USB (Vendor: 046d Product: c24f)', index: 0, connected: true, mapping: '', timestamp: 0,
   axes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], buttons: Array.from({ length: 25 }, () => ({ pressed: false, value: 0 })) };
 let on = true;

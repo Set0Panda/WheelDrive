@@ -107,3 +107,10 @@ table { border-collapse: collapse; width: 100%; margin-top: 10px; font-size: 15p
 button.listening { background: #f4c81d; color: #14171a; border-color: #f4c81d; }
 
 #mDestRow { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: center; width: 100%; } #mDestRow[hidden] { display: none; }
+
+/* report: the route, and another go at one mistake */
+#rMap { display: block; width: 100%; height: auto; margin: 12px 0 18px; border-radius: 6px; } #rList article button { margin: 6px 0 2px; }
+
+/* large text: the sizes given in screen units are divided by the same factor, so that everything still fits */
+.bigtext #top, .bigtext #xBar, .bigtext .panel, .bigtext #home > * { zoom: 1.25; }
+.bigtext #top { width: min(44vw, 700px); } .bigtext .panel { max-height: calc((100vh - 24px) / 1.25); width: min(430px, calc((100vw - 24px) / 1.25)); } .bigtext .panel.wide { width: min(900px, calc((100vw - 24px) / 1.25)); } .bigtext #home h1 { zoom: 1; }

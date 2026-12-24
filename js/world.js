@@ -250,13 +250,13 @@ export class World {
       const k = (ctl.look || 0) > 0 ? -1 : 1, l = reach(cs * k, -sn * k, 4.7, 0.9, true) * k, up = Math.max(0, 1 - Math.abs(l) / 4) * 3; cam.position.set(car.x + cs * l + sn * 0.6, car.y + 1.5 + up, car.z - sn * l + cs * 0.6);
       cam.lookAt(car.x + sn * 0.6, car.y + 0.6, car.z + cs * 0.6); this.fov = 62;
     } else {
-      const off = { 1: [0.36, 1.14, -0.22], 2: [0, U.hood[0] + 0.13, U.hood[1] - 0.02], 4: [0, 0.55, 2.3], 7: [0, 0.95, -2.35] }[this.mode], back = this.mode === 7 ? Math.PI : 0;
+      const seat = opt.seat || { h: 0, d: 0, view: 64 }, off = { 1: [0.36, 1.14 + seat.h, -0.22 + seat.d], 2: [0, U.hood[0] + 0.13, U.hood[1] - 0.02], 4: [0, 0.55, 2.3], 7: [0, 0.95, -2.35] }[this.mode], back = this.mode === 7 ? Math.PI : 0;
       const pos = new THREE.Vector3(off[0] + clamp(car.ay, -16, 16) * 0.0016 + jx * 0.6, off[1] + jy * 0.6, off[2] - clamp(car.ax, -14, 12) * 0.0025);
       c.updateMatrixWorld(true);
       cam.position.copy(this.body.localToWorld(pos));
       const look = clamp(-car.steer * 0.25 + car.r * -0.05, -0.2, 0.2); // glance into the bend
       cam.quaternion.setFromRotationMatrix(c.matrixWorld).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(this.mode === 1 ? -0.045 : -0.03, Math.PI + back - (back ? 0 : look) - this.glance * 1.15, 0, 'YXZ')));
-      this.fov = (this.mode === 1 ? 64 : 66) + car.speed * 0.1;
+      this.fov = (this.mode === 1 ? seat.view : 66) + car.speed * 0.1; if (this.seatMoved) { this.seatMoved = false; cam.fov = this.fov; cam.updateProjectionMatrix(); } // seen at once while paused
       if (this.mode === 1) this.drawGauge(car, opt);
     }
     if (Math.abs(cam.fov - this.fov) > 0.05) { cam.fov += (this.fov - cam.fov) * Math.min(1, dt * 5); cam.updateProjectionMatrix(); }

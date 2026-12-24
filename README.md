@@ -55,7 +55,11 @@ The home screen starts on the mode you played last. Resuming while the car is mo
 
 **Cameras:** cockpit, bonnet, bumper, chase, far chase, top-down (good for parking), side and rear. The game remembers your choice. The outside cameras move closer to the car instead of going into a building.
 
-**Graphics** (Settings): choose *Fast* if it stutters.
+**Graphics** (Settings): *Automatic* starts high and turns the detail down by itself if it stutters for several seconds. You can also fix it at *High* or *Fast*.
+
+**Comfort** (Settings): larger text, and the driver's seat for the cockpit view (height, distance, width of view). Open Settings while paused in the cockpit view to see the seat move.
+
+**Free drive carries on** from where you stopped. Choose *The usual place* under *Start*, or Restart, to begin again.
 
 ## Cars
 
@@ -100,6 +104,8 @@ To add a town, see `tools/build-city.py`: it turns an OpenStreetMap download int
 ## The driving test
 
 Choose *Practice* (a line under the examiner says what to do next, and each mistake is explained as it happens; the line can be switched off) or *Exam* (no hints, and one eliminatoria ends it, as on the day). Both finish with parallel parking and a report. The menu remembers your most common mistakes.
+
+**The report** has a map of your route with each mistake numbered, and the street it happened in. *Try this again* puts you back on that street with the same turn; it ends once you have done it without a mistake, and going round again is part of it. These goes do not count towards your results.
 
 **Short lessons:** under *Session* you can also pick one skill: *Roundabouts*, *STOP and giving way*, *Traffic lights, lanes and turns* or *Parallel parking*. The examiner keeps bringing you back to it until you have done it cleanly 4 or 5 times (parking: twice). *Practise my weak spot* on the test screen and *Practise this next* on the report choose the lesson from your own mistakes. Lessons do not count towards your test results.
 
