@@ -2,6 +2,7 @@
 import { DIR, PSI, RING, mod4, wrap } from './town.js';
 import { clamp } from './input.js';
 import { Hazards } from './hazards.js';
+import { Walkers } from './walkers.js';
 
 const COUNT = 15, TAU = Math.PI * 2;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -16,14 +17,14 @@ export class Traffic {
     this.count = n; this.cars.length = Math.min(this.cars.length, n);
     while (this.cars.length < n) { const i = this.cars.length, c = { id: i, tint: i % 7, x: 0, z: 0, psi: 0, v: 0, a: 0, ...(i % 9 === 3 && { bus: true, hl: 5, hw: 1.25, top: 11 }) }; this.cars.push(c); this.spawn(c); }
   }
-  constructor(town) { this.town = town; this.time = 0; this.cars = []; this.player = null; this.count = COUNT; this.risk = 0; this.hz = new Hazards(town, this); }
+  constructor(town) { this.town = town; this.time = 0; this.cars = []; this.player = null; this.count = COUNT; this.risk = 0; this.hz = new Hazards(town, this); this.people = new Walkers(town, this); }
   get movers() { return [...this.cars, ...this.hz.riders, ...(this.hz.out ? [this.hz.out] : [])]; } // everything on wheels that moves by itself
 
   reset(player) {
     this.time = Math.random() * 38; this.player = player; this.cars = [];
     for (const z of this.town.zebras) z.peds = [];
     player.w = this.town.where(player.x, player.z, player.psi);
-    this.setCount(this.count); this.hz.reset();
+    this.setCount(this.count); this.hz.reset(); this.people.reset();
   }
 
   spawn(c) {
@@ -212,8 +213,13 @@ export class Traffic {
   }
   placePed(p) { const { edge: e, x, z } = p.zebra, l = p.q * p.side; p.x = x + (e.axis ? l : p.off); p.z = z + (e.axis ? p.off : l); p.psi = e.axis ? (p.side > 0 ? Math.PI / 2 : -Math.PI / 2) : (p.side > 0 ? 0 : Math.PI); }
 
-  get peds() { return [...this.town.zebras.flatMap((z) => z.peds), ...this.hz.kids]; }
-  arrive(z, side) { const p = this.addPed(z, side); if (Math.random() < 0.3) { const k = this.addPed(z, side); k.kid = true; k.off = p.off + (p.off > 0 ? -0.65 : 0.65); k.speed = p.speed; } return p; } // now and then with a child beside them
+  get peds() { return [...this.town.zebras.flatMap((z) => z.peds), ...this.people.list, ...this.hz.kids]; }
+  // Someone from the pavement wants to cross. Only if nobody is about, and too far away to see, does a new person appear at the kerb.
+  arrive(z, side) { if (this.people.call(z)) return true; const p = this.people.hidden(z.x, z.z) && this.addPed(z, side); if (p) p.pace = p.speed; return !!p; }
+  crossed(z, end) { // off the crossing: they walk on along the pavement
+    for (const p of z.peds) if (!p.fall && p.t < 900) { if (p.q > end(p) + 0.95) this.people.take(p, true); else if (p.wait && p.t > 45) this.people.take(p, false); }
+    z.peds = z.peds.filter((p) => p.zebra === z && p.t < 900);
+  }
 
   // Even with a green man, nobody steps out in front of a car that is already at the crossing.
   lookFirst(z) { return this.bodies().every((b) => { const d = Math.hypot(b.x - z.x, b.z - z.z); return d > 11 || d > 3.5 && b.v < 0.4 || (z.x - b.x) * Math.sin(b.psi) + (z.z - b.z) * Math.cos(b.psi) < -3; }); }
@@ -221,7 +227,7 @@ export class Traffic {
     const T = this.town, P = this.player; if (!this.count) return; // an empty town
     for (const z of T.zebras) {
       const e = z.edge, coming = z.mid && P.w?.edge === e ? (P.w.sense > 0 ? z.s - P.w.u : P.w.u - z.s) : -1;
-      if (z.mid && coming > 30 && coming < 62 && !z.peds.length && !(z.cool > this.time)) { z.cool = this.time + 25; if (Math.random() < 0.6) this.arrive(z, Math.random() < 0.6 ? 1 : -1); }
+      if (z.mid && coming > 34 && coming < 74 && !z.peds.length && !(z.cool > this.time)) { z.cool = this.time + 25; if (Math.random() < 0.65 && !this.arrive(z, Math.random() < 0.6 ? 1 : -1)) z.cool = this.time + 1; }
       if (!z.mid && !z.peds.length && Math.random() < dt * 0.05 && Math.hypot(z.x - P.x, z.z - P.z) < 120) this.arrive(z, pick([1, -1]));
       for (const p of z.peds) {
         p.t += dt;
@@ -237,9 +243,9 @@ export class Traffic {
         if (p.on || p.done) { p.q += p.speed * dt; if (p.q > e.hw + 0.4) { p.on = false; p.done = true; } }
         this.placePed(p);
       }
-      z.peds = z.peds.filter((p) => p.q < e.hw + 3.5 && p.t < 60);
+      if (z.peds.length) this.crossed(z, () => e.hw);
     }
   }
 
-  update(dt) { this.time += dt; this.player.w = this.town.where(this.player.x, this.player.z, this.player.psi); this.walk(dt); for (const c of this.cars) this.drive(c, dt); this.hz.update(dt); }
+  update(dt) { this.time += dt; this.player.w = this.town.where(this.player.x, this.player.z, this.player.psi); this.walk(dt); this.people.update(dt); for (const c of this.cars) this.drive(c, dt); this.hz.update(dt); }
 }

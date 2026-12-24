@@ -65,6 +65,7 @@ export class Hazards {
   pullOut(dt) {
     const c = this.out, TR = this.traffic, P = TR.player; if (!c) return; c.t += dt; const p = c.src;
     if (!c.going) { const mine = c.path.s0 + c.s; c.ind = -1; if (c.t > 1.5) c.going = TR.bodies().every((b) => { if (b === c || b.w?.edge !== c.path.edge || b.w.sense !== c.path.sense) return true; const d = mine - b.w.s; return d < -7 || d > Math.max(6, b.v * 1.2 + 4.5) || b.v < 0.3 && d > 5; }) && !TR.peds.some((q) => q.on && Math.hypot(q.x - c.x, q.z - c.z) < 7); }
+    else if (!c.gone && c.path === c.out.path && c.s - c.out.s < 2 && P.speed > 0.4 && P.w?.edge === c.path.edge && P.w.sense === c.path.sense && c.path.s0 + c.s - P.w.s > -4.5 && c.path.s0 + c.s - P.w.s < 5.5 + P.speed * 1.2) { c.v = 0; c.a = -1; c.ind = -1; } // you set off as well: it waits
     else if (!c.gone) { TR.drive(c, dt); if (c.path === c.out.path && c.s - c.out.s < 8) c.ind = -1; }
     if (!c.loose) c.hazard = false; p.x = c.x; p.z = c.z; p.psi = c.psi; const h = p.home0;
     if (c.going && c.t > 8 && Math.hypot(c.x - P.x, c.z - P.z) > 90 && Math.hypot(h.x - P.x, h.z - P.z) > 90) this.goHome();
@@ -75,7 +76,7 @@ export class Hazards {
   knock(who, P, v) { const s = Math.sin(P.psi), c = Math.cos(P.psi), k = Math.min(11, 1.5 + v * 0.8); const side = -1, l = side * k * 0.52; /* towards the open middle of the road, not under the parked cars */ who.fall = { t: 0, vx: s * k - c * l, vz: c * k + s * l, psi: P.psi, v, side }; who.v = 0; this.fallen.push(who); }
   slide(dt) { for (const q of this.fallen) { const f = q.fall; f.t += dt; const v = Math.hypot(f.vx, f.vz), k = Math.max(0, v - (f.t < 0.35 ? 1 : 5) * dt) / (v || 1); f.vx *= k; f.vz *= k; const x = q.x + f.vx * dt, z = q.z + f.vz * dt; if ((this.traffic.crash?.room(x, z) ?? 9) > 0.5) { q.x = x; q.z = z; } } }
   tidy() { // after an accident: nobody is left lying in the road
-    for (const q of this.fallen) { q.fall = null; if (q.rider) this.traffic.spawn(q); else q.t = 999; } this.fallen = []; for (const z of this.town.zebras) z.peds = z.peds.filter((p) => p.t < 900); if (this.traffic.busy) this.traffic.busy = this.traffic.busy.filter((p) => p.t < 900); this.clear();
+    for (const q of this.fallen) { q.fall = null; if (q.rider) this.traffic.spawn(q); else { q.t = 999; q.gone = true; } } this.fallen = []; this.traffic.people.list = this.traffic.people.list.filter((p) => !p.gone && !p.lead?.gone); for (const z of this.town.zebras) z.peds = z.peds.filter((p) => p.t < 900); if (this.traffic.busy) this.traffic.busy = this.traffic.busy.filter((p) => p.t < 900); this.clear();
   }
 
   // ---- where along the player's street could it happen?

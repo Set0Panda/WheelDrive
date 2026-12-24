@@ -216,24 +216,24 @@ export class CityTraffic extends Traffic {
 
   addPed(z, side) { const e = z.edge, half = (side > 0) ? e.wl : e.wr, p = { zebra: z, side, q: -(half + 0.9), wait: true, on: false, t: 0, speed: 1.15 + Math.random() * 0.4, off: (Math.random() - 0.5) * 1.6, end: side > 0 ? e.wr : e.wl }; z.peds.push(p); this.placePed(p); return p; }
   placePed(p) { const { x, z, psi } = p.zebra, l = p.q * p.side, s = Math.sin(psi), c = Math.cos(psi); p.x = x - c * l + s * p.off; p.z = z + s * l + c * p.off; p.psi = Math.atan2(-c * p.side, s * p.side); }
-  get peds() { return [...this.busy || [], ...this.hz.kids]; }
+  get peds() { return [...this.busy || [], ...this.people.list, ...this.hz.kids]; }
   walk(dt) {
     const T = this.town, P = this.player; if (!this.count) { this.busy = []; return; } if (!(this.nearZ && Math.hypot(P.x - this.nearX, P.z - this.nearZz) < 20)) { this.nearZ = T.zebras.filter((z) => Math.hypot(z.x - P.x, z.z - P.z) < 120 || z.peds.length); this.nearX = P.x; this.nearZz = P.z; }
     const out = []; let n = this.busy?.length || 0;
     for (const z of this.nearZ) {
       const e = z.edge, ahead = P.w?.edge === e ? (P.w.sense > 0 ? z.s - P.w.u : P.w.u - z.s) : (z.x - P.x) * Math.sin(P.psi) + (z.z - P.z) * Math.cos(P.psi);
-      if (!z.peds.length && n < 11 && ahead > 26 && ahead < 95 && z.cool < this.time) { z.cool = this.time + 14; if (Math.random() < 0.4) { this.arrive(z, pick([1, -1])); n++; } }
+      if (!z.peds.length && n < 11 && ahead > 26 && ahead < 95 && z.cool < this.time) { z.cool = this.time + 14; if (Math.random() < 0.45 && this.arrive(z, pick([1, -1]))) n++; }
       for (const p of z.peds) {
         p.t += dt; if (p.fall) continue;
         if (p.wait && p.t > 0.8) { const eta = (b) => { if (b.w?.edge !== e) return 99; const d = b.w.sense > 0 ? z.s - b.w.u : b.w.u - z.s; return d < -3 ? 99 : d < 3 ? 0 : b.v < 1.2 ? 99 : d / b.v; }, c = z.signal && (this.time + z.signal.group * 13.7 + z.signal.phase * CYCLE / 2) % CYCLE; if (z.signal ? c > 21.5 && c < 34 && this.lookFirst(z) : this.bodies().every((b) => eta(b) > 3)) { p.wait = false; p.on = true; } }
         if (p.on || p.done) { p.q += p.speed * dt; if (p.q > p.end + 0.4) { p.on = false; p.done = true; } } this.placePed(p);
       }
-      z.peds = z.peds.filter((p) => p.q < p.end + 3 && p.t < 70 && Math.hypot(z.x - P.x, z.z - P.z) < 160); out.push(...z.peds);
+      if (z.peds.length) { if (Math.hypot(z.x - P.x, z.z - P.z) > 160) z.peds = z.peds.filter((p) => p.fall); this.crossed(z, (p) => p.end); } out.push(...z.peds);
     }
     this.busy = out;
   }
   reset(player) { this.pool = this.nearZ = null; this.busy = []; super.reset(player); }
-  update(dt) { this.time += dt; const P = this.player; P.w = this.town.where(P.x, P.z, P.psi, P.w?.edge); this.walk(dt); for (const c of this.cars) this.drive(c, dt); this.hz.update(dt); }
+  update(dt) { this.time += dt; const P = this.player; P.w = this.town.where(P.x, P.z, P.psi, P.w?.edge); this.walk(dt); this.people.update(dt); for (const c of this.cars) this.drive(c, dt); this.hz.update(dt); }
 }
 
 // ---- satnav

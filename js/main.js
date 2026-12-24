@@ -90,7 +90,7 @@ function confirmed(b, text) {
 function frameView() { world.frameForMenu(shown != null); } // only the home screen's car makes room for the menu: shifting the view of a paused drive made the player feel sick
 // The home screen: the same car, standing in an empty avenue.
 function goHome(note = '') {
-  keepSpot();
+  keepSpot(); note ||= game === 'free' ? tallyText('Your last drive:') : '';
   useRealm('town'); game = null; hold = hazard = false; exam.ind = 0; shown = 0; place(); mend(); gps.go('none');
   const e = town.edges.find((q) => q.id === 'A1B1'); putCar(town.point(e, 1, e.len * 0.45, town.laneLat(e, 0))); traffic.count = traffic.risk = 0; traffic.reset(car);
   beams = wipers = false; $('homeNote').textContent = note; setMode('home');
@@ -98,7 +98,7 @@ function goHome(note = '') {
 let accident = null; // someone was knocked down, or a hard crash: the car stops, and you see what happened
 const WHO = { child: 'You hit a child.', person: 'You hit a pedestrian.', cyclist: 'You hit a cyclist.', scooter: 'You hit an e-scooter rider.', dog: 'You hit a dog.' };
 function startAccident(kind, v, hit) {
-  if (accident) return; accident = { kind, hit, t: 0 }; const kmh = Math.round(v * 3.6), person = kind !== 'dog' && kind !== 'crash';
+  if (accident) return; accident = { kind, hit, t: 0 }; bumped(); const kmh = Math.round(v * 3.6), person = kind !== 'dog' && kind !== 'crash';
   $('aTitle').textContent = person ? 'ATROPELLO' : 'COLISIÓN'; $('aWhat').textContent = kind === 'crash' ? `You crashed at ${kmh} km/h.` : WHO[kind]; $('aTip').textContent = person ? `You were doing ${kmh} km/h. In the driving test this is an instant fail. In real life: make the area safe, call 112, then help.` : 'Slow down earlier and leave more space.';
   $('accident').className = ''; $('accident').hidden = false; if (person) sound.crash(Math.min(5, v)); gps.pause = Math.max(gps.pause || 0, 0);
 }
@@ -125,7 +125,25 @@ function keepSpot() { if (game !== 'free' || !free.safe) return; const { x, z, p
 function savedSpot(id) { const p = S.spots[id]; return p && [p.x, p.z, p.psi].every(Number.isFinite) ? p : null; }
 function showStart() { $('fStartRow').hidden = !savedSpot(S.city); $('fStart').value = S.startAt; }
 addEventListener('pagehide', keepSpot);
-function pause(note = '') { keepSpot(); $('menuNote').textContent = note; setMode('menu'); }
+// Free drive: how it went, for the pause menu and the home screen.
+let tally = null;
+const newTally = () => ({ m: 0, t: 0, over: 0, hits: 0, last: -9 });
+function bumped() { if (tally && game === 'free') { if (tally.t - tally.last > 2) tally.hits++; tally.last = tally.t; } } // scraping along a wall counts once
+function tallyText(start) {
+  if (!tally || tally.m < 200) return ''; const mph = S.units === 'mph', far = `${(tally.m / (mph ? 1609.34 : 1000)).toFixed(1)} ${mph ? 'miles' : 'km'}`, min = Math.max(1, Math.round(tally.t / 60)), over = Math.round(tally.over);
+  return `${start} ${far} in ${min} ${min === 1 ? 'minute' : 'minutes'}. ${over ? `Over the speed limit for ${over} ${over === 1 ? 'second' : 'seconds'}.` : 'Never over the speed limit.'} ${tally.hits ? `${tally.hits} ${tally.hits === 1 ? 'collision' : 'collisions'}.` : 'No collisions.'}`;
+}
+// The car's own helpers: parking sensors after choosing R, and a chime over the limit. Neither works in an exam.
+let parkT = 0, beepT = 0, overT = 0, chimeT = 0, sensed = null;
+function helpers(dt) {
+  const quiet = game === 'test' && exam.exam; parkT = hold ? 0 : car.gear < 0 ? 8 : Math.max(0, parkT - dt);
+  sensed = null; if (S.sensors && !quiet && parkT > 0 && car.speed < 3 && !accident) { const g = crash.sensors(car), back = car.gear < 0, d = back ? g.back : g.front; if (d < 1.6) sensed = { back, d }; }
+  $('gap').hidden = !sensed; beepT -= dt;
+  if (sensed) { const { back, d } = sensed; $('gap').textContent = `${back ? 'Behind' : 'In front'}: ${d < 0.3 ? 'stop' : `${d.toFixed(1)} m`}`; $('gap').className = d < 0.3 ? 'stop' : d < 0.7 ? 'near' : ''; if (beepT <= 0) { beepT = d < 0.3 ? 0.1 : 0.1 + (d - 0.3) * 0.45; sound.beep(back ? 880 : 1175, d < 0.3 ? 0.09 : 0.06); } }
+  const w = car.w, limit = game === 'test' ? exam.limit : w?.edge ? town.limitAt(w.edge, w.u) : 0, over = limit && car.speed * 3.6 > limit + 3; if (tally && game === 'free') { tally.m += car.speed * dt; tally.t += dt; if (over) tally.over += dt; }
+  overT = over ? overT + dt : 0; chimeT -= dt; if (overT > 1.5 && chimeT <= 0 && S.chime && !quiet) { chimeT = 20; sound.chime(); }
+}
+function pause(note = '') { keepSpot(); $('menuNote').textContent = note || (game === 'free' ? tallyText('So far:') : ''); setMode('menu'); }
 // After a drop the G29 turns itself from side to side to find its centre. Carry on once that is over.
 function awaitWheel(dt) {
   const b = input.ready && input.profile.axes.steer;
@@ -170,7 +188,7 @@ function startFree(usual = false) {
   }
   useRealm(S.city); fillDest();
   S.last = 'free'; input.save(); game = 'free'; conditions(); shown = null; lostT = 0; place(); traffic.count = +S.traffic; traffic.risk = +S.risk;
-  mend(); free.start(car); { const p = !usual && S.startAt === 'last' && savedSpot(S.city); if (p && town.where(p.x, p.z, p.psi).edge && town.isRoad(p.x, p.z)) free.safe = { ...p }; } putCar(free.safe); traffic.reset(car); gps.go(S.dest, car); world.snapCamera(); acc = 0; showHud(); resume(); say(WARN[scene.sky] || 'Drive wherever you like.', 4); if (gears() === 'auto') say(`${WARN[scene.sky] || 'Drive wherever you like.'} ${leaveP()}`, 6);
+  mend(); tally = newTally(); free.start(car); { const p = !usual && S.startAt === 'last' && savedSpot(S.city); if (p && town.where(p.x, p.z, p.psi).edge && town.isRoad(p.x, p.z)) free.safe = { ...p }; } putCar(free.safe); traffic.reset(car); gps.go(S.dest, car); world.snapCamera(); acc = 0; showHud(); resume(); say(WARN[scene.sky] || 'Drive wherever you like.', 4); if (gears() === 'auto') say(`${WARN[scene.sky] || 'Drive wherever you like.'} ${leaveP()}`, 6);
 }
 exam.onSay = (es, en, icon) => {
   $('xEs').textContent = es; $('xEn').textContent = S.test.en ? en : '';
@@ -256,7 +274,7 @@ function heavy(hit) { // is this one bad enough to stop for?
 }
 function bump(dt) { // collisions, with their dents and noise
   const hit = crash.step(dt, car); let v = 0; for (const e of crash.events) { wrecked = true; if (e.v > 0.8) world.crash(car, e); v = Math.max(v, e.v); }
-  if (v > 0.8 && performance.now() > (bump.quiet || 0)) { sound.crash(v); bump.quiet = performance.now() + 120; }
+  if (v > 0.8 && performance.now() > (bump.quiet || 0)) { if (!accident) bumped(); sound.crash(v); bump.quiet = performance.now() + 120; }
   return hit;
 }
 function testStep(dt, st) {
@@ -264,7 +282,7 @@ function testStep(dt, st) {
   if (input.take('indRight')) exam.setInd(1);
   car.v = car.speed; let hit;
   if (accident) { if (accidentStep(dt)) return; hit = accident.hit; endAccident(); exam.contact = hit; exam.update(dt, st); if (exam.done) return; exam.crashed = true; crashT = 0; }
-  else { traffic.update(dt); hit = bump(dt); if (heavy(hit)) return; }
+  else { traffic.update(dt); hit = bump(dt); if (heavy(hit)) return; if (hit === 'crash' && crash.rammed) { hit = null; say('They ran into the back of you. That is not your fault.', 3); } }
   if (crashT > 0) { say('Crash! You will be put back on the road.', 0.3); if ((crashT -= dt) > 0) return; } // let it play out, without marking what happens next
   else if (!exam.crashed) { exam.contact = hit; exam.update(dt, st); if (exam.done) return; if (exam.crashed) { crashT = 2.5; return; } }
   if (exam.crashed || exam.moveOn) { exam.crashed = exam.moveOn = false; mend(); putCar(exam.safe); if (exam.phase === 'park') exam.phase = 'drive'; exam.edgeKey = null; exam.entry = null; traffic.hz.clear(); for (const r of traffic.hz.riders) if (Math.hypot(r.x - car.x, r.z - car.z) < 14) traffic.spawn(r); for (const c of traffic.cars) if (Math.hypot(c.x - car.x, c.z - car.z) < 12) traffic.spawn(c); world.snapCamera(); }
@@ -328,7 +346,7 @@ const SEAT = { oSeatH: 'h', oSeatD: 'd', oView: 'view' }, seats = () => { for (c
 for (const [id, k] of Object.entries(SEAT)) $(id).oninput = (e) => { S.seat[k] = +e.target.value; world.seatMoved = true; input.save(); };
 $('oSeat0').onclick = () => { Object.assign(S.seat, { h: 0, d: 0, view: 64 }); seats(); world.seatMoved = true; input.save(); };
 $('oGear').value = S.gearbox; $('oUnits').value = S.units; for (const k of ['own', 'around']) if (!(S[k] >= 0 && S[k] <= 1)) S[k] = 1;
-$('oVol').value = S.volume; $('oOwn').value = S.own; $('oAround').value = S.around; $('oAids').checked = S.aids; S.creep ??= true; $('oCreep').checked = S.creep; $('oCreep').onchange = (e) => { S.creep = e.target.checked; input.save(); };
+$('oVol').value = S.volume; $('oOwn').value = S.own; $('oAround').value = S.around; $('oAids').checked = S.aids; S.creep ??= true; for (const [id, k] of [['oPark', 'sensors'], ['oChime', 'chime']]) { S[k] ??= true; $(id).checked = S[k]; $(id).onchange = (e) => { S[k] = e.target.checked; input.save(); }; } $('oCreep').checked = S.creep; $('oCreep').onchange = (e) => { S.creep = e.target.checked; input.save(); };
 $('oGear').onchange = (e) => { S.gearbox = e.target.value; input.save(); };
 $('oUnits').onchange = (e) => { S.units = e.target.value; input.save(); };
 // Moving a slider plays a moment of what it controls, so the two can be balanced without driving off.
@@ -471,6 +489,7 @@ function tick(dt, now) {
     }
     if (game === 'free') { freeStep(dt, st); if ((spotT += dt) > 10) { spotT = 0; keepSpot(); } }
     if (game === 'test') { testStep(dt, st); if (mode !== 'drive') return st; testHud(dt); }
+    helpers(dt);
     const off = game === 'free' && !town.isRoad(car.x, car.z);
     jam = game === 'free' && wrecked && car.speed < 0.6 && st.throttle > 0.3 ? jam + dt : 0;
     lostT = off && car.speed < 4 || jam > 2 ? lostT + dt : 0;
@@ -507,4 +526,4 @@ ffb.restore().catch(() => {}); prepare();
 setTimeout(() => { goHome(); tick(0, 0); world.render(); $('boot').hidden = true; try { sessionStorage.removeItem('wheeldrive.retry'); } catch { /* storage blocked */ } prev = performance.now(); requestAnimationFrame(frame); }, 60); // let the title appear before the town is built; a timer, because a tab in the background draws no frames
 
 // Handy from the console, and used for testing.
-window.wheeldrive = { get hold() { return hold; }, car, input, world, ffb, setup, exam, get town() { return town; }, get traffic() { return traffic; }, get free() { return free; }, get gps() { return gps; }, get crash() { return crash; }, realms, startFree, startTest, tick, pace, get game() { return game; }, get mode() { return mode; } };
+window.wheeldrive = { get hold() { return hold; }, car, input, world, sound, ffb, setup, exam, get town() { return town; }, get traffic() { return traffic; }, get free() { return free; }, get gps() { return gps; }, get crash() { return crash; }, realms, startFree, startTest, tick, pace, get game() { return game; }, get mode() { return mode; } };

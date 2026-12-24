@@ -88,8 +88,8 @@ export class Person {
   free() { this.arms.forEach(([a], i) => { a.rotation.z = (i ? 1 : -1) * 0.11; }); this.who = null; this.g.visible = false; this.pace = 0; }
   // Feet follow the distance really walked, so they do not skate over the road.
   pose(p, floor, dt) {
-    if (this.who !== p) { this.who = p; this.y = floor; this.was = p.q; this.pace = 0; this.ph = Math.random() * TAU; }
-    const g = this.g, step = Math.max(0, p.q - this.was); this.was = p.q; g.visible = true; this.y += (floor - this.y) * Math.min(1, dt * 10); g.position.set(p.x, this.y, p.z); g.rotation.set(0, p.psi, 0); if (p.fall) { this.lie(p.fall); return; }
+    if (this.who !== p) { this.who = p; this.y = floor; this.was = p.q; this.pace = 0; this.ph = Math.random() * TAU; this.a = p.psi; }
+    const g = this.g, step = Math.max(0, p.q - this.was); this.was = p.q; g.visible = true; this.y += (floor - this.y) * Math.min(1, dt * 10); g.position.set(p.x, this.y, p.z); this.a += Math.atan2(Math.sin(p.psi - this.a), Math.cos(p.psi - this.a)) * Math.min(1, dt * 7); g.rotation.set(0, this.a, 0); if (p.fall) { this.lie(p.fall); return; }
     const going = dt > 0 ? Math.min(1, step / dt) : this.pace > 0.5 ? 1 : 0; this.pace += (going - this.pace) * Math.min(1, dt * 7); this.ph += step / (1.32 * this.tall) * TAU; const k = this.pace, leg = HIP - ANKLE, A = (p.run ? 0.62 : 0.38) * k, T = p.t + this.seed;
     let drop = 1; this.legs.forEach(([a, b, f], i) => { const q = this.ph + i * Math.PI, th = A * Math.sin(q), kn = k * (0.06 + 0.95 * Math.max(0, Math.cos(q + 0.35)) ** 1.6); a.rotation.x = -th; b.rotation.x = kn; f.rotation.x = Math.max(-0.35, Math.min(0.55, th - kn * 0.75)); const reach = (HIP - KNEE) * Math.cos(th) + (KNEE - ANKLE) * Math.cos(th - kn); drop = Math.min(drop, leg - reach); });
     this.arms.forEach(([a, b], i) => { const s = Math.sin(this.ph + (1 - i) * Math.PI); a.rotation.x = -s * 0.42 * k - 0.02; b.rotation.x = -(0.16 + k * (0.18 + 0.22 * Math.max(0, s))); });

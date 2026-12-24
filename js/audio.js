@@ -52,6 +52,10 @@ export class Sound {
     const c = this.ctx; if (!c) return; const t = c.currentTime, k = clamp(v / 9, 0.08, 1);
     for (const [type, f, q, len, g0] of [['lowpass', 170, 0.8, 0.32, 2.4], ['bandpass', 1300, 0.7, 0.22, 0.9], ['highpass', 3800, 0.5, 0.5, 0.35 * (v > 4)]]) { if (!g0) continue; const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.buf; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.setValueAtTime(g0 * k, t); g.gain.exponentialRampToValueAtTime(0.001, t + len * (0.6 + k)); s.connect(b).connect(g).connect(this.mine); s.start(t, Math.random()); s.stop(t + 1); }
   }
+  beep(f, len = 0.07, level = 0.09, at = 0) { // the car's own warning sounds
+    const c = this.ctx; if (!c) return; const t = c.currentTime + at, o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(level, t + 0.006); g.gain.setValueAtTime(level, t + len); g.gain.linearRampToValueAtTime(0.0001, t + len + 0.02); o.connect(g).connect(this.mine); o.start(t); o.stop(t + len + 0.04);
+  }
+  chime() { this.beep(990, 0.12, 0.08); this.beep(784, 0.2, 0.08, 0.17); } // over the speed limit
   tick(on) { // the indicator relay: a small plastic click
     const c = this.ctx; if (!c) return; const t = c.currentTime;
     for (const [f, g0, len] of [[on ? 2300 : 1750, 0.5, 0.012], [on ? 900 : 700, 0.35, 0.02]]) { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.buf; b.type = 'bandpass'; b.frequency.value = f; b.Q.value = 6; g.gain.setValueAtTime(g0, t); g.gain.exponentialRampToValueAtTime(0.0005, t + len * 2.5); s.connect(b).connect(g).connect(this.mine); s.start(t, Math.random()); s.stop(t + 0.08); }

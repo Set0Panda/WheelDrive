@@ -61,6 +61,12 @@ The home screen starts on the mode you played last. Resuming while the car is mo
 
 **Free drive carries on** from where you stopped. Choose *The usual place* under *Start*, or Restart, to begin again.
 
+**Driving helpers** (Settings, both off in an exam): *parking sensors* beep and show the distance behind you after you choose R, and in front once you go back to D. A *chime* sounds when you go over the speed limit.
+
+**Drive summary:** in free drive, the pause menu and then the home screen show how far you drove, how long you were over the limit and how many collisions you had.
+
+**People** walk along the pavements, turn the corners, stop now and then, and cross at the crossings. How many depends on *Traffic*.
+
 ## Cars
 
 Pick one under *Car* before a test or a free drive. All four are driving school cars and work with the same controls.
@@ -91,7 +97,7 @@ In free drive, pick a destination before you start or from the pause menu. The r
 
 ## Collisions
 
-Cars, buildings, trees, lamp posts and signs are solid. Hits dent the car, push parked cars and knock others off course. In free drive you carry on. In a practice test the crash is marked and you start again from a safe place; in an exam it is an eliminatoria.
+Cars, buildings, trees, lamp posts and signs are solid. Hits dent the car, push parked cars and knock others off course. In free drive you carry on. In a practice test the crash is marked and you start again from a safe place; in an exam it is an eliminatoria. If another car runs into the back of you, that is not marked.
 
 ## Real cities
 
@@ -142,7 +148,7 @@ Browsers have no standard force feedback for wheels. The setup screen can send L
 ## Files
 
 - `js/input.js` wheel and keyboard, `js/setup.js` setup screen, `js/ffb.js` force feedback
-- `js/specs.js` the four cars and how they drive, `js/engine.js` engine sounds, `js/people.js` pedestrians, `js/hazards.js` cyclists, e-scooters, children, car doors, vans and cars pulling out, `js/bus.js` the bus, `js/riders.js` how those look
+- `js/specs.js` the four cars and how they drive, `js/engine.js` engine sounds, `js/walkers.js` where pedestrians walk, `js/people.js` how they look, `js/hazards.js` cyclists, e-scooters, children, car doors, vans and cars pulling out, `js/bus.js` the bus, `js/riders.js` how those look
 - `js/physics.js` car, `js/world.js` graphics, `js/audio.js` sound, `js/main.js` game loop
 - `js/town.js` streets and rules, `js/traffic.js` cars and pedestrians, `js/exam.js` the examiner and fault list, `js/free.js` free drive, `js/townview.js` town graphics, `js/weather.js` time of day, rain, fog and lamps, `js/looks.js` sky, reflections, textures, cars and trees, `js/voice.js` Spanish voice
 - `js/city.js` and `js/cityview.js` real cities, `js/gps.js` satnav, `js/crash.js` and `js/damage.js` collisions and dents, `cities/` map data

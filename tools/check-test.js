@@ -1,7 +1,7 @@
 // A careful robot takes the driving test through the simulated G29, then a set of
 // deliberate mistakes checks that each one is marked. On the game page's console:
 //   await import('/tools/check-test.js'); testBot(120); checkFaults()
-await import('/tools/simulate.js');
+await import('/tools/simulate.js'); const { spots } = await import('/js/traffic.js');
 const W = window.wheeldrive, T = W.town, TR = W.traffic, X = W.exam, f = sim.fake;
 const mark = X.fault; const log = []; // where and how fast each fault happened
 X.fault = function (id, w) { const n = this.faults.length; mark.call(this, id, w); if (this.faults.length > n) { const c = W.car, q = T.where(c.x, c.z, c.psi); log.push(`${this.time | 0}s ${id} x${c.x | 0} z${c.z | 0} v${c.speed.toFixed(1)} ${q.edge ? `${q.edge.id}${q.sense} lat${q.lat.toFixed(1)} rem${q.rem.toFixed(0)}` : q.node?.id} plan ${this.plan?.node.id}:${this.plan?.rel} ${this.phase}`); } };
@@ -49,7 +49,7 @@ class Bot {
     } else { vt = this.plan?.node.type === 'round' ? 5.4 : this.plan?.rel === 0 ? 8 : 4.3; if (this.plan?.node.type === 'round' && X.entry?.node === this.plan.node && X.ind !== 1) { const e = this.plan.node.arms[this.plan.outDir], q = T.point(e, this.plan.outDir < 2 ? 1 : -1, 17, 1.6); if (Math.hypot(q.x - c.x, q.z - c.z) < 15) press('indRight'); }
       const out = this.plan && this.plan.node.arms[this.plan.outDir]; // turning traffic yields to people on the street it enters
       if (out && this.plan.node.type !== 'round') for (const z of T.zebras) if (z.edge === out && z.node === this.plan.node && z.peds.some((q) => q.on)) { const d = Math.hypot(z.x - c.x, z.z - c.z) - 5.5; if (d > -1.5) stop = Math.min(stop, d); } }
-    for (let d = 2; d < 8 + v * 2; d += 1) { const q = this.target(w, d); if (!q) break; for (const o of [...TR.movers, ...TR.peds.filter((p) => p.on)]) if (Math.hypot(o.x - q[0], o.z - q[1]) < 2.3) stop = Math.min(stop, d - 6 + (o.v || 0) * 1.2); }
+    for (let d = 2; d < 8 + v * 2; d += 1) { const q = this.target(w, d); if (!q) break; for (const o of [...TR.movers, ...TR.peds.filter((p) => p.on)]) if ((o.hl ? spots(o) : [0]).some((k) => Math.hypot(o.x + Math.sin(o.psi || 0) * k - q[0], o.z + Math.cos(o.psi || 0) * k - q[1]) < 2.3)) stop = Math.min(stop, d - 6 + (o.v || 0) * 1.2); }
     const B = this.edge === w.edge && this.lane === 0 && TR.hz.block({ ...w, lane: 0 }, 45, 20); // a van in the lane: indicate, wait until it is clear, go round
     if (!B) this.van = null; else if (B.q.van) {
       const V = B.q; if (w.lane > 0) this.van = V; /* already in the lane that is free */ if ((B.d > 14 || this.van !== V && B.d > 6) && B.d < 34 && X.ind === 0) press('indLeft'); if (!V.across && B.d < 3 && B.d > -5 && X.ind === 0 && this.van) press('indRight');
