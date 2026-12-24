@@ -239,15 +239,15 @@ export class World {
       this.camPsi += Math.atan2(Math.sin(want - this.camPsi), Math.cos(want - this.camPsi)) * Math.min(1, dt * 6.5);
       this.camY += (car.y - this.camY) * Math.min(1, dt * 10);
       const far = this.mode === 3, d = (far ? 10.5 : 5.6) + Math.min(car.speed, 45) * 0.022 + clamp(car.ax, -14, 12) * 0.05, view = this.camPsi - this.glance * 1.3, a = Math.sin(view), b = Math.cos(view);
-      const D = reach(-a, -b, d, 1.2), up = Math.max(0, 1 - D / Math.min(d, 4.6)) * 2.2; // no room behind: look down from higher up instead of from inside the car
-      cam.position.set(car.x - a * D + jx, this.camY + (far ? 4.6 : 2.15) + up + jy, car.z - b * D);
+      const D = reach(-a, -b, d, 1.75), up = Math.max(0, 1 - D / Math.min(d, 4.6)) * 2.2; // no room behind: look down from higher up instead of from inside the car
+      const X = car.x - a * D, Z = car.z - b * D; cam.position.set(X + jx, this.camY + Math.min((far ? 4.6 : 2.15) + up, opt.crash ? opt.crash.lid(X, Z) : 99) + jy, Z);
       cam.lookAt(car.x + a * 5, car.y + 0.95 + loc.grade * 5, car.z + b * 5);
       this.fov = 58 + Math.min(car.speed, 70) * 0.24;
     } else if (this.mode === 5) { // straight down, nose up: shows the kerb and the gaps when parking
       cam.position.set(car.x + sn * 1.5, car.y + 17 + car.speed * 0.5, car.z + cs * 1.5); cam.up.set(sn, 0, cs);
       cam.lookAt(car.x + sn * 1.5, car.y, car.z + cs * 1.5); this.fov = 50;
     } else if (this.mode === 6) { // beside the driver's door; looking right swaps sides
-      const k = (ctl.look || 0) > 0 ? -1 : 1, l = reach(cs * k, -sn * k, 4.7, 0.9, true) * k, up = Math.max(0, 1 - Math.abs(l) / 4) * 3; cam.position.set(car.x + cs * l + sn * 0.6, car.y + 1.5 + up, car.z - sn * l + cs * 0.6);
+      const k = (ctl.look || 0) > 0 ? -1 : 1, l = reach(cs * k, -sn * k, 4.7, 1.75, true) * k, up = Math.max(0, 1 - Math.abs(l) / 4) * 3; const X = car.x + cs * l + sn * 0.6, Z = car.z - sn * l + cs * 0.6; cam.position.set(X, car.y + Math.min(1.5 + up, opt.crash ? opt.crash.lid(X, Z) : 99), Z);
       cam.lookAt(car.x + sn * 0.6, car.y + 0.6, car.z + cs * 0.6); this.fov = 62;
     } else {
       const seat = opt.seat || { h: 0, d: 0, view: 64 }, off = { 1: [0.36, 1.14 + seat.h, -0.22 + seat.d], 2: [0, U.hood[0] + 0.13, U.hood[1] - 0.02], 4: [0, 0.55, 2.3], 7: [0, 0.95, -2.35] }[this.mode], back = this.mode === 7 ? Math.PI : 0;

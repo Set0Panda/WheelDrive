@@ -53,7 +53,7 @@ The home screen starts on the mode you played last. Resuming while the car is mo
 
 **Cars on the street:** seven models (hatchback, SUV, saloon, electric, city car, estate, van), each with its own lamps, grille and wheels. The four you can drive also differ inside, in the finish across the dashboard.
 
-**Cameras:** cockpit, bonnet, bumper, chase, far chase, top-down (good for parking), side and rear. The game remembers your choice. The outside cameras move closer to the car instead of going into a building.
+**Cameras:** cockpit, bonnet, bumper, chase, far chase, top-down (good for parking), side and rear. The game remembers your choice. The outside cameras move closer to the car instead of going into a building or a balcony.
 
 **Graphics** (Settings): *Automatic* starts high and turns the detail down by itself if it stutters for several seconds. You can also fix it at *High* or *Fast*.
 
@@ -107,13 +107,15 @@ Choose *Practice* (a line under the examiner says what to do next, and each mist
 
 **The report** has a map of your route with each mistake numbered, and the street it happened in. *Try this again* puts you back on that street with the same turn; it ends once you have done it without a mistake, and going round again is part of it. These goes do not count towards your results.
 
-**Short lessons:** under *Session* you can also pick one skill: *Roundabouts*, *STOP and giving way*, *Traffic lights, lanes and turns* or *Parallel parking*. The examiner keeps bringing you back to it until you have done it cleanly 4 or 5 times (parking: twice). *Practise my weak spot* on the test screen and *Practise this next* on the report choose the lesson from your own mistakes. Lessons do not count towards your test results.
+**Short lessons:** under *Session* you can also pick one skill: *Roundabouts*, *STOP and giving way*, *Traffic lights, lanes and turns*, *Children, cyclists and e-scooters* or *Parallel parking*. The examiner keeps bringing you back to it until you have done it cleanly 4 or 5 times (parking: twice). *Practise my weak spot* on the test screen and *Practise this next* on the report choose the lesson from your own mistakes. Lessons do not count towards your test results.
 
 You fail with 1 eliminatoria, 2 deficientes, 1 deficiente and 5 leves, or 10 leves. Severities follow the DGT's *Criterios de calificación* (September 2019) and each fault in the report shows its section number. Check with your driving school for anything newer.
 
 **To park:** pass the free space, stop, pull the left paddle (Q) for reverse, back in, then press the handbrake.
 
-**Not simulated:** the vehicle-check questions, motorways and overtaking, cyclists, main beam and fog lights, clutch control and stalling. The game cannot see your eyes, so mirror checks are a tip in the report, never a fault. In the test, speeds are always in km/h.
+**Hazards:** cyclists and e-scooters (*patinetes*) share the lane, children run out after a ball or a dog, and doors open on parked cars. There is always time to stop if you react and keep to the limit. Passing a cyclist or e-scooter with less than 1.5 m to spare is a *deficiente*, dangerously close or hitting anyone is an *eliminatoria* (sections 4.3 and 15.1; the exact distances for each are this game's choice). You may cross the centre line to pass one when nothing is coming. In free drive, *Hazards* can be none, some or lots.
+
+**Not simulated:** the vehicle-check questions, motorways and overtaking cars, main beam and fog lights, clutch control and stalling. The game cannot see your eyes, so mirror checks are a tip in the report, never a fault. In the test, speeds are always in km/h.
 
 It is practice for rules, signs, priorities and Spanish instructions. It does not replace lessons.
 
@@ -138,7 +140,7 @@ Browsers have no standard force feedback for wheels. The setup screen can send L
 ## Files
 
 - `js/input.js` wheel and keyboard, `js/setup.js` setup screen, `js/ffb.js` force feedback
-- `js/specs.js` the four cars and how they drive, `js/engine.js` engine sounds, `js/people.js` pedestrians
+- `js/specs.js` the four cars and how they drive, `js/engine.js` engine sounds, `js/people.js` pedestrians, `js/hazards.js` cyclists, e-scooters, children and car doors, `js/riders.js` how those look
 - `js/physics.js` car, `js/world.js` graphics, `js/audio.js` sound, `js/main.js` game loop
 - `js/town.js` streets and rules, `js/traffic.js` cars and pedestrians, `js/exam.js` the examiner and fault list, `js/free.js` free drive, `js/townview.js` town graphics, `js/weather.js` time of day, rain, fog and lamps, `js/looks.js` sky, reflections, textures, cars and trees, `js/voice.js` Spanish voice
 - `js/city.js` and `js/cityview.js` real cities, `js/gps.js` satnav, `js/crash.js` and `js/damage.js` collisions and dents, `cities/` map data

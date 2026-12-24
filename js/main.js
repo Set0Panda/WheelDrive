@@ -92,7 +92,7 @@ function frameView() { world.frameForMenu(shown != null); } // only the home scr
 function goHome(note = '') {
   keepSpot();
   useRealm('town'); game = null; hold = hazard = false; exam.ind = 0; shown = 0; place(); mend(); gps.go('none');
-  const e = town.edges.find((q) => q.id === 'A1B1'); putCar(town.point(e, 1, e.len * 0.45, town.laneLat(e, 0))); traffic.count = 0; traffic.reset(car);
+  const e = town.edges.find((q) => q.id === 'A1B1'); putCar(town.point(e, 1, e.len * 0.45, town.laneLat(e, 0))); traffic.count = traffic.risk = 0; traffic.reset(car);
   beams = wipers = false; $('homeNote').textContent = note; setMode('home');
 }
 function mend() { crashT = jam = 0; exam.crashed = false; exam.contact = null; if (wrecked) { wrecked = false; crash.reset(); world.mend(); } }
@@ -107,6 +107,7 @@ function leave() { if (mode === 'setup' && setup.job) return; if (mode === 'test
 function resume() {
   sound.start(); showHud(); if (mode === 'menu' && car.speed > 2) wait = 3; else wait = 0; // moving: time to get hands and feet back
   if (game === 'free' && traffic.count !== +S.traffic) traffic.setCount(+S.traffic);
+  if (game === 'free' && traffic.risk !== +S.risk) { traffic.risk = +S.risk; traffic.hz.reset(); }
   input.gasFree = wait > 0 && input.gasFree; $('menuNote').textContent = ''; setMode('drive'); }
 // Free drive carries on from the last good place on the road.
 function keepSpot() { if (game !== 'free' || !free.safe) return; const { x, z, psi } = free.safe; S.spots[here] = { x, z, psi }; input.save(); }
@@ -124,7 +125,7 @@ function awaitWheel(dt) {
   if (drop.back > 2.5 && drop.calm > 1.2) { resume(); wait = 3; }
 }
 function restart() { if (game === 'test') startTest(exam.lesson?.spot); else startFree(true); }
-function place() { const R = realms[here]; if (!R.view) { R.view = new TownView(town, traffic); crash.posts(R.view.solid); } world.setPlace(R.view, inTown() ? scene : undefined); world.mode = S.cams.town ?? world.mode; world.snapCamera(); if (world.town) world.town.nearT = 0; }
+function place() { const R = realms[here]; traffic.grip = GRIP[scene.sky] || 1; if (!R.view) { R.view = new TownView(town, traffic); crash.posts(R.view.solid); } world.setPlace(R.view, inTown() ? scene : undefined); world.mode = S.cams.town ?? world.mode; world.snapCamera(); if (world.town) world.town.nearT = 0; }
 function setCam(m) { if (m != null) world.mode = m; S.cams.town = world.mode; input.save(); world.snapCamera(); say(CAMS[world.mode], 1.2); }
 
 const KEYS = { shiftUp: 'E', shiftDown: 'Q', handbrake: 'Space', indLeft: 'Z', indRight: 'X', lookLeft: 'F', lookRight: 'G', lights: 'L', wipers: 'K', camera: 'C', reset: 'T', pause: 'Esc' }; // for anything the wheel has no button for
@@ -145,7 +146,7 @@ function lampKeys() { for (const e of document.querySelectorAll('.lampKeys')) e.
 function putCar(p) { car.track = roads; car.reset(0); Object.assign(car, { x: p.x, z: p.z, psi: p.psi, y: 0, v: 0 }); car.loc = roads.locate(p.x, p.z); hold = true; }
 function startTest(again = null) {
   useRealm('town'); S.last = 'test'; input.save(); game = 'test'; conditions(); shown = null; 
-  place(); traffic.count = NORMAL; // a test always has the same traffic
+  place(); traffic.count = NORMAL; traffic.risk = S.test.mode === 'hazards' && !again ? 2 : 1; // a test always has the same traffic
   resume(); wait = 0; car.track = roads;
   mend(); gps.go('none');
   exam.start(car, { exam: S.test.mode === 'exam' && !again, minutes: +S.test.min, lesson: S.test.mode, again });
@@ -157,7 +158,7 @@ function startFree(usual = false) {
     return new Promise((r) => setTimeout(r, 60)).then(() => loadCity(id)).then(() => { b.disabled = false; b.textContent = 'Drive'; if (mode === 'ride' && S.city === id) startFree(usual); }, (e) => { b.disabled = false; b.textContent = 'Drive'; $('fNote').textContent = `${e.message} Check your connection and try again, or choose the practice town.`; console.warn(e); });
   }
   useRealm(S.city); fillDest();
-  S.last = 'free'; input.save(); game = 'free'; conditions(); shown = null; lostT = 0; place(); traffic.count = +S.traffic;
+  S.last = 'free'; input.save(); game = 'free'; conditions(); shown = null; lostT = 0; place(); traffic.count = +S.traffic; traffic.risk = +S.risk;
   mend(); free.start(car); { const p = !usual && S.startAt === 'last' && savedSpot(S.city); if (p && town.where(p.x, p.z, p.psi).edge && town.isRoad(p.x, p.z)) free.safe = { ...p }; } putCar(free.safe); traffic.reset(car); gps.go(S.dest, car); world.snapCamera(); acc = 0; showHud(); resume(); say(WARN[scene.sky] || 'Drive wherever you like.', 4); if (gears() === 'auto') say(`${WARN[scene.sky] || 'Drive wherever you like.'} ${leaveP()}`, 6);
 }
 exam.onSay = (es, en, icon) => {
@@ -227,7 +228,8 @@ function freeStep(dt, st) {
   if (input.take('indLeft')) exam.setInd(-1);
   if (input.take('indRight')) exam.setInd(1);
   car.v = car.speed; traffic.update(dt);
-  if (bump(dt) === 'ped') say('Careful! Let the pedestrian cross.', 2);
+  const hit = bump(dt); if (hit === 'ped') say(traffic.hz.busy && traffic.hz.now.kid ? 'Careful! A child ran out.' : 'Careful! Let the pedestrian cross.', 2); if (hit === 'rider') say('Careful! Leave cyclists and e-scooters 1.5 metres.', 2.5);
+  for (const q of traffic.hz.log.splice(0)) if (q.gap < 1.45) say(`Too close: ${Math.max(0, q.gap).toFixed(1)} m. Leave at least 1.5 m.`, 3);
   free.update(dt, st); gps.update(dt, car, free.w); banner(gps.next);
 }
 let shownNav = '';
@@ -246,7 +248,7 @@ function testStep(dt, st) {
   car.v = car.speed; traffic.update(dt); const hit = bump(dt);
   if (crashT > 0) { say('Crash! You will be put back on the road.', 0.3); if ((crashT -= dt) > 0) return; } // let it play out, without marking what happens next
   else { exam.contact = hit; exam.update(dt, st); if (exam.done) return; if (exam.crashed) { crashT = 2.5; return; } }
-  if (exam.crashed || exam.moveOn) { exam.crashed = exam.moveOn = false; mend(); putCar(exam.safe); if (exam.phase === 'park') exam.phase = 'drive'; exam.edgeKey = null; exam.entry = null; for (const c of traffic.cars) if (Math.hypot(c.x - car.x, c.z - car.z) < 12) traffic.spawn(c); world.snapCamera(); }
+  if (exam.crashed || exam.moveOn) { exam.crashed = exam.moveOn = false; mend(); putCar(exam.safe); if (exam.phase === 'park') exam.phase = 'drive'; exam.edgeKey = null; exam.entry = null; traffic.hz.clear(); for (const r of traffic.hz.riders) if (Math.hypot(r.x - car.x, r.z - car.z) < 14) traffic.spawn(r); for (const c of traffic.cars) if (Math.hypot(c.x - car.x, c.z - car.z) < 12) traffic.spawn(c); world.snapCamera(); }
 }
 function limitSign(v) {
   $('xLimit').textContent = v; $('xLimit').className = car.speed * 3.6 > v + 3 ? 'over' : '';
@@ -274,8 +276,8 @@ $('bSetup').onclick = $('bSetup2').onclick = () => setMode('setup');
 $('bOpts').onclick = $('bOpts2').onclick = () => setMode('settings');
 $('sDone').onclick = $('oDone').onclick = leave; $('bHome').onclick = () => { if (confirmed($('bHome'), 'Lose this test? Press again')) goHome(); };
 $('bFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => { $('homeNote').textContent = 'The browser only allows full screen from the mouse or keyboard. Click the button, or press F11.'; });
-S.traffic ??= '15';
-for (const [id, k] of [['oSteer', 'citySteer'], ['oTraffic', 'traffic'], ['fTraffic', 'traffic']]) { if (id === 'fTraffic') $(id).innerHTML = $('oTraffic').innerHTML; $(id).value = S[k]; $(id).onchange = (e) => { S[k] = e.target.value; input.save(); $('fTraffic').value = $('oTraffic').value = S.traffic; }; }
+S.traffic ??= '15'; S.risk ??= '1';
+for (const [id, k] of [['oSteer', 'citySteer'], ['oTraffic', 'traffic'], ['fTraffic', 'traffic'], ['oRisk', 'risk'], ['fRisk', 'risk']]) { if (id[0] === 'f') $(id).innerHTML = $('o' + id.slice(1)).innerHTML; $(id).value = S[k]; $(id).onchange = (e) => { S[k] = e.target.value; input.save(); $('fTraffic').value = $('oTraffic').value = S.traffic; $('fRisk').value = $('oRisk').value = S.risk; }; }
 const scenes = document.querySelectorAll('[data-scene]'), showScene = () => { for (const e of scenes) e.value = S.scene[e.dataset.scene]; }; showScene(); // the test and free drive share these
 function fillDest() { // the places on offer depend on the map
   const l = S.city === 'town' ? PLACES : realms[S.city]?.town.places; if (l && !l[S.dest] && S.dest !== 'random') S.dest = 'none';
@@ -356,10 +358,10 @@ function hud(st) {
       if (pin) { gps.fixed = [[car.x, car.z], [pin.x, pin.z]]; next = { icon: 'park' }; }
       else if (p && exam.phase === 'drive') { const o = p.node.arms[p.outDir], e = town.point(o, p.outDir < 2 ? 1 : -1, Math.min(o.len, 70), 0), before = w.edge && w.dest === p.node; gps.fixed = [[car.x, car.z], ...(before || w.node === p.node ? [[p.node.x, p.node.z]] : []), [e.x, e.z]]; if (p.said) next = { icon: p.node.type === 'round' ? 'ring' : ['up', 'right', 'up', 'left'][p.rel], d: before ? Math.max(0, w.rem) : 0 }; }
     } else gps.fixed = null;
-    if (!$('mapBox').hidden && (mapT ^= 1)) { map.fillStyle = '#1a2227'; map.fillRect(0, 0, 640, 640); gps.draw(map, car, traffic.cars, { mx: 320, my: 410, k: 2.1, pin, names: true }); }
+    if (!$('mapBox').hidden && (mapT ^= 1)) { map.fillStyle = '#1a2227'; map.fillRect(0, 0, 640, 640); gps.draw(map, car, traffic.movers, { mx: 320, my: 410, k: 2.1, pin, names: true }); }
     // The name of the street, once you have been on it for a moment: short links between streets would make it flicker.
     const name = w.edge ? gps.street(w.edge) : ''; if (!name || name === street) nameT = 0; else if (street == null || (nameT += 1) > 25) { street = name; nameT = 0; $('wStreet').textContent = name; $('wTown').textContent = CITIES[here] || 'Villar del Toro'; }
-    if (world.mode === 1 && (navT -= 1) <= 0) { navT = 8; gps.screen(world.nav.image.getContext('2d'), car, traffic.cars, w, { next, pin }); world.nav.needsUpdate = true; }
+    if (world.mode === 1 && (navT -= 1) <= 0) { navT = 8; gps.screen(world.nav.image.getContext('2d'), car, traffic.movers, w, { next, pin }); world.nav.needsUpdate = true; }
     return;
   }
 }

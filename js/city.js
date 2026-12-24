@@ -136,9 +136,9 @@ export class CityTraffic extends Traffic {
     const T = this.town, P = this.player, now = performance.now();
     if (!this.pool || now - this.poolT > 1500) { this.poolT = now; this.pool = T.edges.filter((e) => e.ok && e.len > 18 && Math.hypot(clamp(P.x, e.x0, e.x1) - P.x, clamp(P.z, e.z0, e.z1) - P.z) < 210); }
     for (let tries = 0; tries < 50; tries++) {
-      const e = pick(this.pool.length ? this.pool : T.edges), sense = e.oneway || pick([1, -1]); if (e.c < 1 && Math.random() < 0.7 || !e.ok) continue; const path = T.lanePath(e, sense, Math.floor(Math.random() * T.count(e, sense))), s = Math.random() * Math.max(0, path.len - 8);
+      const e = pick(this.pool.length ? this.pool : T.edges), sense = e.oneway || pick([1, -1]); if (e.c < 1 && Math.random() < 0.7 || !e.ok) continue; const path = T.lanePath(e, sense, c.rider ? 0 : Math.floor(Math.random() * T.count(e, sense))), s = Math.random() * Math.max(0, path.len - 8);
       Object.assign(c, { loose: null, hazard: false, ease: 0, repaired: true, path, s, v: 4, a: 0, stuck: 0, waited: 0, ind: 0, next: null }); this.place(c); c.psi = this.sample(path, s)[2];
-      const d = Math.hypot(c.x - P.x, c.z - P.z); if (d > (P.v > 0 || tries > 30 ? 85 : 45) && d < 260 && this.cars.every((o) => o === c || Math.hypot(o.x - c.x, o.z - c.z) > 13)) break;
+      const d = Math.hypot(c.x - P.x, c.z - P.z); if (d > (P.v > 0 || tries > 30 ? 85 : 45) && d < (c.rider ? 190 : 260) && this.movers.every((o) => o === c || Math.hypot(o.x - c.x, o.z - c.z) > 13)) break;
     }
     this.plan(c); c.w = this.on(c);
   }
@@ -162,7 +162,7 @@ export class CityTraffic extends Traffic {
   mayEnter(c) {
     const T = this.town, p = c.path, t = c.next, n = t.node; if (n.ends.length < 3) return true; const lit = p.edge.stops[p.sense].some((q) => q.kind === 3), mine = this.rank(p.edge) - (p.edge.stops[p.sense].some((q) => q.kind < 3) ? 6 : 0);
     const cross = (path, s) => { for (let i = 0; i <= 6; i++) { const [x, z] = this.sample(path, s + (path.len - s) * i / 6); for (let j = 1; j <= 6; j++) { const [a, b] = this.sample(t, t.len * j / 6); if (Math.hypot(a - x, b - z) < 2.3) return true; } } return false; };
-    if (c.stuck < 14) for (const b of this.cars) { if (b === c || b.path.node !== n || b.path.from.edge === p.edge) continue; if (cross(b.path, b.s)) return false; }
+    if (c.stuck < 14) for (const b of this.movers) { if (b === c || b.path.node !== n || b.path.from.edge === p.edge) continue; if (cross(b.path, b.s)) return false; }
     const P = this.player; if (P.v > 0.5 && Math.hypot(P.x - n.x, P.z - n.z) < 7 && P.w?.edge !== p.edge) return false;
     if (Math.abs(c.rel) > 0.5 && P.v > 0.5 && c.stuck < 7) { const dx = P.x - c.x, dz = P.z - c.z, f = dx * Math.sin(c.psi) + dz * Math.cos(c.psi); if (f > -9 && f < 13 && Math.abs(dx * Math.cos(c.psi) - dz * Math.sin(c.psi)) < 6 && Math.cos(P.psi - c.psi) > 0) return false; } // never turn side by side with you
     if (c.stuck < 7) for (const b of this.bodies()) {
@@ -194,6 +194,7 @@ export class CityTraffic extends Traffic {
       d += p.len;
     }
     if (!c.path.turn) { const left = c.path.len - c.s; if (!c.next) stop = Math.min(stop, left - 3); else if (left < c.v * c.v / 4 + 7 && left > 0.4 && !this.mayEnter(c)) stop = Math.min(stop, left - 2.6); }
+    if (c.top) vt = Math.min(vt, c.top);
     const look = 7 + c.v * 2.2; let gap = Infinity, lead = 0, who = null; const near = this.bodies().filter((b) => b !== c && Math.hypot(b.x - c.x, b.z - c.z) < look + 5), peds = this.peds.filter((p) => p.on && Math.hypot(p.x - c.x, p.z - c.z) < look + 3);
     if ((near.length || peds.length) && c.next) for (let d = 2.6; d < look && gap === Infinity; d += 1.3) {
       const [x, z] = this.reach(c, d);
@@ -212,13 +213,13 @@ export class CityTraffic extends Traffic {
 
   addPed(z, side) { const e = z.edge, half = (side > 0) ? e.wl : e.wr, p = { zebra: z, side, q: -(half + 0.9), wait: true, on: false, t: 0, speed: 1.15 + Math.random() * 0.4, off: (Math.random() - 0.5) * 1.6, end: side > 0 ? e.wr : e.wl }; z.peds.push(p); this.placePed(p); return p; }
   placePed(p) { const { x, z, psi } = p.zebra, l = p.q * p.side, s = Math.sin(psi), c = Math.cos(psi); p.x = x - c * l + s * p.off; p.z = z + s * l + c * p.off; p.psi = Math.atan2(-c * p.side, s * p.side); }
-  get peds() { return this.busy || []; }
+  get peds() { return [...this.busy || [], ...this.hz.kids]; }
   walk(dt) {
     const T = this.town, P = this.player; if (!this.count) { this.busy = []; return; } if (!(this.nearZ && Math.hypot(P.x - this.nearX, P.z - this.nearZz) < 20)) { this.nearZ = T.zebras.filter((z) => Math.hypot(z.x - P.x, z.z - P.z) < 120 || z.peds.length); this.nearX = P.x; this.nearZz = P.z; }
     const out = []; let n = this.busy?.length || 0;
     for (const z of this.nearZ) {
       const e = z.edge, ahead = P.w?.edge === e ? (P.w.sense > 0 ? z.s - P.w.u : P.w.u - z.s) : (z.x - P.x) * Math.sin(P.psi) + (z.z - P.z) * Math.cos(P.psi);
-      if (!z.peds.length && n < 11 && ahead > 26 && ahead < 95 && z.cool < this.time) { z.cool = this.time + 14; if (Math.random() < 0.4) { this.addPed(z, pick([1, -1])); n++; } }
+      if (!z.peds.length && n < 11 && ahead > 26 && ahead < 95 && z.cool < this.time) { z.cool = this.time + 14; if (Math.random() < 0.4) { this.arrive(z, pick([1, -1])); n++; } }
       for (const p of z.peds) {
         p.t += dt;
         if (p.wait && p.t > 0.8) { const eta = (b) => { if (b.w?.edge !== e) return 99; const d = b.w.sense > 0 ? z.s - b.w.u : b.w.u - z.s; return d < -3 ? 99 : d < 3 ? 0 : b.v < 1.2 ? 99 : d / b.v; }, c = z.signal && (this.time + z.signal.group * 13.7 + z.signal.phase * CYCLE / 2) % CYCLE; if (z.signal ? c > 21.5 && c < 34 && this.lookFirst(z) : this.bodies().every((b) => eta(b) > 3)) { p.wait = false; p.on = true; } }
@@ -229,7 +230,7 @@ export class CityTraffic extends Traffic {
     this.busy = out;
   }
   reset(player) { this.pool = this.nearZ = null; this.busy = []; super.reset(player); }
-  update(dt) { this.time += dt; const P = this.player; P.w = this.town.where(P.x, P.z, P.psi, P.w?.edge); this.walk(dt); for (const c of this.cars) this.drive(c, dt); }
+  update(dt) { this.time += dt; const P = this.player; P.w = this.town.where(P.x, P.z, P.psi, P.w?.edge); this.walk(dt); for (const c of this.cars) this.drive(c, dt); this.hz.update(dt); }
 }
 
 // ---- satnav

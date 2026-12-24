@@ -130,7 +130,7 @@ export function tree(kind = 'round') {
   }
   const g = new THREE.BufferGeometry(); for (const [k, v, z] of [['position', p, 3], ['normal', n, 3], ['uv', u, 2], ['color', c, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, z)); g.setIndex(ix);
   const m = new THREE.MeshStandardMaterial({ map, alphaTest: 0.45, vertexColors: true, roughness: 0.85, envMapIntensity: 0.6 });
-  m.onBeforeCompile = (s) => { s.uniforms.snow = SNOW; s.fragmentShader = 'uniform float snow;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.82, .86, .92) * (.35 + .65 * vColor.r), snow * .72);'); };
+  m.onBeforeCompile = (s) => { s.uniforms.snow = SNOW; s.fragmentShader = 'uniform float snow;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.82, .86, .92) * (.35 + .65 * vColor.r), snow * .72);').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (length(vViewPosition) < 1.4 + 1.6 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .0058))))) discard;'); }; // leaves right in front of the camera thin out instead of filling the picture
   const bark = grime(new THREE.MeshStandardMaterial({ color: 0x7d6a55, roughness: 1 }), { scale: 6, lo: 0.55, hi: 1.15, foot: 1 });
   return { crown: g, leaf: m, bark, trunk: pine ? new THREE.CylinderGeometry(0.04, 0.17, 6.8, 7).translate(0, 3.4, 0) : merge([new THREE.CylinderGeometry(0.075, 0.14, 2.7, 8).translate(0, 1.35, 0), ...[0, 2.1, 4.2].map((a) => new THREE.CylinderGeometry(0.025, 0.06, 1.3, 5).translate(0, 0.65, 0).rotateZ(0.6).rotateY(a).translate(0, 2.35, 0))]) };
 }

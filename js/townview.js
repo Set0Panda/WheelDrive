@@ -1,6 +1,7 @@
 // Draws the practice town: ground, markings, signs, lights, houses, cars, people.
 import * as THREE from '../vendor/three.module.js';
 import * as L from './looks.js';
+import { Surprises } from './riders.js';
 import { dent, repair } from './damage.js';
 import { Crowd } from './people.js';
 import { DIR, PSI, RING, mod4 } from './town.js';
@@ -200,6 +201,7 @@ export class TownView {
       for (let f = 0; f < floors; f++) for (let i = 0; i < n; i++) { const [x, z] = at((i + 0.5) * len / n, 0), y = 3.6 + f * 3.1, deep = full && i % 2 === 0; (deep ? slabs : rails).push([x, y, z, psi, len / n / 3.1]); }
       const k = Math.max(1, Math.round(len / 3.6)); for (let i = 0; i < k; i++) if (rnd() < 0.42) { const [x, z] = at((i + ((ax ? sg > 0 : sg < 0) ? 0.385 : 0.615)) * len / k, 0); awn.push([x, 2.62, z, psi, len / k / 3.6]); }
     }
+    this.juts = [...slabs.map(([x, y, z, a, w]) => ({ x, y, z, a, w: w * 1.0, d: 0.8, lo: -0.2, hi: 1.08 })), ...awn.map(([x, y, z, a, w]) => ({ x, y, z, a, w: w * 1.2, d: 1.05, lo: -0.24, hi: 0.24 }))]; // what sticks out of the walls, for tools/check-camera.js
     const inst = (geo, m, list, col) => { const o = new THREE.InstancedMesh(geo, m, list.length); list.forEach(([x, y, z, a, w], i) => { o.setMatrixAt(i, M.compose(V.set(x, y, z), Q.setFromAxisAngle(Y, a), One.set(w, 1, 1))); if (col) o.setColorAt(i, col()); }); o.castShadow = o.receiveShadow = true; this.group.add(o); };
     const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), bar = new THREE.MeshStandardMaterial({ map: tex(256, 128, L.bars), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.4 }), stone = L.grime(new THREE.MeshStandardMaterial({ color: 0xd2ccbe, roughness: 0.9 }), { scale: 0.9, lo: 0.65, hi: 1.02 });
     const face = (w, z) => new THREE.PlaneGeometry(w, 0.95).translate(0, 0.6, z), side = (x) => new THREE.PlaneGeometry(0.72, 0.95).rotateY(Math.PI / 2).translate(x, 0.6, 0.38);
@@ -258,7 +260,7 @@ export class TownView {
     for (const e of T.edges) if (!e.rural) for (const s of [1, -1]) for (let q = 27, i = 0; q < e.len - 27; q += 9, i++) { if (T.zebras.some((z) => z.edge === e && Math.abs((s > 0 ? z.s : e.len - z.s) - q) < 7)) continue; const p = T.point(e, s, q, e.hw + 1); (i % 3 === 1 ? posts : trees).push([p.x, p.z, 0.8 + rnd() * 0.35, p.psi]); }
     for (let i = 0; i < 700; i++) { const x = -260 + rnd() * 1200, z = -230 + rnd() * 810; if ((x > -30 && x < 374 && z > -30 && z < 380) || T.edges.some((e) => e.rural && x > e.a.x - 14 && x < e.b.x + 14 && z > e.a.z - 14 && z < e.b.z + 14) || Math.hypot(x - 760, z) < 24 || Math.hypot(x - 760, z - 350) < 24) continue; trees.push([x, z, 1.3 + rnd(), rnd() * 6]); }
     const put = ([x, z, s, a], i, o) => o.setMatrixAt(i, M.compose(V.set(x, 0.1, z), QQ.setFromAxisAngle(UP, a), C.set(s, s, s)));
-    inst(this.tree.trunk, this.tree.bark, trees, put);
+    this.crowns = trees.map(([x, z, k]) => [x, z, k]); inst(this.tree.trunk, this.tree.bark, trees, put);
     const tint = new THREE.Color(), leaves = inst(this.tree.crown, this.tree.leaf, trees, (q, i, o) => { put(q, i, o); o.setColorAt(i, tint.setHSL(0.21 + rnd() * 0.05, 0.3 + rnd() * 0.15, 0.6 + rnd() * 0.18)); }); leaves.receiveShadow = true;
     inst(new THREE.CylinderGeometry(0.05, 0.08, 5.4, 8).translate(0, 2.7, 0), caseM, posts, ([x, z], i, o) => o.setMatrixAt(i, M.makeTranslation(x, 0.1, z)));
     inst(new THREE.CylinderGeometry(0.28, 0.16, 0.4, 8).translate(0, 5.6, 0), this.mats.head = new THREE.MeshStandardMaterial({ color: 0xf6eed8, emissive: 0xffc98a, emissiveIntensity: 0 }), posts, ([x, z], i, o) => o.setMatrixAt(i, M.makeTranslation(x, 0.1, z)));
@@ -288,7 +290,7 @@ export class TownView {
   }
 
   movers() {
-    this.cars = []; this.crowd = new Crowd(this.group);
+    this.cars = []; this.crowd = new Crowd(this.group); this.surprises = new Surprises(this.group); this.surprises.tint = (car) => this.parked.find((q) => q.src === car)?.color;
   }
 
   // A parked car that gets hit stops being part of the scenery and becomes a model of its own.
@@ -321,6 +323,6 @@ export class TownView {
       g.position.set(c.x, 0, c.z); g.rotation.y = c.psi; lights(g, { brake: c.a < -0.6 || c.v < 0.1, left: (c.ind < 0 || c.hazard) && blink, right: (c.ind > 0 || c.hazard) && blink }); if (c.repaired) { c.repaired = false; repair(u.shell); } for (const w of u.wheels) w.rotation.x += c.v * dt / 0.31; u.pitch = (u.pitch || 0) + (-c.a * 0.006 - (u.pitch || 0)) * Math.min(1, dt * 6); u.shell.rotation.x = u.pitch;
     });
     this.cars.forEach((g, i) => { g.visible = i < TR.cars.length; });
-    this.crowd.update(TR.peds, dt, this.kerbH);
+    this.crowd.update(TR.peds, dt, this.kerbH); this.surprises.update(TR.hz, dt, this.kerbH);
   }
 }

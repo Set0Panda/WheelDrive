@@ -19,7 +19,7 @@ function overlap(a, b) {
 
 export class Crash {
   constructor(town, traffic) {
-    this.town = town; this.traffic = traffic; this.events = []; this.solids = new Map(); this.shoved = new Set();
+    this.town = town; this.traffic = traffic; traffic.crash = this; this.events = []; this.solids = new Map(); this.shoved = new Set();
     this.walls = town.buildings.map((b) => ({ x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2, psi: 0, hl: (b.z1 - b.z0) / 2, hw: (b.x1 - b.x0) / 2, im: 0, ii: 0, vX: 0, vZ: 0, r: 0 }));
   }
   wall(x, z, psi, hl, hw) { const k = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`; if (!this.solids.has(k)) this.solids.set(k, []); this.solids.get(k).push({ x, z, psi, hl, hw, im: 0, ii: 0, vX: 0, vZ: 0, r: 0 }); }
@@ -48,6 +48,15 @@ export class Crash {
     return best;
   }
 
+  // Balconies and awnings stick out up to 1.05 m from the walls, from 2.3 m up: how high a camera may be here.
+  lid(x, z) { return 1.9 + Math.max(0, this.room(x, z) - 1.45) * 8; }
+  room(x, z) { // metres to the nearest wall
+    let room = 9; const test = (o) => { const sn = Math.sin(o.psi), cs = Math.cos(o.psi), ex = x - o.x, ez = z - o.z; room = Math.min(room, Math.hypot(Math.max(0, Math.abs(ex * sn + ez * cs) - o.hl), Math.max(0, Math.abs(ex * cs - ez * sn) - o.hw))); };
+    for (const w of this.walls) if (Math.abs(w.x - x) < w.hw + 3 && Math.abs(w.z - z) < w.hl + 3) test(w);
+    for (const o of this.around(x, z)) if (o.hl > 0.6 || o.hw > 0.6) test(o);
+    return room;
+  }
+
   hit(a, b) { // push two bodies apart and pass on the blow; returns how hard they met, in m/s
     const o = overlap(a, b); if (!o) return 0; const { nx, nz } = o, sum = a.im + b.im; if (!sum) return 0;
     a.x += nx * o.depth * a.im / sum; a.z += nz * o.depth * a.im / sum; b.x -= nx * o.depth * b.im / sum; b.z -= nz * o.depth * b.im / sum;
@@ -73,6 +82,7 @@ export class Crash {
       for (const w of this.walls) if (Math.abs(w.x - m.x) < w.hw + 3 && Math.abs(w.z - m.z) < w.hl + 3) list.push(w);
       list.push(...this.around(m.x, m.z).filter((o) => close(o, 3 + o.hl)));
       for (const o of movers) if (o !== m && (o.im && close(o, 5)) && (m === me || movers.indexOf(o) > i || !(Math.abs(o.vX) + Math.abs(o.vZ) > 0.02))) list.push(o);
+      if (m === me) list.push(...TR.hz.doors);
       for (const q of T.parked) if (!q.body && close(q, 5)) list.push(wrapCar(q));
       for (const c of TR.cars) if (!c.loose && close(c, 5)) list.push(wrapCar(c, { vX: Math.sin(c.psi) * c.v, vZ: Math.cos(c.psi) * c.v }));
       for (let pass = 0; pass < 2; pass++) for (const o of list) { const v = this.hit(m, o); if (!v) continue; if (m === me || o === me) worst = Math.max(worst, v); if (o.im) out.set(o.who, o); }
@@ -91,9 +101,14 @@ export class Crash {
     // the edge of the world
     const [X0, X1, Z0, Z1] = T.bounds, ex = Math.max(X0, Math.min(X1, car.x)), ez = Math.max(Z0, Math.min(Z1, car.z)); if (ex !== car.x || ez !== car.z) { car.x = ex; car.z = ez; car.vx *= 0.8; }
     if (speed > 0.4 && this.person(car)) { car.vx = car.vy = car.r = 0; return 'ped'; }
+    if (speed > 0.4 && this.rider(car)) { car.vx = car.vy = car.r = 0; return 'rider'; }
     return worst > 0.12 && speed > 0.25 ? 'crash' : null;
   }
 
+  rider(c) { // only while the car is moving into them
+    const t = this.traffic.time, me = { x: c.x, z: c.z, psi: c.psi, hl: HL, hw: HW }, r = this.traffic.hz.riders.find((q) => !(q.hurt > t) && Math.hypot(q.x - c.x, q.z - c.z) < 4 && ((q.x - c.x) * (Math.sin(c.psi) * c.vx - Math.sin(q.psi) * q.v) + (q.z - c.z) * (Math.cos(c.psi) * c.vx - Math.cos(q.psi) * q.v)) > 0 && overlap(me, { x: q.x, z: q.z, psi: q.psi, hl: 0.8, hw: 0.24 }));
+    if (r) { r.hurt = t + 4; r.near = null; } return !!r;
+  }
   person(c) {
     const s = Math.sin(c.psi), k = Math.cos(c.psi), p = this.traffic.peds.find((q) => { if (!q.on) return false; const dx = q.x - c.x, dz = q.z - c.z, f = dx * s + dz * k, r = Math.abs(dx * k - dz * s); return f < 2.3 && f > -2 && r < 1.05; });
     if (p) p.speed = 2.6; return !!p; // they hurry out of the way

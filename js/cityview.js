@@ -128,6 +128,7 @@ export class CityView extends TownView {
     const lamps = posts.map(([x, z]) => ({ x, z })); this.some(lamps, 230, 400, [[new THREE.CylinderGeometry(0.05, 0.08, 5.4, 8).translate(0, 2.7, 0), dark, put], [new THREE.CylinderGeometry(0.28, 0.16, 0.4, 8).translate(0, 5.6, 0), this.mats.head, put]], false);
     const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), bar = new THREE.MeshStandardMaterial({ map: tex(256, 128, L.bars), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.4 }), stone = L.grime(new THREE.MeshStandardMaterial({ color: 0xd2ccbe, roughness: 0.9 }), { scale: 0.9, lo: 0.65, hi: 1.02 }), pane = (w, z) => new THREE.PlaneGeometry(w, 0.95).translate(0, 0.6, z), end = (x) => new THREE.PlaneGeometry(0.72, 0.95).rotateY(Math.PI / 2).translate(x, 0.6, 0.38);
     this.some(this.slabs, 140, 2600, [[L.merge([box(2.0, 0.13, 0.8, 0, 0.06, 0.4), box(0.12, 0.2, 0.55, -0.7, -0.08, 0.28), box(0.12, 0.2, 0.55, 0.7, -0.08, 0.28)]), stone, wide], [L.merge([pane(1.92, 0.75), end(0.95), end(-0.95)]), bar, wide]]);
+    this.juts = this.slabs.map((q) => ({ x: q.x, y: q.y, z: q.z, a: q.a, w: q.w, d: 0.8, lo: -0.2, hi: 1.08 })); this.crowns = trees.map((q) => [q.x, q.z, q.w]);
     this.some(this.rails, 90, 2600, [[pane(1.5, 0.09), bar, wide]], false);
     this.parking(true); this.marker();
     this.solid = [...trees.map((q) => [q.x, q.z, 0.15]), ...posts.map(([x, z]) => [x, z, 0.08]), ...heads.map((q) => [q.x, q.z, 0.07]), ...this.poles.map(([x, z]) => [x, z, 0.04])];

@@ -27,7 +27,7 @@ class Bot {
   }
   tick() {
     const c = W.car, w = T.where(c.x, c.z, c.psi), v = c.speed; let vt = 7.6, stop = 1e9;
-    if (X.phase === 'out') { if (X.ind !== -1) press('indLeft'); this.edge = w.edge; this.sense = w.sense; this.lane = 0; const t = T.point(w.edge, w.sense, w.s + (w.lat > 2.6 ? 4.5 : 8), 1.65); const clear = TR.cars.every((o) => o.w?.edge !== w.edge || o.w.sense !== w.sense || o.w.s > w.s || w.s - o.w.s > 45); this.steer([t.x, t.z]); this.speed(clear && X.indT > 2 ? 2.5 : 0); this.key = null; return; }
+    if (X.phase === 'out') { if (X.ind !== -1) press('indLeft'); this.edge = w.edge; this.sense = w.sense; this.lane = 0; const t = T.point(w.edge, w.sense, w.s + (w.lat > 2.6 ? 4.5 : 8), 1.65); const clear = TR.movers.every((o) => o.w?.edge !== w.edge || o.w.sense !== w.sense || o.w.s > w.s || w.s - o.w.s > 45); this.steer([t.x, t.z]); this.speed(clear && X.indT > 2 ? 2.5 : 0); this.key = null; return; }
     this.route(w);
     if (w.edge) {
       const lim = T.limitAt(w.edge, w.u) / 3.6; vt = lim * 0.93; const ahead = T.limitAt(w.edge, Math.max(0, Math.min(w.edge.len, w.u + w.sense * 45))) / 3.6; vt = Math.min(vt, ahead * 1.0);
@@ -40,7 +40,7 @@ class Bot {
         if (w.rem < 14) {
           const s = n.type === 'lights' ? T.signal(n, w.dir, TR.time) : 'g', minor = n.minor.includes(w.dir);
           if (v < 0.1 && w.rem < 4.5) this.wait += 1 / 60;
-          const hold = s === 'r' || (s === 'a' && w.rem > 2.5) || (n.type === 'stop' && minor && this.wait < 0.7) || (n.type !== 'bend' && TR.conflicts(n, w.dir, p.rel, c, n.type === 'round' ? 2.6 : 5.5).length) || (n.type !== 'round' && n.type !== 'bend' && TR.cars.some((o) => o.w?.node === n && o.v > 0.5));
+          const hold = s === 'r' || (s === 'a' && w.rem > 2.5) || (n.type === 'stop' && minor && this.wait < 0.7) || (n.type !== 'bend' && TR.conflicts(n, w.dir, p.rel, c, n.type === 'round' ? 2.6 : 5.5).length) || (n.type !== 'round' && n.type !== 'bend' && TR.movers.some((o) => o.w?.node === n && o.v > 0.5));
           if (hold && w.rem > 1.2) stop = w.rem - 2.6;
         } else if (n.type === 'lights' && T.signal(n, w.dir, TR.time) !== 'g') stop = w.rem - 2.6;
       }
@@ -48,7 +48,8 @@ class Bot {
     } else { vt = this.plan?.node.type === 'round' ? 5.4 : this.plan?.rel === 0 ? 8 : 4.3; if (this.plan?.node.type === 'round' && X.entry?.node === this.plan.node && X.ind !== 1) { const e = this.plan.node.arms[this.plan.outDir], q = T.point(e, this.plan.outDir < 2 ? 1 : -1, 17, 1.6); if (Math.hypot(q.x - c.x, q.z - c.z) < 15) press('indRight'); }
       const out = this.plan && this.plan.node.arms[this.plan.outDir]; // turning traffic yields to people on the street it enters
       if (out && this.plan.node.type !== 'round') for (const z of T.zebras) if (z.edge === out && z.node === this.plan.node && z.peds.some((q) => q.on)) { const d = Math.hypot(z.x - c.x, z.z - c.z) - 5.5; if (d > -1.5) stop = Math.min(stop, d); } }
-    for (let d = 2; d < 8 + v * 2; d += 1) { const q = this.target(w, d); if (!q) break; for (const o of [...TR.cars, ...TR.peds.filter((p) => p.on)]) if (Math.hypot(o.x - q[0], o.z - q[1]) < 2.3) stop = Math.min(stop, d - 6 + (o.v || 0) * 1.2); }
+    for (let d = 2; d < 8 + v * 2; d += 1) { const q = this.target(w, d); if (!q) break; for (const o of [...TR.movers, ...TR.peds.filter((p) => p.on)]) if (Math.hypot(o.x - q[0], o.z - q[1]) < 2.3) stop = Math.min(stop, d - 6 + (o.v || 0) * 1.2); }
+    if (TR.hz.busy && TR.hz.now.type === 'kid' && w.edge) stop = Math.min(stop, TR.hz.now.s - w.s - 7); // a ball: someone may follow
     if (stop < 1e9) vt = Math.min(vt, Math.sqrt(2 * 2.2 * Math.max(0, stop)));
     if (X.phase === 'park') { const near = X.gap.s - w.s; vt = Math.min(vt, 4); if (near < -7) return 'park'; }
     const t = this.target(w, 3 + v * 0.55); if (t) this.steer(t);
@@ -89,7 +90,7 @@ window.parkBot = () => {
 window.checkFaults = () => {
   const E = (id) => T.edges.find((e) => e.id === id), out = {}, c = W.car;
   const put = (id, sense, s, lat, v, turn = 0) => {
-    begin(); W.input.settings.citySteer = 'real'; TR.cars = []; X.phase = 'drive'; X.time = 5; X.limitSince = 9; for (const z of T.zebras) { z.peds = []; z.cool = 1e9; }
+    begin(); W.input.settings.citySteer = 'real'; TR.cars = []; TR.risk = 0; TR.hz.reset(); X.phase = 'drive'; X.time = 5; X.limitSince = 9; for (const z of T.zebras) { z.peds = []; z.cool = 1e9; }
     const q = T.point(E(id), sense, s, lat); Object.assign(c, { x: q.x, z: q.z, psi: q.psi + turn, vx: v, vy: 0, r: 0, gear: 2 }); TR.update(0); f.axes[0] = 0;
   };
   const hold = (v, secs, steer = 0) => { for (let i = 0; i < secs * 60 && W.mode === 'drive'; i++) { f.axes[0] = typeof steer === 'function' ? steer(i / 60) : steer; const e = v - c.speed; pedal(e > 0 ? 0.1 + e * 0.5 : 0, e < -0.3 ? 0.3 : 0); sim.tick(); } };

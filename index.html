@@ -76,6 +76,7 @@
     <label>Gears <select id="oGear"><option value="auto">Automatic (no gear stick)</option><option value="paddles">Paddles</option><option value="h">H-pattern shifter</option></select></label>
     <label>City steering <select id="oSteer"><option value="light">Light (least turning)</option><option value="medium">Medium</option><option value="real">Like a real car (heavy turning)</option></select></label>
     <label>City traffic <select id="oTraffic"><option value="0">Empty (free drive only)</option><option value="8">Quiet (free drive only)</option><option value="15">Normal</option><option value="22">Busy (free drive only)</option></select></label>
+    <label>Hazards <select id="oRisk"><option value="0">None (free drive only)</option><option value="1">Some: cyclists, e-scooters, children, car doors</option><option value="2">Lots (free drive only)</option></select></label>
     <label>Speed in <select id="oUnits"><option value="kmh">km/h</option><option value="mph">mph</option></select></label>
     <label>Graphics <select id="oGfx"><option value="auto">Automatic</option><option value="high">High</option><option value="fast">Fast</option></select></label>
     <label>Text size <select id="oText"><option value="normal">Normal</option><option value="large">Large</option></select></label>
@@ -124,6 +125,7 @@
     <label>Weather <select id="fSky" data-scene="sky"><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="rain">Rain: slippery roads</option><option value="snow">Snow: very slippery</option><option value="fog">Fog</option><option value="random">Surprise me</option></select></label>
     <label>Lights <select id="fLamps" data-scene="lamps"><option value="auto">Automatic, wipers too</option><option value="self">I use the switches</option></select></label>
     <label>Traffic <select id="fTraffic"></select></label>
+    <label>Hazards <select id="fRisk"></select></label>
     <label>Satnav <select id="fDest"></select></label>
     <label class="chk"><input type="checkbox" id="fVoice"> Satnav speaks Spanish</label>
   </div>
@@ -156,7 +158,7 @@
   <div class="btns"><button class="primary" id="tGo">Start</button><button id="tWeak" hidden></button><button id="tBack">Back</button></div>
   <details><summary>How it is marked</summary>
     <p>You fail with one eliminatoria, two deficientes, one deficiente and five leves, or ten leves. Severities follow the DGT marking criteria of September 2019. This is practice, not official training: your driving school and the current DGT rules come first.</p>
-    <p>Not simulated: the vehicle-check questions before the drive, motorways, overtaking, cyclists, clutch stalls and where your eyes are looking.</p>
+    <p>Not simulated: the vehicle-check questions before the drive, motorways, overtaking cars, clutch stalls and where your eyes are looking.</p>
   </details>
   <div id="tHist"></div>
 </main>

@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three.module.js';
 import { merge } from './looks.js';
 
 const TAU = Math.PI * 2, HIP = 0.92, KNEE = 0.49, ANKLE = 0.085, SHOULDER = 1.365, ELBOW = 1.11;
+export const BODY = { HIP, KNEE, ANKLE, SHOULDER, ELBOW };
 const pick = (a) => a[Math.floor(Math.random() * a.length)], made = {}, once = (k, f) => (made[k] ??= f());
 // A smooth tube through ovals: [y, half width, half depth, forward offset, sideways offset]
 function loft(rings, seg = 14, close = true) {
@@ -66,26 +67,26 @@ const cloth = (k) => once(`cloth ${k}`, () => {
   R('rgba(0,0,0,.22)', 0, 0, 512, 9); R('rgba(0,0,0,.18)', 0, 249, 512, 7); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 });
 
-const SKIN = [0xe6b594, 0xdca37e, 0xe0ac88, 0xc98f68, 0xcf9a74, 0x9b6a47, 0x6b452d], HAIR = ['#1b1310', '#2c1d14', '#3d2817', '#5a3a20', '#7a5432', '#15110f'], TOP = [0x26384f, 0x7d2f34, 0x3c5a45, 0xb9b2a2, 0xe4e0d6, 0x4b4f57, 0x8c6a3f, 0x5c4a68, 0x9fb3c4, 0xc77d4a, 0x22252a, 0xa7485a], LEG = [0x26303f, 0x33425a, 0x1d1f23, 0x6d6352, 0x4a4d52, 0x8a7c63], SHOE = [0x1b1a1a, 0x4b3220, 0xdedcd6, 0x2a2f3a];
+const SKIN = [0xe6b594, 0xdca37e, 0xe0ac88, 0xc98f68, 0xcf9a74, 0x9b6a47, 0x6b452d], HAIR = ['#1b1310', '#2c1d14', '#3d2817', '#5a3a20', '#7a5432', '#15110f'], TOP = [0x26384f, 0x7d2f34, 0x3c5a45, 0xb9b2a2, 0xe4e0d6, 0x4b4f57, 0x8c6a3f, 0x5c4a68, 0x9fb3c4, 0xc77d4a, 0x22252a, 0xa7485a], LEG = [0x26303f, 0x33425a, 0x1d1f23, 0x6d6352, 0x4a4d52, 0x8a7c63], BRIGHT = [0xd8432f, 0x2f73c9, 0xf0b428, 0x3f9c57, 0xe8e4da, 0xd9628c, 0x37a3b0], SHOE = [0x1b1a1a, 0x4b3220, 0xdedcd6, 0x2a2f3a];
 export class Person {
-  constructor() {
-    const g = this.g = new THREE.Group(), body = this.body = new THREE.Group(); g.add(body); const F = Math.random() < 0.5, old = Math.random() < 0.28, mat = (color, o) => new THREE.MeshStandardMaterial({ color, roughness: 0.88, ...o });
-    const skinC = pick(SKIN), hairC = old ? pick(['#a5a29d', '#d6d3cd', '#77726c']) : pick(HAIR), skin = mat(skinC, { roughness: 0.62 }), top = mat(pick(TOP)), legs = mat(pick(LEG)), shoe = mat(pick(SHOE), { roughness: 0.6 }), hair = mat(hairC, { roughness: 0.75 });
+  constructor({ kid = false, ride = false } = {}) {
+    this.kid = kid; const g = this.g = new THREE.Group(), body = this.body = new THREE.Group(); g.add(body); const F = Math.random() < 0.5, old = !kid && !ride && Math.random() < 0.28, mat = (color, o) => new THREE.MeshStandardMaterial({ color, roughness: 0.88, ...o });
+    const skinC = pick(SKIN), hairC = old ? pick(['#a5a29d', '#d6d3cd', '#77726c']) : pick(HAIR), skin = mat(skinC, { roughness: 0.62 }), top = this.top = mat(pick(kid ? BRIGHT : TOP)), legs = mat(pick(LEG)), shoe = mat(pick(SHOE), { roughness: 0.6 }), hair = mat(hairC, { roughness: 0.75 });
     const add = (k, m, to = body) => { const o = new THREE.Mesh(part(k), m); o.castShadow = true; to.add(o); return o; }, joint = (x, y, to) => { const o = new THREE.Group(); o.position.set(x, y, 0); to.add(o); return o; };
-    const coat = Math.random() < 0.25, skirt = F && !coat && Math.random() < 0.35, bare = !coat && Math.random() < 0.45, shorts = !skirt && !coat && !old && Math.random() < 0.15;
-    add('neck', skin); add(coat ? 'coat' : F ? 'chestF' : 'chestM', Object.assign(top.clone(), { map: cloth(coat ? 'jacket' : pick(['plain', 'shirt', 'stripes', 'jacket', 'print', 'check', 'plain'])) })); add(skirt ? 'skirt' : 'hips', skirt && Math.random() < 0.5 ? top : legs);
-    const H = this.head = joint(0, 1.5, body); add('head', mat(0xffffff, { roughness: 0.6, map: face(skinC, hairC, old) }), H); add('nose', skin, H); const cut = F ? pick(['long', 'long', 'bun', 'short']) : 'short'; if (F || !old || Math.random() < 0.6) add(cut, hair, H); if (!old && Math.random() < 0.14 && cut !== 'bun') add('cap', mat(pick(TOP)), H).scale.setScalar(1.04);
+    const coat = !kid && !ride && Math.random() < 0.25, skirt = F && !coat && !ride && Math.random() < 0.35, bare = !coat && Math.random() < 0.45, shorts = !skirt && !coat && !old && Math.random() < (kid ? 0.5 : 0.15);
+    add('neck', skin); add(coat ? 'coat' : F ? 'chestF' : 'chestM', ride ? top : Object.assign(top.clone(), { map: cloth(coat ? 'jacket' : pick(['plain', 'shirt', 'stripes', 'jacket', 'print', 'check', 'plain'])) })); add(skirt ? 'skirt' : 'hips', skirt && Math.random() < 0.5 ? top : legs);
+    const H = this.head = joint(0, 1.5, body); add('head', mat(0xffffff, { roughness: 0.6, map: face(skinC, hairC, old) }), H); add('nose', skin, H); const cut = F ? pick(['long', 'long', 'bun', 'short']) : 'short'; this.hair = []; if (F || !old || Math.random() < 0.6) this.hair.push(add(cut, hair, H)); if (!old && !ride && Math.random() < 0.14 && cut !== 'bun') add('cap', mat(pick(TOP)), H).scale.setScalar(1.04);
     this.arms = [-1, 1].map((s) => { const a = joint(s * (coat ? 0.168 : F ? 0.134 : 0.16), SHOULDER, body); add('armU', top, a); const b = joint(0, ELBOW - SHOULDER, a); add(bare ? 'armB' : 'armL', bare ? skin : top, b); add('hand', skin, b); a.rotation.z = s * 0.11; b.rotation.z = s * -0.07; b.rotation.y = s * -0.2; return [a, b]; });
     this.legs = [-1, 1].map((s) => { const a = joint(s * 0.083, HIP, body), no = skirt || shorts; add(skirt ? 'bareT' : 'thigh', skirt ? skin : legs, a); const b = joint(0, KNEE - HIP, a); add(no ? 'bareS' : 'shin', no ? skin : legs, b); const f = joint(0, ANKLE - KNEE, b); add('shoe', shoe, f); return [a, b, f]; });
-    if (Math.random() < 0.2) add('pack', mat(pick(TOP))); else if (F && Math.random() < 0.45) add('bag', mat(pick(SHOE), { roughness: 0.5 }));
-    for (const m of [top, legs]) m.map = cloth('plain'); this.tall = (F ? 0.945 : 1.02) * (0.95 + Math.random() * 0.1) * (old ? 0.97 : 1); const w = 0.94 + Math.random() * 0.17; body.scale.set(this.tall * w, this.tall, this.tall * (w + 1) / 2); this.head.scale.set(1 / w, 1, 2 / (w + 1)); this.stoop = old ? 0.09 : 0.02; this.seed = Math.random() * 100; this.free();
+    if (Math.random() < (kid ? 0.45 : 0.2)) add('pack', mat(pick(kid ? BRIGHT : TOP))); else if (F && !kid && !ride && Math.random() < 0.45) add('bag', mat(pick(SHOE), { roughness: 0.5 }));
+    for (const m of [top, legs]) m.map = cloth('plain'); this.tall = (F ? 0.945 : 1.02) * (0.95 + Math.random() * 0.1) * (old ? 0.97 : 1) * (kid ? 0.68 : 1); const w = (kid ? 1 : 0.94) + Math.random() * 0.17; body.scale.set(this.tall * w, this.tall, this.tall * (w + 1) / 2); { const k = kid ? 1.3 : 1; this.head.scale.set(k / w, k, 2 * k / (w + 1)); } this.stoop = old ? 0.09 : 0.02; this.seed = Math.random() * 100; this.free();
   }
   free() { this.who = null; this.g.visible = false; this.pace = 0; }
   // Feet follow the distance really walked, so they do not skate over the road.
   pose(p, floor, dt) {
     if (this.who !== p) { this.who = p; this.y = floor; this.was = p.q; this.pace = 0; this.ph = Math.random() * TAU; }
     const g = this.g, step = Math.max(0, p.q - this.was); this.was = p.q; g.visible = true; this.y += (floor - this.y) * Math.min(1, dt * 10); g.position.set(p.x, this.y, p.z); g.rotation.y = p.psi;
-    const going = dt > 0 ? Math.min(1, step / dt) : this.pace > 0.5 ? 1 : 0; this.pace += (going - this.pace) * Math.min(1, dt * 7); this.ph += step / (1.32 * this.tall) * TAU; const k = this.pace, leg = HIP - ANKLE, A = 0.38 * k, T = p.t + this.seed;
+    const going = dt > 0 ? Math.min(1, step / dt) : this.pace > 0.5 ? 1 : 0; this.pace += (going - this.pace) * Math.min(1, dt * 7); this.ph += step / (1.32 * this.tall) * TAU; const k = this.pace, leg = HIP - ANKLE, A = (p.run ? 0.62 : 0.38) * k, T = p.t + this.seed;
     let drop = 1; this.legs.forEach(([a, b, f], i) => { const q = this.ph + i * Math.PI, th = A * Math.sin(q), kn = k * (0.06 + 0.95 * Math.max(0, Math.cos(q + 0.35)) ** 1.6); a.rotation.x = -th; b.rotation.x = kn; f.rotation.x = Math.max(-0.35, Math.min(0.55, th - kn * 0.75)); const reach = (HIP - KNEE) * Math.cos(th) + (KNEE - ANKLE) * Math.cos(th - kn); drop = Math.min(drop, leg - reach); });
     this.arms.forEach(([a, b], i) => { const s = Math.sin(this.ph + (1 - i) * Math.PI); a.rotation.x = -s * 0.42 * k - 0.02; b.rotation.x = -(0.16 + k * (0.18 + 0.22 * Math.max(0, s))); });
     this.body.position.y = -drop * this.tall; this.body.rotation.set(this.stoop + 0.035 * k, 0.05 * k * Math.sin(this.ph), (1 - k) * 0.012 * Math.sin(T * 0.9)); this.head.rotation.set(-this.stoop, p.wait ? 0.75 * Math.sin(T * 1.1) : 0, 0); // looking both ways before crossing
@@ -93,9 +94,9 @@ export class Person {
 }
 export class Crowd { // hands each pedestrian one figure, and leaves it alone until that pedestrian has gone
   constructor(group) { this.group = group; this.all = []; this.of = new Map(); for (let i = 0; i < 8; i++) this.make(); }
-  make() { const p = new Person(); this.group.add(p.g); this.all.push(p); return p; }
+  make(kid) { const p = new Person({ kid }); this.group.add(p.g); this.all.push(p); return p; }
   update(peds, dt, kerb) {
     const now = new Set(peds); for (const [p, f] of this.of) if (!now.has(p)) { f.free(); this.of.delete(p); }
-    for (const p of peds) { let f = this.of.get(p); if (!f) { const idle = this.all.filter((q) => !q.who); f = idle.length > 2 || this.all.length > 30 && idle.length ? pick(idle) : this.make(); this.of.set(p, f); } f.pose(p, p.on ? 0 : kerb, dt); }
+    for (const p of peds) { let f = this.of.get(p); if (!f) { const idle = this.all.filter((q) => !q.who && q.kid === !!p.kid); f = idle.length > 2 || this.all.length > 30 && idle.length ? pick(idle) : this.make(!!p.kid); this.of.set(p, f); } f.pose(p, p.on ? 0 : kerb, dt); }
   }
 }
