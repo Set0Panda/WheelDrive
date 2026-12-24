@@ -51,7 +51,7 @@ export class World {
   // The driving school car from outside.
   setCar(id = 'petrol') {
     const S = SPECS[id]; if (this.hatch) { repair(this.hatch.userData.shell); this.car.remove(this.hatch); }
-    this.hatch = this.cars[id] ??= makeHatch(S.color, true, S.body); this.car.add(this.hatch); this.paint.color.set(S.color); this.charge ??= 0.82;
+    this.hatch = this.cars[id] ??= makeHatch(S.color, true, S.body); this.car.add(this.hatch); this.paint.color.set(S.color); this.charge ??= 0.82; const [tint, rough, metal] = { petrol: [0x8c9094, 0.35, 0.6], diesel: [0x6b3f24, 0.3, 0.05], hybrid: [0x15171a, 0.08, 0.1], electric: [0xcfe0e2, 0.45, 0.05] }[id] || [0x8c9094, 0.35, 0.6]; this.strip.color.set(tint); this.strip.roughness = rough; this.strip.metalness = metal;
   }
 
   // A blow from js/crash.js: dents, bits on the road, and sound left to the caller.
@@ -141,6 +141,7 @@ export class World {
       b.position.copy(P).addScaledVector(D, 0.5); b.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), D.normalize()); return b;
     };
     cp.add(sweep([[1.02, 0.6], [1.02, 0.84], [0.85, 0.895, 0.7, 0.9], [0.56, 0.905, 0.5, 0.875], [0.475, 0.85, 0.49, 0.8], [0.53, 0.77]], 1.72, 0.01, trim), sweep([[0.56, 0.3], [0.58, 0.78], [0.5, 0.775], [0.475, 0.7, 0.5, 0.6], [0.53, 0.42, 0.56, 0.3]], 1.7, 0.01, trim2), box(1.6, 0.007, 0.012, mat(0xc4c8cb, { roughness: 0.25, metalness: 0.9 }), 0, 0.784, 0.5));
+    const strip = this.strip = mat(0x8c9094, { roughness: 0.35, metalness: 0.6 }); for (const [x, w] of [[0.455, 0.4], [-0.475, 0.36]]) cp.add(box(w, 0.05, 0.012, strip, x, 0.735, 0.484)); // the finish across the dashboard, different in each car
     const slat = mat(0x0b0c0d, { roughness: 0.5 }), hoop = mat(0x9da2a6, { roughness: 0.3, metalness: 0.8 }); // air vents and the centre screen
     for (const x of [0.76, 0.05, -0.19, -0.76]) { cp.add(box(0.17, 0.065, 0.02, hoop, x, 0.735, 0.487), box(0.16, 0.055, 0.024, slat, x, 0.735, 0.486)); for (const y of [-0.014, 0.004, 0.022]) cp.add(box(0.15, 0.003, 0.03, trim2, x, 0.735 + y, 0.482)); }
     const nav = canvasTex(512, 256, (g) => { g.fillStyle = '#0d1216'; g.fillRect(0, 0, 512, 256); g.fillStyle = '#17222a'; g.fillRect(16, 60, 300, 180); g.strokeStyle = '#3d5868'; g.lineWidth = 9; for (const y of [104, 164, 216]) { g.beginPath(); g.moveTo(16, y); g.lineTo(316, y - 14); g.stroke(); } for (const x of [76, 158, 246]) { g.beginPath(); g.moveTo(x, 60); g.lineTo(x + 12, 240); g.stroke(); } g.fillStyle = '#4aa3ff'; g.beginPath(); g.arc(164, 158, 11, 0, 7); g.fill(); g.fillStyle = '#e8ecee'; g.font = '30px Bahnschrift, sans-serif'; g.fillText('Villar del Toro', 18, 42); g.fillText('21 °C', 412, 42); g.font = '24px Bahnschrift, sans-serif'; g.fillStyle = '#9fb0ba'; g.fillText('Radio', 344, 100); g.fillStyle = '#e8ecee'; g.fillText('98.4 FM', 344, 134); g.fillStyle = '#2a3a44'; g.fillRect(344, 160, 140, 34); g.fillRect(344, 206, 140, 34); }, { repeat: false });
@@ -149,17 +150,32 @@ export class World {
     cp.add(sweep([[0.42, 0.945], [0.62, 0.95], [0.66, 0.9], [0.6, 0.935], [0.42, 0.935]], 0.34, 0.004, trim).translateX(dx));
     cp.add( box(1.7, 0.04, 2.2, trim, 0, 0.32, -0.3), box(0.26, 0.3, 1.0, trim2, 0, 0.45, 0.05));
     const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.16, 24, 1, true, Math.PI / 2, Math.PI).rotateX(-Math.PI / 2), mat(0x15171a, { side: THREE.DoubleSide })); hood.scale.y = 0.6; hood.position.set(dx, 0.855, 0.5); cp.add(hood);
-    for (const s of [1, -1]) cp.add(beam([s * 0.87, 0.84, 0.86], [s * 0.66, 1.42, 0.08], 0.05, trim), box(0.1, 0.5, 2.2, trim2, s * 0.86, 0.62, -0.35));
-    cp.add(box(1.4, 0.06, 0.4, trim, 0, 1.45, -0.05));
+    const pale = mat(0x8d8c87, { roughness: 0.95, normalMap: bump, envMapIntensity: 0.5 }), chrome = mat(0xc4c8cb, { roughness: 0.22, metalness: 0.9 }), dark = mat(0x101113, { roughness: 0.9 });
+    for (const s of [1, -1]) { // pillars, and doors with an armrest, a handle, window switches and a speaker
+      cp.add(beam([s * 0.87, 0.84, 0.86], [s * 0.66, 1.42, 0.08], 0.05, pale), box(0.1, 0.5, 2.2, trim2, s * 0.86, 0.62, -0.35));
+      cp.add(box(0.03, 0.05, 1.5, trim, s * 0.812, 0.852, -0.3), box(0.07, 0.045, 0.62, trim, s * 0.79, 0.68, -0.12), box(0.02, 0.022, 0.13, chrome, s * 0.8, 0.775, 0.2), box(0.005, 0.03, 0.9, strip, s * 0.808, 0.8, -0.25));
+      for (const z of [0.06, 0.12]) cp.add(box(0.026, 0.012, 0.036, dark, s * 0.785, 0.707, z)); const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.008, 24).rotateZ(Math.PI / 2), dark); sp.position.set(s * 0.808, 0.5, 0.25); cp.add(sp);
+    }
+    cp.add(box(1.4, 0.06, 0.4, pale, 0, 1.45, -0.05)); for (const s of [1, -1]) cp.add(box(0.4, 0.014, 0.13, pale, s * 0.36, 1.405, 0.09)); // headlining and sun visors
+    // centre console: heater dials, buttons and the gear selector
+    cp.add(box(0.25, 0.075, 0.02, dark, -0.07, 0.635, 0.468)); for (const x of [0.02, -0.07, -0.16]) { const d = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.026, 0.026, 24).rotateX(Math.PI / 2), hoop); d.position.set(x, 0.635, 0.452); const c = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.004, 24).rotateX(Math.PI / 2), dark); c.position.set(x, 0.635, 0.438); cp.add(d, c, box(0.003, 0.014, 0.004, mat(0xf2f2ee), x, 0.642, 0.435)); }
+    for (let i = 0; i < 6; i++) cp.add(box(0.03, 0.013, 0.012, i === 2 ? mat(0xb3231c, { roughness: 0.5 }) : trim, 0.018 - i * 0.035, 0.688, 0.462));
+    cp.add(box(0.12, 0.012, 0.2, dark, -0.02, 0.606, 0.22)); const lever = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.011, 0.1, 12), chrome); lever.position.set(-0.02, 0.655, 0.22); lever.rotation.x = -0.15; const knob = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14).scale(0.026, 0.036, 0.03), dark); knob.position.set(-0.02, 0.715, 0.211); cp.add(lever, knob);
     this.gauge = document.createElement('canvas'); this.gauge.width = 256; this.gauge.height = 128;
     this.gaugeTex = new THREE.CanvasTexture(this.gauge); this.gaugeTex.colorSpace = THREE.SRGBColorSpace;
     const gp = new THREE.Mesh(new THREE.PlaneGeometry(0.29, 0.145).rotateY(Math.PI), new THREE.MeshBasicMaterial({ map: this.gaugeTex, toneMapped: false })); gp.position.set(dx, 0.862, 0.455); gp.rotation.x = 0.25; cp.add(gp);
     const sw = this.swheel = new THREE.Group(), col = new THREE.Group(); col.position.set(dx, 0.845, 0.3); col.rotation.x = 0.38; col.add(sw); cp.add(col);
     const leather = mat(0x26282a, { roughness: 0.62, normalMap: bump }), spoke = mat(0x5d6164, { roughness: 0.42, metalness: 0.6 });
-    sw.add(new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.017, 12, 40), leather));
-    const mark = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.0185, 12, 6, 0.22), mat(0xf4c81d)); mark.rotation.z = Math.PI / 2 - 0.11; sw.add(mark);
-    const hub = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 14).scale(0.066, 0.056, 0.024), leather); sw.add(hub);
-    for (const a of [0, Math.PI, -Math.PI / 2]) { const s = box(0.13, 0.026, 0.012, spoke, Math.cos(a) * 0.1, Math.sin(a) * 0.1); s.rotation.z = a; sw.add(s); }
+    // Steering wheel: grips at ten to two, a padded centre with the badge, buttons on the spokes, a mark for straight ahead.
+    sw.add(new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.0155, 14, 56), leather)); for (const t of [0.38, Math.PI - 0.98]) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.0185, 14, 14, 0.6), leather); h.rotation.z = t; sw.add(h); }
+    const mark = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.0163, 14, 6, 0.1), mat(0xf4c81d)); mark.rotation.z = Math.PI / 2 - 0.05; sw.add(mark);
+    const plateOf = (pts, d, bev, m, z) => { const sh = new THREE.Shape(); pts.forEach(([x, y], i) => { const p = pts[(i + pts.length - 1) % pts.length], n = pts[(i + 1) % pts.length], k = 0.3, A = [x + (p[0] - x) * k, y + (p[1] - y) * k], C = [x + (n[0] - x) * k, y + (n[1] - y) * k]; i ? sh.lineTo(...A) : sh.moveTo(...A); sh.quadraticCurveTo(x, y, ...C); }); const o = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 4, curveSegments: 6 }), m); o.position.z = z; sw.add(o); return o; };
+    const pod = mat(0x141517, { roughness: 0.4 }), arm = (k) => [[k * 0.045, 0.026], [k * 0.155, 0.018], [k * 0.155, -0.022], [k * 0.045, -0.034]], fix = (l) => (l[0][0] < 0 ? l.reverse() : l);
+    for (const k of [1, -1]) plateOf(fix(arm(k)), 0.006, 0.003, spoke, -0.004); plateOf([[-0.022, -0.03], [0.022, -0.03], [0.013, -0.152], [-0.013, -0.152]].reverse(), 0.006, 0.003, spoke, -0.004);
+    plateOf([[-0.066, 0.036], [0.066, 0.036], [0.05, -0.05], [-0.05, -0.05]].reverse(), 0.02, 0.01, mat(0x222426, { roughness: 0.68 }), -0.034); // the airbag cover, towards the driver
+    const badge = new THREE.Mesh(new THREE.CircleGeometry(0.0165, 32).rotateY(Math.PI), new THREE.MeshStandardMaterial({ roughness: 0.25, metalness: 0.6, map: canvasTex(128, 128, (g) => { for (const [q, c] of [[64, '#d9dde0'], [54, '#20242a'], [46, '#c9cdd1'], [40, '#20242a']]) { g.fillStyle = c; g.beginPath(); g.arc(64, 64, q, 0, 7); g.fill(); } g.strokeStyle = '#eef0f1'; g.lineWidth = 8; g.lineJoin = 'round'; g.beginPath(); [[40, 80], [54, 46], [66, 70], [76, 54], [88, 80]].forEach((q) => g.lineTo(...q)); g.stroke(); }, { repeat: false }) })); badge.position.set(0, -0.002, -0.0455); sw.add(badge);
+    for (const k of [1, -1]) { plateOf(fix([[k * 0.078, 0.02], [k * 0.128, 0.017], [k * 0.128, -0.018], [k * 0.078, -0.024]]), 0.004, 0.002, pod, -0.013); for (const [x, y] of [[0.09, 0.008], [0.116, 0.008], [0.09, -0.012], [0.116, -0.01]]) sw.add(box(0.014, 0.008, 0.004, hoop, k * x, y, -0.016)); }
+    for (const k of [1, -1]) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.009, 0.15, 12).rotateZ(Math.PI / 2 - k * 0.12), dark), tip = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.0095, 0.03, 12).rotateZ(Math.PI / 2 - k * 0.12), trim2); st.position.set(k * 0.125, 0.03, 0.05); tip.position.set(k * 0.2, 0.039, 0.05); col.add(st, tip); } const boss = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.12, 20).rotateX(Math.PI / 2), dark); boss.position.set(0, -0.035, 0.07); col.add(boss); // indicator and wiper stalks
     const lampOf = (x) => { const m = new THREE.MeshBasicMaterial({ color: 0x3be07a, toneMapped: false }), s = new THREE.Shape([[0, 0.016], [-0.018, 0], [0, -0.016]].map((p) => new THREE.Vector2(...p))), o = new THREE.Mesh(new THREE.ShapeGeometry(s).rotateY(x > 0 ? 0 : Math.PI), new THREE.MeshBasicMaterial({ color: 0x3be07a, side: THREE.DoubleSide, toneMapped: false })); o.position.set(dx + x, 0.95, 0.44); cp.add(o); return o; };
     this.arrows = [lampOf(0.055), lampOf(-0.055)];
     cp.visible = false; body.add(cp);

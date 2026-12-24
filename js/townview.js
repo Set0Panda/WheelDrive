@@ -35,8 +35,8 @@ export class Quads { // collects coloured faces into one mesh
 }
 
 // ---- family cars, used for traffic, parked cars and the test car
-const KINDS = ['hatch', 'suv', 'saloon', 'ev', 'city', 'estate', 'van'], RIMS = { hatch: 'spokes', suv: 'five', saloon: 'spokes', ev: 'aero', city: 'steel', estate: 'five', van: 'steel' }, wheelsOf = (kind) => { const z = L.wheelBase(kind); return [[0.78, z], [-0.78, z], [0.78, -z], [-0.78, -z]]; };
-const made = {}, bodyOf = (kind) => (made[kind] ??= L.carBody(kind)), wheelOf = (kind) => (made[`rim ${RIMS[kind]}`] ??= L.wheel(RIMS[kind]));
+const KINDS = ['hatch', 'suv', 'saloon', 'ev', 'city', 'estate', 'van'], RIMS = { hatch: 'spokes', suv: 'five', saloon: 'twin', ev: 'aero', city: 'steel', estate: 'five', van: 'steel' }, wheelsOf = (kind) => { const z = L.wheelBase(kind), x = bodyOf(kind).track; return [[x, z], [-x, z], [x, -z], [-x, -z]]; };
+const made = {}, bodyOf = (kind) => (made[kind] ??= L.carBody(kind)), wheelOf = (kind) => (made[`rim ${kind}`] ??= L.wheel(RIMS[kind], L.wheelSize(kind))), wellM = () => (made.well ??= new THREE.MeshBasicMaterial({ color: 0x050506, side: THREE.DoubleSide }));
 const paint = (color, tex) => new THREE.MeshPhysicalMaterial({ color, ...tex, emissive: 0xffffff, roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: 0.06 });
 const shadeM = () => (made.shade ??= Object.assign(L.decal(L.blob), { color: new THREE.Color(0), opacity: 0.75 })), shadeG = new THREE.PlaneGeometry(2.5, 4.9).rotateX(-Math.PI / 2);
 const trimM = () => (made.trim ??= new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.6 }));
@@ -46,20 +46,20 @@ export function makeHatch(color, learner = false, kind = 'hatch') {
   const g = new THREE.Group(), shell = new THREE.Group(), B = bodyOf(kind), W = wheelOf(kind), P = B.paint, u = g.userData; g.add(shell); u.shell = shell; u.style = kind;
   const add = (geo, m, cast = false, to = shell) => { const o = new THREE.Mesh(geo, m); o.castShadow = cast; to.add(o); return o; };
   const plain = new THREE.MeshPhysicalMaterial({ color, roughness: 0.32, clearcoat: 1 });
-  add(B.body, paint(color, B.tex), true); add(B.mirrors, plain, true); add(B.handles, plain); add(B.black, trimM()); if (B.spoiler) add(B.spoiler, plain, true);
+  add(B.body, paint(color, B.tex), true); add(B.mirrors, plain, true); add(B.handles, plain); add(B.black, trimM()); add(B.wells, wellM()); if (B.spoiler) add(B.spoiler, plain, true);
   const [tail, nose] = learner ? B.sharp() : [B.tail, B.nose]; const lampT = learner ? P.tail.clone() : P.tail, lampN = learner ? P.nose.clone() : P.nose; if (learner) u.own = [lampT, lampN]; // the player's lights have their own switch
   add(tail, lampT).receiveShadow = true; add(nose, lampN).receiveShadow = true;
   add(B.stopBar, (made.stopOff ??= new THREE.MeshStandardMaterial({ color: 0x5c0b0a, roughness: 0.2 })));
   const under = add(shadeG, shadeM(), false, g); under.position.y = 0.016; under.scale.z = (B.ends[0] - B.ends[1]) / 4.22;
   u.brake = add(B.glow.tail, P.brake); u.stop = add(B.stopBar, (made.stopOn ??= new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 0.35, 0.15) }))); u.stop.scale.setScalar(1.004); u.reverse = add(B.glow.tail, P.reverse);
-  B.mirrors.computeBoundingBox(); const mb = B.mirrors.boundingBox; // indicators: the lamps, a repeater on each mirror, and a flare so they read in daylight
+  const mb = B.mirBox, [ri, fi] = P.mid; // indicators: the lamps, a repeater on each mirror, and a flare so they read in daylight
   u.ind = B.glow.ind.map(([r, f], i) => {
     const o = new THREE.Group(), side = i ? -1 : 1; o.add(new THREE.Mesh(r, P.rearInd), new THREE.Mesh(f, P.frontInd));
     const rep = new THREE.Mesh((made.repG ??= new THREE.BoxGeometry(0.03, 0.022, 0.1)), (made.repM ??= new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 1.5, 0.05) }))); rep.position.set(side * (mb.max.x - 0.004), (mb.min.y + mb.max.y) / 2, (mb.min.z + mb.max.z) / 2); o.add(rep);
-    for (const [x, y, z, s] of [[0.74, 0.825 + B.dy, B.ends[1] - 0.07, 0.85], [0.74, 0.62 + B.dy, B.ends[0] + 0.05, 0.75], [mb.max.x + 0.03, rep.position.y, rep.position.z, 0.26]]) { const q = new THREE.Sprite((made.flare ??= new THREE.SpriteMaterial({ map: L.flare(), color: new THREE.Color(1.6, 0.52, 0.04), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }))); q.position.set(side * x, y, z); q.scale.setScalar(s); o.add(q); }
+    for (const [x, y, z, s] of [[ri[0], ri[1] + B.dy, B.ends[1] - 0.07, 0.85], [fi[0], fi[1] + B.dy, B.ends[0] + 0.05, 0.75], [mb.max.x + 0.03, rep.position.y, rep.position.z, 0.26]]) { const q = new THREE.Sprite((made.flare ??= new THREE.SpriteMaterial({ map: L.flare(), color: new THREE.Color(1.6, 0.52, 0.04), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }))); q.position.set(side * x, y, z); q.scale.setScalar(s); o.add(q); }
     shell.add(o); return o;
   });
-  u.wheels = wheelsOf(kind).map(([x, z]) => { const o = add(W.g, W.m, true, g); o.position.set(x, 0.31, z); o.rotation.order = 'YXZ'; return o; });
+  u.wheels = wheelsOf(kind).map(([x, z]) => { const o = add(W.g, W.m, true, g); o.position.set(x, L.wheelSize(kind), z); o.rotation.order = 'YXZ'; return o; });
   if (learner) school(shell, B, new THREE.Color(color).getHSL({}).l < 0.3); u.hood = B.hood;
   lights(g, {}); return g;
 }
@@ -276,10 +276,10 @@ export class TownView {
     const col = (q, i, o) => { at(q, i, o); o.setColorAt(i, tint.setHex(q.color)); }, all = this.parked = T.parked.map((q, i) => { const n = i * 5 + q.tint, kind = styleOf(n); return { ...q, src: q, i, kind, color: tintOf(n, kind) }; });
     const still = this.still, near = this.near, keep = (o, P, put) => { if (big) near.push({ P, r: 170, list: [[o, put]] }); else still.push({ o, P, put }); return o; }; this.woken = new Map();
     // lamps, plates and other small parts are only drawn on parked cars close to you
-    for (const k of KINDS) { const P = all.filter((q) => q.kind === k), B = bodyOf(k); keep(inst(B.body, paint(0xffffff, B.tex), P, col), P, col); const plain = new THREE.MeshPhysicalMaterial({ roughness: 0.32, clearcoat: 1 }); keep(inst(B.mirrors, plain, P, col), P, col); if (B.spoiler) keep(inst(B.spoiler, plain, P, col), P, col); near.push({ P, list: [[B.handles, plain, col], [B.tail, off(B.paint.tail), at], [B.nose, off(B.paint.nose), at], [B.black, trimM(), at]].map(([g, m, put]) => { const o = inst(g, m, P, put, false); o.frustumCulled = false; return [o, put]; }) }); }
+    for (const k of KINDS) { const P = all.filter((q) => q.kind === k), B = bodyOf(k); keep(inst(B.body, paint(0xffffff, B.tex), P, col), P, col); const plain = new THREE.MeshPhysicalMaterial({ roughness: 0.32, clearcoat: 1 }); keep(inst(B.mirrors, plain, P, col), P, col); if (B.spoiler) keep(inst(B.spoiler, plain, P, col), P, col); near.push({ P, list: [[B.handles, plain, col], [B.tail, off(B.paint.tail), at], [B.nose, off(B.paint.nose), at], [B.black, trimM(), at], [B.wells, wellM(), at]].map(([g, m, put]) => { const o = inst(g, m, P, put, false); o.frustumCulled = false; return [o, put]; }) }); }
     const flat = (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q.x, 0.016, q.z), QQ.setFromAxisAngle(UP, q.psi), C.set(1, 1, 1))); keep(inst(shadeG, shadeM(), all, flat, false), all, flat);
     for (const k of KINDS) { const W = wheelOf(k), ws = all.filter((q) => q.kind === k).flatMap((q) => wheelsOf(k).map(([x, z]) => { const s = Math.sin(q.psi), c = Math.cos(q.psi); const a = [q.x + c * x + s * z, q.z - s * x + c * z, q.psi]; a.src = q.src; a.x = a[0]; a.z = a[1]; return a; }));
-    const roll = ([x, z, a], i, o) => o.setMatrixAt(i, M.compose(V.set(x, 0.31, z), QQ.setFromAxisAngle(UP, a), C.set(1, 1, 1))); keep(inst(W.g, W.m, ws, roll, false), ws, roll); }
+    const roll = ([x, z, a], i, o) => o.setMatrixAt(i, M.compose(V.set(x, L.wheelSize(k), z), QQ.setFromAxisAngle(UP, a), C.set(1, 1, 1))); keep(inst(W.g, W.m, ws, roll, false), ws, roll); }
   }
 
   marker() {

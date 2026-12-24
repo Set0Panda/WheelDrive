@@ -51,6 +51,8 @@ The home screen starts on the mode you played last. Resuming while the car is mo
 
 **City steering** (Settings): *Light* is the default and needs little turning to park, then firms up with speed. *Medium* and *Like a real car* need more.
 
+**Cars on the street:** seven models (hatchback, SUV, saloon, electric, city car, estate, van), each with its own lamps, grille and wheels. The four you can drive also differ inside, in the finish across the dashboard.
+
 **Cameras:** cockpit, bonnet, bumper, chase, far chase, top-down (good for parking), side and rear. The game remembers your choice. The outside cameras move closer to the car instead of going into a building.
 
 **Graphics** (Settings): choose *Fast* if it stutters.
