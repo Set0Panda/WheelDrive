@@ -56,10 +56,8 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 3px; padding:
 #raw { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 4px 16px; margin-top: 10px; color: var(--soft); font-variant-numeric: tabular-nums; }
 
 #hud { position: fixed; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px #000a; }
-.times { position: absolute; left: 24px; top: 20px; padding: 12px 16px; background: #14171ab8; border-left: 4px solid var(--yellow); }
 .now { font-size: 34px; font-weight: 700; line-height: 1; min-width: 150px; }
 .delta { height: 24px; font-size: 18px; } .delta.up { color: var(--red); } .delta.dn { color: #95dc6d; }
-.times dl { display: grid; grid-template-columns: 46px auto; margin: 4px 0 0; } .times dt { color: var(--soft); } .times dd { margin: 0; }
 #map { position: absolute; right: 20px; top: 16px; width: 180px; height: 180px; }
 #msg { position: absolute; left: 50%; top: 17%; transform: translateX(-50%); font-size: 30px; font-weight: 700; text-align: center; width: min(90vw, 760px); }
 .cluster { position: absolute; right: 24px; bottom: 22px; width: 268px; padding: 12px 16px; background: #14171ab8; }
@@ -86,15 +84,12 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 3px; padding:
 .inside .cluster { display: none; } .inside #map { right: auto; left: 24px; top: 124px; }
 
 #boot { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; justify-content: center; padding-left: clamp(24px, 6vw, 120px); background: var(--ink); color: var(--soft); font-size: 20px; } #boot b { color: var(--text); font-size: clamp(48px, 6vw, 96px); line-height: 1.1; }
-#home, #garage { position: fixed; inset: 0; overflow: auto; display: flex; flex-direction: column; justify-content: safe center; padding: 24px clamp(24px, 6vw, 120px); background: linear-gradient(90deg, #14171af5 0, #14171add 30%, #14171a00 62%); }
-#home > *, #garage > * { width: 100%; max-width: 480px; } #home h1 { font-size: clamp(48px, 6vw, 96px); max-width: none; }
+#home { position: fixed; inset: 0; overflow: auto; display: flex; flex-direction: column; justify-content: safe center; padding: 24px clamp(24px, 6vw, 120px); background: linear-gradient(90deg, #14171af5 0, #14171add 30%, #14171a00 62%); }
+#home > * { width: 100%; max-width: 480px; } #home h1 { font-size: clamp(48px, 6vw, 96px); max-width: none; }
 .modes { display: grid; gap: 10px; margin: 14px 0 6px; } .modes .big { font-size: 26px; padding: 18px 22px; } .modes .big small { font-size: 16px; }
 .pad :focus { outline: 4px solid #8fc7ff; outline-offset: 2px; }
 table { border-collapse: collapse; width: 100%; margin-top: 10px; font-size: 15px; } th { text-align: left; font-weight: 400; color: var(--soft); } td, th { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
-@media (max-width: 900px) { #home, #garage { background: #14171ad0; } }
-#garage h1 { font-size: clamp(36px, 4vw, 60px); }
-.stat { display: grid; grid-template-columns: 62px 1fr; gap: 10px; align-items: center; margin-top: 7px; font-size: 15px; font-weight: 400; } .stat i { height: 8px; background: #0006; } .stat i::before { content: ""; display: block; height: 100%; width: var(--v); background: currentColor; }
-#lights { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); display: flex; gap: 14px; padding: 14px 18px; background: #0d0f11e8; } #lights i { width: 46px; height: 46px; border-radius: 50%; background: #2a1514; } #lights i.on { background: #ff2a1a; }
+@media (max-width: 900px) { #home { background: #14171ad0; } }
 .driving, .driving #view { cursor: none; }
 #xLimit.over { background: #ff5a42; color: #fff; } #xMph { font-size: 15px; color: var(--soft); } #xMph:empty { display: none; }
 #msg.count { font-size: 120px; line-height: 1; }
@@ -102,3 +97,7 @@ table { border-collapse: collapse; width: 100%; margin-top: 10px; font-size: 15p
 /* wheel setup: the instructions stay in view, and the row being assigned stands out */
 #setup .guide { position: sticky; top: 70px; z-index: 1; }
 button.listening { background: #f4c81d; color: #14171a; border-color: #f4c81d; }
+
+.inside.testing #map { top: 190px; }
+#mDestRow { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: center; width: 100%; } #mDestRow[hidden] { display: none; }
+#osm { position: absolute; right: 24px; top: 200px; width: 172px; text-align: center; font-size: 12px; color: #fff; text-shadow: 0 1px 3px #000; } .inside #osm { right: auto; left: 28px; top: 308px; } #osm[hidden] { display: none; }

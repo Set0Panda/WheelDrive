@@ -1,7 +1,5 @@
 import { Input, buttonName, isG29 } from './input.js';
 import { Car } from './physics.js';
-import { RACERS, SPECS } from './specs.js';
-import { Track, LapTimer, fmt } from './track.js';
 import { World, CAMS } from './world.js';
 import { Sound } from './audio.js';
 import { ForceFeedback } from './ffb.js';
@@ -10,34 +8,43 @@ import { Town } from './town.js';
 import { Traffic, NORMAL } from './traffic.js';
 import { FreeDrive } from './free.js';
 import { TownView } from './townview.js';
+import { City, CityGps, CityTraffic } from './city.js';
+import { CityView } from './cityview.js';
 import { Exam, FAULTS, verdict } from './exam.js';
-import { needs, settle } from './weather.js';
+import { GRIP, needs, settle } from './weather.js';
+import { Gps, ICON, PLACES } from './gps.js';
+import { Crash } from './crash.js';
 import { speak, hush, hasSpanish } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
-const track = new Track(), input = new Input(), car = new Car(track), timer = new LapTimer(track);
+const input = new Input();
 const S = input.settings, sound = new Sound(), ffb = new ForceFeedback(input.settings.ffb), setup = new Setup(input, ffb);
-S.test = { mode: 'practice', min: '4', en: true, voice: true, hints: true, ...S.test };
-const town = new Town(), roads = town.asTrack(), traffic = new Traffic(town), exam = new Exam(town, traffic), free = new FreeDrive(town, traffic, exam);
+S.test = { mode: 'practice', min: '4', en: true, voice: true, hints: true, map: true, ...S.test };
+S.dest ??= 'none'; S.gpsVoice ??= true;
+let town = new Town(), roads = town.asTrack(), traffic = new Traffic(town), gps = new Gps(town), crash = new Crash(town, traffic), here = 'town'; // whichever place is in use
+const exam = new Exam(town, traffic), car = new Car(roads); let free = new FreeDrive(town, traffic, exam);
+const CITIES = { castellon: 'Castellón de la Plana', valencia: 'Valencia' }, realms = { town: { town, roads, traffic, gps, crash, free, view: null } };
+S.city = CITIES[S.city] ? S.city : 'town';
 const HIST = 'wheeldrive.tests.v1';
-let game = null, faultT = 0; // game: null, 'lap', 'test' or 'free'
+let game = null, faultT = 0; // game: null, 'test' or 'free'
 const inTown = () => game === 'test' || game === 'free';
 const STEP = 1 / 240;
 S.scene = { time: 'day', sky: 'clear', lamps: 'auto', ...S.scene };
 let beams = false, wipers = false, scene = settle('day', 'clear'); // headlights, wipers, and the time and weather of this drive
+let crashT = 0, wrecked = false, navT = 0, jam = 0; // seconds left of a crash in the test, whether anything needs mending, screen refresh clock, seconds spent pushing against something
 let hold = false, hazard = false, blinkOn = false, hintT = 0; // parking brake latched, hazard lights on, indicator phase
-let shown = null, back = 'home', blinkT = 0, grid = 0, wait = 0, lostT = 0, sure = null, awake = null; // grid: seconds until the start lights go out; shown: 0 on the home and car screens, null while a drive is on; the camera there never moves, because that made the player feel sick, where Done returns to, indicator clock; wait: countdown after a pause; lostT: seconds spent off the road; sure: the button waiting for a second press; awake: keeps the screen on
+let shown = null, back = 'home', blinkT = 0, wait = 0, lostT = 0, sure = null, awake = null; // shown: 0 on the home screen, null while a drive is on (its camera never moves: that made the player feel sick); back: where Done returns to wait: countdown after a pause; lostT: seconds spent off the road; sure: the button waiting for a second press; awake: keeps the screen on
 let stuckAt = performance.now(); // since when the throttle has read as fully pressed in the menus
-let world, mode = 'boot', acc = 0, msgT = 0, muted = false, wrongT = 0;
+let world, mode = 'boot', acc = 0, msgT = 0, muted = false;
 
-try { world = new World($('view'), track); } catch (e) {
+try { world = new World($('view')); } catch (e) {
   $('boot').hidden = true; $('home').hidden = false; $('homeNote').textContent = 'This browser could not start 3D graphics (WebGL). Turn on hardware acceleration, or try Chrome or Edge.';
-  $('bTest').disabled = $('bFree').disabled = $('bLap').disabled = true; throw e;
+  $('bTest').disabled = $('bFree').disabled = true; throw e;
 }
 
 function say(text, secs = 2.5) { $('msg').textContent = text; $('msg').className = /^\d$/.test(text) ? 'count' : ''; msgT = secs; }
 
-const PANELS = ['home', 'garage', 'menu', 'settings', 'setup', 'test', 'ride', 'report'];
+const PANELS = ['home', 'menu', 'settings', 'setup', 'test', 'ride', 'report'];
 function setMode(m) {
   if ((m === 'setup' || m === 'settings') && (mode === 'home' || mode === 'menu')) back = mode;
   mode = m; input.capture = m === 'drive'; input.pressed.clear();
@@ -49,14 +56,13 @@ function setMode(m) {
   if (m !== 'drive') { ffb.stop(); hush(); }
   if (m === 'setup') setup.open();
   if (m === 'menu') {
-    $('bEnd').hidden = game !== 'test'; $('bCars').hidden = game !== 'lap'; $('bDrive').focus({ preventScroll: true });
+    $('bEnd').hidden = game !== 'test'; $('mDestRow').hidden = game !== 'free'; $('bDrive').focus({ preventScroll: true });
   }
   if (m === 'home') {
     const h = history(), ok = h.filter((x) => x.pass).length;
     $('hTest').textContent = h.length ? `Passed ${ok} of your last ${h.length} session${h.length === 1 ? '' : 's'}` : 'Town traffic, an examiner and DGT marking';
-    $('hLap').textContent = 'Formula car or rally car, against the clock';
-    const last = { test: 'bTest', free: 'bFree', lap: 'bLap' }[S.last] || 'bTest'; // the mode you played last is ready to start
-    for (const id of ['bTest', 'bFree', 'bLap']) $(id).classList.toggle('primary', id === last);
+    const last = { test: 'bTest', free: 'bFree' }[S.last] || 'bTest'; // the mode you played last is ready to start
+    for (const id of ['bTest', 'bFree']) $(id).classList.toggle('primary', id === last);
     $(last).focus({ preventScroll: true });
   }
   if (m === 'setup') $('sDone').focus({ preventScroll: true });
@@ -76,71 +82,66 @@ function confirmed(b, text) {
 function frameView() { world.frameForMenu(shown != null || mode === 'menu' || mode === 'settings'); }
 // The home screen: the same car, standing in an empty avenue.
 function goHome(note = '') {
-  game = null; useCar('road'); hold = hazard = false; exam.ind = 0; shown = 0; place('town');
+  useRealm('town'); game = null; hold = hazard = false; exam.ind = 0; shown = 0; place(); mend(); gps.go('none');
   const e = town.edges.find((q) => q.id === 'A1B1'); putCar(town.point(e, 1, e.len * 0.45, town.laneLat(e, 0))); traffic.count = 0; traffic.reset(car);
   beams = wipers = false; $('homeNote').textContent = note; setMode('home');
 }
-function useCar(id) { car.spec = SPECS[id]; world.setCar(id === 'road' ? 'school' : id); if (id !== 'road') timer.use(id); }
-// Choosing a circuit car: moving to a card shows that car on the grid.
-S.racer = RACERS[S.racer] ? S.racer : 'f1';
-function preview(id) { S.racer = id; useCar(id); car.track = track; car.reset(track.length - 14); for (const b of $('cars').children) b.classList.toggle('primary', b.dataset.car === id); }
-function openGarage() {
-  game = null; hold = hazard = false; exam.ind = 0; shown ??= 0; place('circuit');
-  $('cars').replaceChildren(...Object.entries(RACERS).map(([id, c]) => {
-    const el = (t, x) => { const e = document.createElement(t); if (x) e.textContent = x; return e; }, b = el('button', c.name); b.className = 'big'; b.dataset.car = id;
-    timer.use(id); b.append(el('small', timer.best ? `${c.line} Best lap ${fmt(timer.best.time)}.` : c.line));
-    for (const k in c.stats) { const r = el('span'), i = el('i'); r.className = 'stat'; i.style.setProperty('--v', `${c.stats[k] * 100}%`); r.append(k, i); b.append(r); }
-    b.onpointerenter = () => b.focus({ preventScroll: true }); b.onclick = () => { S.racer = id; input.save(); startLap(); }; return b;
-  }));
-  preview(S.racer); setMode('garage'); [...$('cars').children].find((b) => b.dataset.car === S.racer).focus({ preventScroll: true });
+function mend() { crashT = jam = 0; exam.crashed = false; exam.contact = null; if (wrecked) { wrecked = false; crash.reset(); world.mend(); } }
+// Real cities are loaded the first time they are chosen; everything else uses the practice town.
+function useRealm(id) { if (here === id) return; mend(); here = id; ({ town, roads, traffic, gps, crash, free } = realms[id]); }
+async function loadCity(id) {
+  const r = await fetch(`cities/${id}.json`); if (!r.ok) throw new Error(`The map did not load (${r.status}).`); const d = await r.json(); place();
+  const t = new City(d), tr = new CityTraffic(t), g = new CityGps(t), c = new Crash(t, tr); g.onSay = satnavSays; const v = new CityView(t, tr, realms.town.view); c.posts(v.solid.filter(([x, z, r]) => t.clear(x, z, 0.92 + r))); for (const w of v.walls) c.wall(...w);
+  realms[id] = { town: t, roads: t.asTrack(), traffic: tr, gps: g, crash: c, free: new FreeDrive(t, tr, exam), view: v };
 }
-function leave() { if (mode === 'garage') { goHome(); return; } if (mode === 'setup' && setup.job) return; if (mode === 'test' || mode === 'ride' || mode === 'report') { if (shown == null) goHome(); else setMode('home'); } else if (back === 'menu' && game) setMode('menu'); else setMode('home'); }
+function leave() { if (mode === 'setup' && setup.job) return; if (mode === 'test' || mode === 'ride' || mode === 'report') { if (shown == null) goHome(); else setMode('home'); } else if (back === 'menu' && game) setMode('menu'); else setMode('home'); }
 function resume() {
-  sound.start(); showHud(); if (mode === 'menu' && !(game === 'lap' && grid > 0) && car.speed > 2) wait = 3; else wait = 0; // moving: time to get hands and feet back
+  sound.start(); showHud(); if (mode === 'menu' && car.speed > 2) wait = 3; else wait = 0; // moving: time to get hands and feet back
   if (game === 'free' && traffic.count !== +S.traffic) traffic.setCount(+S.traffic);
   input.gasFree = wait > 0; $('menuNote').textContent = ''; setMode('drive'); }
 function pause(note = '') { $('menuNote').textContent = note; setMode('menu'); }
-function restart() { if (game === 'test') startTest(); else if (game === 'free') startFree(); else startLap(); }
-function place(p) { world.setPlace(p, p === 'town' && !world.town ? new TownView(town, traffic) : undefined, inTown() ? scene : undefined); world.mode = S.cams[p] ?? world.mode; world.snapCamera(); if (world.town) world.town.nearT = 0; }
-function setCam(m) { if (m != null) world.mode = m; S.cams[world.place] = world.mode; input.save(); world.snapCamera(); say(CAMS[world.mode], 1.2); }
+function restart() { if (game === 'test') startTest(); else startFree(); }
+function place() { const R = realms[here]; if (!R.view) { R.view = new TownView(town, traffic); crash.posts(R.view.solid); } world.setPlace(R.view, inTown() ? scene : undefined); world.mode = S.cams.town ?? world.mode; world.snapCamera(); if (world.town) world.town.nearT = 0; }
+function setCam(m) { if (m != null) world.mode = m; S.cams.town = world.mode; input.save(); world.snapCamera(); say(CAMS[world.mode], 1.2); }
 
 function showHud() {
   const t = game === 'test';
-  document.querySelector('.times').hidden = game !== 'lap'; $('map').hidden = t; $('exam').hidden = $('xHint').hidden = !t; $('xBar').hidden = game === 'lap'; $('xTime').hidden = $('xCount').hidden = !t; $('xLimit').hidden = false; $('xHint').textContent = ''; $('prnd').hidden = !inTown() || S.gearbox !== 'auto'; $('xFault').hidden = true;
+  $('map').hidden = t && (S.test.mode === 'exam' || !S.test.map); $('hud').classList.toggle('testing', t); $('exam').hidden = !t && !(game === 'free' && gps.next); $('xHint').hidden = !t; $('xTime').hidden = $('xCount').hidden = !t; $('xLimit').hidden = false; $('xHint').textContent = ''; $('prnd').hidden = !inTown() || S.gearbox !== 'auto'; $('xFault').hidden = true;
 }
-function startLap() {
-  const again = game === 'lap'; S.last = 'lap'; input.save();
-  game = 'lap'; shown = null; exam.ind = 0; lostT = 0; useCar(S.racer); grid = again ? 2 : 3.8; input.roadCar = false; car.track = track; place('circuit');
-  car.reset(track.length - 14); timer.reset(); world.snapCamera(); acc = 0; showHud(); say(''); resume();
-}
-
 // ---- time of day and weather, for the test and free drive
 function conditions() { // dark, wet or foggy: automatic lights and wipers start on, otherwise that is up to the driver
   scene = settle(S.scene.time, S.scene.sky); const n = needs(scene), auto = S.scene.lamps === 'auto'; beams = n.lights && auto; wipers = n.wipers && auto; exam.needs = n;
 }
-const WARN = { rain: 'Wet road: brake earlier and leave a bigger gap.', fog: 'Fog: slow down until you can stop in the distance you can see.' };
+const WARN = { rain: 'Wet road: brake earlier and leave a bigger gap.', snow: 'Snow: be gentle with everything, and brake much earlier.', fog: 'Fog: slow down until you can stop in the distance you can see.' };
 function openRide() { lampKeys(); setMode('ride'); $('fGo').focus({ preventScroll: true }); }
 function lampKeys() { for (const e of document.querySelectorAll('.lampKeys')) e.textContent = input.pad ? `Headlights: ${button('lights')}. Wipers: ${button('wipers')}.` : 'Headlights: L. Wipers: K.'; }
 
 // ---- the driving test
 function putCar(p) { car.track = roads; car.reset(0); Object.assign(car, { x: p.x, z: p.z, psi: p.psi, y: 0, v: 0 }); car.loc = roads.locate(p.x, p.z); hold = true; }
 function startTest() {
-  S.last = 'test'; input.save(); game = 'test'; conditions(); shown = null; useCar('road'); input.roadCar = true;
-  place('town'); traffic.count = NORMAL; // a test always has the same traffic
+  useRealm('town'); S.last = 'test'; input.save(); game = 'test'; conditions(); shown = null; 
+  place(); traffic.count = NORMAL; // a test always has the same traffic
   resume(); wait = 0; car.track = roads;
+  mend(); gps.go('none');
   exam.start(car, { exam: S.test.mode === 'exam', minutes: +S.test.min });
   putCar(exam.safe); traffic.reset(car); world.snapCamera(); acc = 0; showHud(); say(exam.exam ? '' : WARN[scene.sky] || '', 5);
 }
 function startFree() {
-  S.last = 'free'; input.save(); game = 'free'; conditions(); shown = null; lostT = 0; useCar('road'); input.roadCar = true; place('town'); traffic.count = +S.traffic;
-  free.start(car); putCar(free.safe); traffic.reset(car); world.snapCamera(); acc = 0; showHud(); resume(); say(WARN[scene.sky] || 'Drive wherever you like. The throttle releases the handbrake.', 4);
+  if (S.city !== 'town' && !realms[S.city]) { // fetch and build it, then come back
+    const id = S.city, b = $('fGo'); if (b.disabled) return; b.disabled = true; b.textContent = 'Loading the map…'; $('fNote').textContent = '';
+    return new Promise((r) => setTimeout(r, 60)).then(() => loadCity(id)).then(() => { b.disabled = false; b.textContent = 'Drive'; if (mode === 'ride' && S.city === id) startFree(); }, (e) => { b.disabled = false; b.textContent = 'Drive'; $('fNote').textContent = `${e.message} Check your connection and try again, or choose the practice town.`; console.warn(e); });
+  }
+  useRealm(S.city); fillDest();
+  S.last = 'free'; input.save(); game = 'free'; conditions(); shown = null; lostT = 0; place(); traffic.count = +S.traffic;
+  mend(); free.start(car); putCar(free.safe); traffic.reset(car); gps.go(S.dest, car); world.snapCamera(); acc = 0; showHud(); resume(); say(WARN[scene.sky] || 'Drive wherever you like. The throttle releases the handbrake.', 4);
 }
-const ICON = { up: 'M27 50V12M14 25 27 11l13 14', left: 'M40 50V24H14M25 12 13 24l12 12', right: 'M14 50V24h26M29 12l12 12-12 12', ring: 'M27 52V41M27 41a14 14 0 1 1 13-9M34 34l7-3 3 8', park: 'M18 50V8h12a11 11 0 0 1 0 23H18' };
 exam.onSay = (es, en, icon) => {
   $('xEs').textContent = es; $('xEn').textContent = S.test.en ? en : '';
   $('xIcon').innerHTML = icon ? `<svg viewBox="0 0 54 60"><path d="${ICON[icon]}" fill="none" stroke="#f4c81d" stroke-width="7"/></svg>` : '';
   if (S.test.voice && !muted) speak(es, S.volume);
 };
+const satnavSays = (es) => { if (game === 'free' && S.gpsVoice && !muted) speak(es, S.volume); };
+gps.onSay = satnavSays;
 const SEV = { E: 'Eliminatoria', D: 'Deficiente', L: 'Leve' };
 exam.onFault = (f) => {
   if (exam.exam) return;
@@ -174,14 +175,26 @@ function freeStep(dt, st) {
   if (input.take('indLeft')) exam.setInd(-1);
   if (input.take('indRight')) exam.setInd(1);
   car.v = car.speed; traffic.update(dt);
-  if (free.update(dt, st) === 'ped') say('Careful! Let the pedestrian cross.', 2);
+  if (bump(dt) === 'ped') say('Careful! Let the pedestrian cross.', 2);
+  free.update(dt, st); gps.update(dt, car, free.w); banner(gps.next);
+}
+let shownNav = '';
+function banner(n) { // the satnav's next instruction, in the examiner's place
+  $('exam').hidden = !n; if (!n) { shownNav = ''; return; } $('xEn').textContent = n.en; if (shownNav === n.es) return; shownNav = n.es; $('xEs').textContent = n.es;
+  $('xIcon').innerHTML = `<svg viewBox="0 0 54 60"><path d="${ICON[n.icon]}" fill="none" stroke="#f4c81d" stroke-width="7"/></svg>`;
+}
+function bump(dt) { // collisions, with their dents and noise
+  const hit = crash.step(dt, car); let v = 0; for (const e of crash.events) { wrecked = true; if (e.v > 0.8) world.crash(car, e); v = Math.max(v, e.v); }
+  if (v > 0.8 && performance.now() > (bump.quiet || 0)) { sound.crash(v); bump.quiet = performance.now() + 120; }
+  return hit;
 }
 function testStep(dt, st) {
   if (input.take('indLeft')) exam.setInd(-1);
   if (input.take('indRight')) exam.setInd(1);
-  car.v = car.speed; traffic.update(dt); exam.update(dt, st);
-  if (exam.done) return;
-  if (exam.crashed) { exam.crashed = false; putCar(exam.safe); if (exam.phase === 'park') exam.phase = 'drive'; exam.edgeKey = null; exam.entry = null; for (const c of traffic.cars) if (Math.hypot(c.x - car.x, c.z - car.z) < 12) traffic.spawn(c); world.snapCamera(); }
+  car.v = car.speed; traffic.update(dt); const hit = bump(dt);
+  if (crashT > 0) { say('Crash! You will be put back on the road.', 0.3); if ((crashT -= dt) > 0) return; } // let it play out, without marking what happens next
+  else { exam.contact = hit; exam.update(dt, st); if (exam.done) return; if (exam.crashed) { crashT = 2.5; return; } }
+  if (exam.crashed) { exam.crashed = false; mend(); putCar(exam.safe); if (exam.phase === 'park') exam.phase = 'drive'; exam.edgeKey = null; exam.entry = null; for (const c of traffic.cars) if (Math.hypot(c.x - car.x, c.z - car.z) < 12) traffic.spawn(c); world.snapCamera(); }
 }
 function limitSign(v) {
   $('xLimit').textContent = v; $('xLimit').className = car.speed * 3.6 > v + 3 ? 'over' : '';
@@ -197,13 +210,12 @@ function testHud(dt) {
 
 $('bDrive').onclick = resume;
 $('bTest').onclick = openTest;
-$('bLap').onclick = $('bCars').onclick = openGarage; $('gBack').onclick = leave;
 $('bFree').onclick = openRide; $('fGo').onclick = startFree; $('fBack').onclick = leave;
 $('bRestart').onclick = () => { if (confirmed($('bRestart'), 'Lose this test? Press again')) restart(); };
 $('bEnd').onclick = () => exam.finish('quit');
 $('tGo').onclick = startTest; $('tBack').onclick = $('rDone').onclick = leave; $('rAgain').onclick = openTest;
 for (const [id, k] of [['tMode', 'mode'], ['tMin', 'min']]) { $(id).value = S.test[k]; $(id).onchange = (e) => { S.test[k] = e.target.value; input.save(); }; }
-for (const [id, k] of [['tEn', 'en'], ['tVoice', 'voice'], ['tHints', 'hints']]) { $(id).checked = S.test[k]; $(id).onchange = (e) => { S.test[k] = e.target.checked; input.save(); if (k === 'voice' && e.target.checked && !hasSpanish()) $('tKeys').textContent = 'No Spanish voice was found on this PC, so instructions will appear as text only.'; }; }
+for (const [id, k] of [['tEn', 'en'], ['tVoice', 'voice'], ['tHints', 'hints'], ['tMap', 'map']]) { $(id).checked = S.test[k]; $(id).onchange = (e) => { S.test[k] = e.target.checked; input.save(); if (k === 'voice' && e.target.checked && !hasSpanish()) $('tKeys').textContent = 'No Spanish voice was found on this PC, so instructions will appear as text only.'; }; }
 $('bSetup').onclick = $('bSetup2').onclick = () => setMode('setup');
 $('bOpts').onclick = $('bOpts2').onclick = () => setMode('settings');
 $('sDone').onclick = $('oDone').onclick = leave; $('bHome').onclick = () => { if (confirmed($('bHome'), 'Lose this test? Press again')) goHome(); };
@@ -211,6 +223,17 @@ $('bFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen
 S.traffic ??= '15';
 for (const [id, k] of [['oSteer', 'citySteer'], ['oTraffic', 'traffic'], ['fTraffic', 'traffic']]) { if (id === 'fTraffic') $(id).innerHTML = $('oTraffic').innerHTML; $(id).value = S[k]; $(id).onchange = (e) => { S[k] = e.target.value; input.save(); $('fTraffic').value = $('oTraffic').value = S.traffic; }; }
 const scenes = document.querySelectorAll('[data-scene]'), showScene = () => { for (const e of scenes) e.value = S.scene[e.dataset.scene]; }; showScene(); // the test and free drive share these
+function fillDest() { // the places on offer depend on the map
+  const l = S.city === 'town' ? PLACES : realms[S.city]?.town.places; if (l && !l[S.dest] && S.dest !== 'random') S.dest = 'none';
+  for (const id of ['fDest', 'mDest']) { $(id).replaceChildren(new Option('No destination', 'none'), ...Object.entries(l || {}).map(([k, p]) => new Option(p[1], k)), new Option('Surprise me, one after another', 'random')); $(id).value = l || S.dest === 'random' ? S.dest : 'none'; }
+  $('fMapNote').hidden = S.city === 'town'; $('osm').hidden = S.city === 'town';
+}
+$('fCity').append(new Option('Villar del Toro, the practice town', 'town'), ...Object.entries(CITIES).map(([k, n]) => new Option(`${n}, real streets`, k))); $('fCity').value = S.city; fillDest();
+$('fCity').onchange = (e) => { S.city = e.target.value; S.dest = 'none'; input.save(); fillDest(); };
+for (const id of ['fDest', 'mDest']) {
+  $(id).onchange = (e) => { S.dest = $('fDest').value = $('mDest').value = e.target.value; input.save(); if (game === 'free') gps.go(S.dest, car); };
+}
+$('fVoice').checked = S.gpsVoice; $('fVoice').onchange = (e) => { S.gpsVoice = e.target.checked; input.save(); };
 for (const e of scenes) e.onchange = () => { S.scene[e.dataset.scene] = e.value; input.save(); showScene(); };
 S.gfx ??= 'high'; $('oGfx').value = S.gfx; world.setQuality(S.gfx === 'high'); $('oGfx').onchange = (e) => { S.gfx = e.target.value; world.setQuality(S.gfx === 'high'); input.save(); };
 $('oGear').value = S.gearbox; $('oUnits').value = S.units; $('oVol').value = S.volume; $('oAids').checked = S.aids;
@@ -218,21 +241,20 @@ $('oGear').onchange = (e) => { S.gearbox = e.target.value; input.save(); };
 $('oUnits').onchange = (e) => { S.units = e.target.value; input.save(); };
 $('oVol').oninput = (e) => { S.volume = +e.target.value; muted = false; input.save(); };
 $('oAids').onchange = (e) => { S.aids = e.target.checked; input.save(); };
+// ---- installing it as an app: its own window and icon, and it works offline
+let offer = null; const isApp = matchMedia('(display-mode: standalone)').matches; $('bApp').hidden = isApp;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); offer = e; });
+addEventListener('appinstalled', () => { offer = null; $('bApp').hidden = true; $('homeNote').textContent = 'Installed. You can now open WheelDrive from the Start menu.'; });
+$('bApp').onclick = async () => {
+  if (offer) { const o = offer; offer = null; await o.prompt().catch(() => {}); return; } // the browser asks before it installs anything
+  $('homeNote').textContent = 'To install, open this page in Chrome or Edge and choose Install in the address bar or the browser menu. If it is already installed, open it from the Start menu.';
+};
+navigator.serviceWorker?.register('sw.js').catch(() => {}); // not allowed everywhere; the game plays fine without it
 document.addEventListener('fullscreenchange', () => { $('bFull').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; });
 addEventListener('resize', frameView);
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'drive') pause('Paused while you were away.'); });
 
-// ---- minimap: the outline is drawn once, the car every frame
-const map = $('map').getContext('2d'), base = document.createElement('canvas'); base.width = base.height = 360;
-const xs = track.p.map((p) => p.x), zs = track.p.map((p) => p.z);
-const x0 = Math.min(...xs), z0 = Math.min(...zs), span = Math.max(Math.max(...xs) - x0, Math.max(...zs) - z0), k = 310 / span;
-const ox = (360 - (Math.max(...xs) - x0) * k) / 2, oz = (360 - (Math.max(...zs) - z0) * k) / 2;
-const mx = (x) => 360 - (ox + (x - x0) * k), mz = (z) => 360 - (oz + (z - z0) * k);
-{
-  const g = base.getContext('2d'); g.lineJoin = 'round';
-  for (const [w, c] of [[15, '#14171acc'], [7, '#f4f2ec']]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); track.p.forEach((p) => g.lineTo(mx(p.x), mz(p.z))); g.closePath(); g.stroke(); }
-  const a = track.p[0]; g.save(); g.translate(mx(a.x), mz(a.z)); g.rotate(-a.psi); g.fillStyle = '#14171a'; g.fillRect(-11, -2.5, 22, 5); g.restore();
-}
+const map = $('map').getContext('2d');
 
 function hud(st) {
   const f = Math.min(1, car.rpm / car.spec.redline);
@@ -242,21 +264,24 @@ function hud(st) {
   $('gear').textContent = auto ? sel : car.gear < 0 ? 'R' : car.gear || 'N';
   if (auto) for (const el of $('prnd').children) el.className = el.textContent === sel ? 'on' : '';
   $('aL').className = (hazard || exam.ind < 0) && blinkOn ? 'on' : ''; $('aR').className = (hazard || exam.ind > 0) && blinkOn ? 'on' : '';
-  $('hud').classList.toggle('inside', world.mode === 1 && !(game === 'lap' && S.racer === 'f1')); // the dashboard already shows speed, gear and arrows
+  $('hud').classList.toggle('inside', world.mode === 1); // the dashboard already shows speed, gear and arrows
   $('rpm').style.transform = `scaleX(${f})`; $('rpm').className = f > 0.92 ? 'hot' : '';
   if (inTown()) $('gmode').textContent = { auto: 'Automatic', paddles: 'Paddles', h: 'H-pattern' }[S.gearbox] + (muted ? ', muted' : '');
   else $('gmode').textContent = { auto: 'Automatic', paddles: 'Paddles', h: 'H-pattern' }[S.gearbox] + (S.aids ? '' : ', aids off') + (muted ? ', muted' : '');
-  if (game === 'lap') {
-  $('tNow').textContent = timer.running ? fmt(timer.time) : '0:00.000';
-  const d = timer.delta; $('tDelta').textContent = d == null ? '' : `${d >= 0 ? '+' : '−'}${Math.abs(d).toFixed(2)}`; $('tDelta').className = `delta ${d >= 0 ? 'up' : 'dn'}`;
-  $('tLap').textContent = timer.lap || '–'; $('tLast').textContent = timer.last ? fmt(timer.last) : '–'; $('tBest').textContent = timer.best ? fmt(timer.best.time) : '–';
-  }
   $('iSteer').style.left = `${50 + st.steer * 48}%`;
   for (const [id, v] of [['iThr', st.throttle], ['iBrake', st.brake], ['iClutch', st.clutch]]) $(id).style.transform = `scaleY(${v})`;
-  if (game === 'test') return;
-  if (game === 'free') { free.drawMap(map); const w = town.where(car.x, car.z, car.psi); if (w.edge) limitSign(town.limitAt(w.edge, w.u)); return; }
-  map.clearRect(0, 0, 360, 360); map.drawImage(base, 0, 0);
-  map.fillStyle = '#d4541a'; map.strokeStyle = '#fff'; map.lineWidth = 3; map.beginPath(); map.arc(mx(car.x), mz(car.z), 9, 0, 7); map.fill(); map.stroke();
+  if (inTown()) {
+    const w = town.where(car.x, car.z, car.psi, car.w?.edge), lesson = game === 'test', help = lesson && !exam.exam && S.test.map; let next = gps.next, pin = gps.dest;
+    if (!lesson && w.edge) limitSign(town.limitAt(w.edge, w.u));
+    if (lesson) { // in practice the map shows what the examiner asked for; in an exam only the streets
+      const p = help && !crashT && exam.plan; pin = help && exam.phase === 'park' ? exam.gap : null; next = null; gps.fixed = null;
+      if (pin) { gps.fixed = [[car.x, car.z], [pin.x, pin.z]]; next = { icon: 'park' }; }
+      else if (p && exam.phase === 'drive') { const o = p.node.arms[p.outDir], e = town.point(o, p.outDir < 2 ? 1 : -1, Math.min(o.len, 70), 0), before = w.edge && w.dest === p.node; gps.fixed = [[car.x, car.z], ...(before || w.node === p.node ? [[p.node.x, p.node.z]] : []), [e.x, e.z]]; if (p.said) next = { icon: p.node.type === 'round' ? 'ring' : ['up', 'right', 'up', 'left'][p.rel], d: before ? Math.max(0, w.rem) : 0 }; }
+    } else gps.fixed = null;
+    if (!$('map').hidden) { map.clearRect(0, 0, 360, 360); map.save(); map.beginPath(); map.arc(180, 180, 176, 0, 7); map.fillStyle = '#14171acc'; map.fill(); map.clip(); gps.draw(map, car, traffic.cars, { mx: 180, my: 215, k: 1.15, pin }); map.restore(); }
+    if (world.mode === 1 && (navT -= 1) <= 0) { navT = 8; gps.screen(world.nav.image.getContext('2d'), car, traffic.cars, w, { next, pin }); world.nav.needsUpdate = true; }
+    return;
+  }
 }
 
 function menuDevice() {
@@ -307,9 +332,8 @@ function tick(dt, now) {
     if (input.take('cameraBack')) { world.cycle(-1); setCam(); }
     for (let i = 0; i < 8; i++) if (input.take('cam' + (i + 1))) setCam([1, 2, 4, 0, 3, 5, 6, 7][i]);
     if (input.take('reset')) { // back on the road
-      if (game === 'free') { putCar(free.safe); free.last = null; }
-      else if (game === 'test') { if (!exam.exam) { putCar(exam.safe); exam.edgeKey = null; exam.entry = null; } }
-      else { const run = { ...timer }; car.reset(car.s); Object.assign(timer, run); }
+      if (game === 'free') { mend(); putCar(free.safe); }
+      else if (!exam.exam) { putCar(exam.safe); exam.edgeKey = null; exam.entry = null; }
       if (!exam.exam || game !== 'test') { lostT = 0; world.snapCamera(); }
     }
     if (input.take('shiftUp')) car.shift(1, S.gearbox);
@@ -324,9 +348,6 @@ function tick(dt, now) {
       const hb = input.take('handbrake'); if (hb && car.speed < 1.5) hold = !hold;
       if (hold && st.throttle > 0.1 && !st.gasStuck) hold = false;
       st.handbrake = car.speed < 1.5 ? +hold : st.handbrake;
-    } else {
-      input.take('handbrake'); hold = false; // on the circuit it only works while held
-      if (input.take('indLeft')) exam.setInd(-1); if (input.take('indRight')) exam.setInd(1); exam.cancelInd(st.steer);
     }
     blinkT = hazard || exam.ind ? blinkT + dt : 0; const lit = (hazard || exam.ind !== 0) && blinkT % 0.75 < 0.4; if (lit !== blinkOn) { blinkOn = lit; sound.tick(lit); }
     if (inTown() && st.brake > 0.3 && st.throttle > 0.95) input.gasFree = false; // a pedal stuck wide open: braking wins, and the throttle counts again once it has been released
@@ -335,43 +356,34 @@ function tick(dt, now) {
     if (S.gearbox === 'auto') st.clutch = 0; // automatic needs only throttle and brake
     if (S.gearbox === 'h' && !st.hGear && st.throttle > 0.3 && car.speed < 1) say('In neutral. Pick a gear, or choose Automatic in Settings.', 0.5);
     const c = { ...st, keyReverse: kb ? st.kbBrake : undefined, keyForward: st.kbThrottle };
-    if (game === 'lap' && grid > 0) { // on the grid: five red lights, then they all go out
-      grid -= dt; Object.assign(c, { throttle: 0, brake: 1, keyReverse: undefined }); const n = Math.min(5, grid > 2 ? Math.floor((3.8 - grid) / 0.6) : Math.floor((2 - grid) / 0.3)); [...$('lights').children].forEach((e, i) => { e.className = i < n ? 'on' : ''; });
-      if (grid <= 0) say('Go!', 1.5);
-    }
-    $('lights').hidden = !(game === 'lap' && grid > 0);
-    const opt = inTown() ? { ...S, aids: true, power: 0.34, calm: true, wet: scene.sky === 'rain' } : S;
+    const opt = inTown() ? { ...S, aids: true, calm: true, wet: GRIP[scene.sky] } : S;
     acc = Math.min(acc + dt, 0.1);
     while (acc >= STEP) {
       acc -= STEP; car.step(STEP, c, opt);
-      if (inTown()) continue;
-      const ev = timer.update(car.s, STEP);
-      if (ev === 'lap') say(`Lap ${fmt(timer.last)}`, 4); else if (ev === 'best') say(`Best lap! ${fmt(timer.last)}`, 5);
     }
     if (game === 'free') freeStep(dt, st);
     if (game === 'test') { testStep(dt, st); if (mode !== 'drive') return st; testHud(dt); }
-    const off = game === 'lap' ? car.grass > 0.5 && !(grid > 0) : game === 'free' && !town.isRoad(car.x, car.z);
-    lostT = off && car.speed < 4 ? lostT + dt : 0;
+    const off = game === 'free' && !town.isRoad(car.x, car.z);
+    jam = game === 'free' && wrecked && car.speed < 0.6 && st.throttle > 0.3 ? jam + dt : 0;
+    lostT = off && car.speed < 4 || jam > 2 ? lostT + dt : 0;
     if (lostT > 2) say(`Stuck? Press ${input.pad && input.profile.buttons.reset != null ? button('reset') : 'T'} to get back on the road.`, 0.3);
-    wrongT = game === 'lap' && car.wrongWay && car.gear > 0 ? wrongT + dt : 0;
-    if (wrongT > 1) say('Wrong way', 0.3);
     if ((msgT -= dt) <= 0) $('msg').textContent = '';
     const buzz = (car.kerb * 0.25 + car.grass * 0.12) * Math.min(1, car.speed / 15) * Math.sin(now * 0.12);
     ffb.update(car.align + buzz, S.ffb, now);
     hud(st);
   } else {
     if (mode === 'setup') setup.update(dt, st); else { menuDevice(); menuPad(); }
-    const pick = mode === 'garage' && document.activeElement?.dataset.car; if (pick && pick !== S.racer) preview(pick);
     if (mode !== 'drive' && input.take('pause')) { if (mode === 'menu') resume(); else if (mode !== 'home') leave(); }
     input.pressed.clear();
   }
   sound.rain = inTown() && scene.sky === 'rain';
   sound.update(car, st.throttle, muted ? 0 : S.volume, mode === 'drive');
+  if (world.town) { const p = world.town.pin; p.visible = game === 'free' && !!gps.dest && !(gps.pause > 0); if (p.visible) p.position.set(gps.dest.x, 0, gps.dest.z); }
   world.update(car, st, mode === 'drive' ? dt : 0, view(st));
   return st;
 }
 function view(st) {
-  return { units: game === 'test' ? 'kmh' : S.units, ind: exam.ind || 0, show: shown, blink: blinkOn, waiting: game === 'lap' && grid > 0, hazard, hold, auto: S.gearbox === 'auto', beams, wipers, keySwap: !inTown() && S.gearbox === 'auto' && (st.kbBrake || st.kbThrottle || !input.pad) };
+  return { units: game === 'test' ? 'kmh' : S.units, ind: exam.ind || 0, show: shown, blink: blinkOn, hazard, hold, auto: S.gearbox === 'auto', beams, wipers };
 }
 
 let prev = performance.now();
@@ -381,7 +393,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 ffb.restore().catch(() => {});
-requestAnimationFrame(() => setTimeout(() => { goHome(); tick(0, 0); world.render(); $('boot').hidden = true; prev = performance.now(); requestAnimationFrame(frame); })); // let the title appear before the town is built
+setTimeout(() => { goHome(); tick(0, 0); world.render(); $('boot').hidden = true; prev = performance.now(); requestAnimationFrame(frame); }, 60); // let the title appear before the town is built; a timer, because a tab in the background draws no frames
 
 // Handy from the console, and used for testing.
-window.wheeldrive = { track, car, timer, input, world, ffb, setup, town, traffic, exam, free, startFree, startTest, startLap, tick, get game() { return game; }, get mode() { return mode; } };
+window.wheeldrive = { car, input, world, ffb, setup, exam, get town() { return town; }, get traffic() { return traffic; }, get free() { return free; }, get gps() { return gps; }, get crash() { return crash; }, realms, startFree, startTest, tick, get game() { return game; }, get mode() { return mode; } };

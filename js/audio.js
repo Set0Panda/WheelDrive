@@ -15,7 +15,11 @@ export class Sound {
     });
     const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const noise = (type, f, q) => { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = buf; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; s.connect(b).connect(g).connect(this.master); s.start(t); return { b, g }; };
-    this.skid = noise('bandpass', 950, 5); this.wind = noise('bandpass', 500, 0.4); this.rumble = noise('lowpass', 130, 1); this.patter = noise('highpass', 1700, 0.3); this.wet = noise('bandpass', 2600, 0.5);
+    this.buf = buf; this.skid = noise('bandpass', 950, 5); this.wind = noise('bandpass', 500, 0.4); this.rumble = noise('lowpass', 130, 1); this.patter = noise('highpass', 1700, 0.3); this.wet = noise('bandpass', 2600, 0.5);
+  }
+  crash(v) { // a thud and a crunch, louder the harder the hit
+    const c = this.ctx; if (!c) return; const t = c.currentTime, k = clamp(v / 9, 0.08, 1);
+    for (const [type, f, q, len, g0] of [['lowpass', 170, 0.8, 0.32, 2.4], ['bandpass', 1300, 0.7, 0.22, 0.9], ['highpass', 3800, 0.5, 0.5, 0.35 * (v > 4)]]) { if (!g0) continue; const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.buf; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.setValueAtTime(g0 * k, t); g.gain.exponentialRampToValueAtTime(0.001, t + len * (0.6 + k)); s.connect(b).connect(g).connect(this.master); s.start(t, Math.random()); s.stop(t + 1); }
   }
   tick(on) { // the indicator relay
     const c = this.ctx; if (!c) return; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.type = 'square'; o.frequency.value = on ? 1500 : 1050; g.gain.setValueAtTime(0.07, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.03); o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.04);

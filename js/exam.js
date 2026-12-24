@@ -168,7 +168,7 @@ export class Exam {
     const parking = this.phase === 'park' || this.phase === 'out';
 
     // Indicators cancel themselves as the wheel straightens after a turn.
-    this.cancelInd(ctl.steer);
+    if (this.phase !== 'out') this.cancelInd(ctl.steer); // pulling out clears it once in the lane
 
     this.collisions(at, v);
     if (this.done) return;
@@ -200,17 +200,7 @@ export class Exam {
     if (this.again && this.time > this.again.at) { const a = this.again; this.again = null; if (a.es === this.last.es) this.onSay(a.es, a.en, a.icon); } // back to the direction it interrupted
   }
 
-  collisions(at, v) { const hit = this.touching(v); if (hit) { this.fault(hit === 'ped' ? 'pedHit' : 'crash', 3); this.crashed = true; } }
-
-  touching(v) { // 'ped', 'crash' or null
-    const c = this.car, at = this.body(), hitAt = (x, z, psi, L = 1.4) => { for (const f of [-1.35, 0, 1.35]) { const [px, pz] = at(f, 0); for (const g of [-L, 0, L]) if (Math.hypot(x + Math.sin(psi) * g - px, z + Math.cos(psi) * g - pz) < 1.62) return true; } return false; };
-    let hit = v > 0.3 && this.traffic.cars.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 6 && hitAt(o.x, o.z, o.psi)) || this.town.parked.some((o) => Math.abs(o.x - c.x) < 6 && Math.abs(o.z - c.z) < 6 && hitAt(o.x, o.z, o.psi));
-    for (const f of [2, -2]) for (const r of [0.8, -0.8]) { const [x, z] = at(f, r); if (this.town.buildings.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1)) hit = true; }
-    const [fx, fz] = at(0.4, 0);
-    const ped = v > 0.4 && this.traffic.peds.some((p) => p.on && Math.hypot(p.x - fx, p.z - fz) < 2.6 && (() => { const dx = p.x - c.x, dz = p.z - c.z, f = dx * Math.sin(c.psi) + dz * Math.cos(c.psi), r = Math.abs(-dx * Math.cos(c.psi) + dz * Math.sin(c.psi)); return f < 2.3 && f > -2 && r < 1.05; })());
-    if (Math.abs(c.x - 380) > 560 || Math.abs(c.z - 175) > 320) hit = true;
-    return ped ? 'ped' : hit ? 'crash' : null;
-  }
+  collisions(at, v) { const hit = this.contact; if (hit) { this.fault(hit === 'ped' ? 'pedHit' : 'crash', 3); this.crashed = true; } }
 
   kerbs(at, v, parking) {
     const up = (f, r) => !this.town.isRoad(...at(f, r)), front = up(1.2, 0.74) || up(1.2, -0.74), rear = up(-1.36, 0.74) || up(-1.36, -0.74);

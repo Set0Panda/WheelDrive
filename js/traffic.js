@@ -24,7 +24,7 @@ export class Traffic {
     const T = this.town, P = this.player;
     for (let tries = 0; tries < 60; tries++) {
       const e = pick(T.edges), sense = e.oneway || pick([1, -1]), path = T.lanePath(e, sense, e.lanes === 2 ? pick([0, 1]) : 0), s = 4 + Math.random() * Math.max(1, path.len - 20);
-      Object.assign(c, { path, s, v: 5, a: 0, stuck: 0, waited: 0, ind: 0, next: null }); this.place(c);
+      Object.assign(c, { loose: null, hazard: false, ease: 0, repaired: true, path, s, v: 5, a: 0, stuck: 0, waited: 0, ind: 0, next: null }); this.place(c);
       if (Math.hypot(c.x - P.x, c.z - P.z) > 70 && this.cars.every((o) => o === c || Math.hypot(o.x - c.x, o.z - c.z) > 14)) break;
     }
     this.plan(c); c.w = T.where(c.x, c.z, c.psi);
@@ -36,7 +36,7 @@ export class Traffic {
     return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, Math.atan2(b[0] - a[0], b[1] - a[1])];
   }
   ahead(c, d) { const s = c.s + d; if (s <= c.path.len) return this.sample(c.path, s); return this.sample(c.next, Math.min(s - c.path.len, c.next.len)); }
-  place(c) { const [x, z, psi] = this.sample(c.path, c.s); c.x = x; c.z = z; c.psi = c.psi + wrap(psi - c.psi) * (c.path.turn ? 0.35 : 1); }
+  place(c) { const [x, z, psi] = this.sample(c.path, c.s); c.x = x; c.z = z; c.psi = c.psi + wrap(psi - c.psi) * (c.ease ? 0.06 : c.path.turn ? 0.35 : 1); if (c.ease) { c.x += c.from.x * c.ease; c.z += c.from.z * c.ease; } }
 
   plan(c) { // choose what comes after the current path
     const T = this.town, p = c.path;
@@ -47,7 +47,7 @@ export class Traffic {
     c.next = { ...T.turnPath(n, inDir, p.lane, d, lane), outLane: lane }; c.rel = r;
   }
 
-  bodies() { return [this.player, ...this.cars]; }
+  bodies() { return [this.player, ...this.cars, ...this.town.parked.filter((q) => q.body)]; } // parked cars count once they have been pushed out of their space
 
   // Would going in now get in the way of someone with priority? `horizon` is in seconds.
   conflicts(n, inDir, rel, self, horizon) {
@@ -97,7 +97,17 @@ export class Traffic {
     return true;
   }
 
+  // After a crash js/crash.js moves the car. Once it has stood still it drives on, or
+  // waits with its hazard lights on if it ended up too far out of its lane.
+  knocked(c, dt) {
+    const L = c.loose; L.t += dt; c.a = -1; c.ind = 0; c.w = this.town.where(c.x, c.z, c.psi);
+    c.s = Math.max(0, Math.min(c.path.len - 0.01, c.s + (Math.sin(c.psi) * L.vX + Math.cos(c.psi) * L.vZ) * dt)); L.rest = c.v < 0.1 ? L.rest + dt : 0;
+    if (L.rest > 3) { const [x, z, psi] = this.sample(c.path, c.s); if (Math.hypot(x - c.x, z - c.z) < 1.5 && Math.abs(wrap(psi - c.psi)) < 0.6) { c.loose = null; c.hazard = false; c.v = 0; c.ease = 1; c.from = { x: c.x - x, z: c.z - z }; return; } }
+    if (L.t > 25 && Math.hypot(c.x - this.player.x, c.z - this.player.z) > 50) this.spawn(c);
+  }
+
   drive(c, dt) {
+    if (c.loose) { this.knocked(c, dt); return; }
     const T = this.town; let vt, stop = Infinity;
     if (c.path.turn) vt = c.path.node.type === 'round' ? 6.2 : c.path.inDir === c.path.outDir ? 9 : 5;
     else {
@@ -126,7 +136,7 @@ export class Traffic {
     c.a = clamp((vt - c.v) * 2.2, -8, 1.9); c.blockedBy = who;
     c.v = Math.max(0, c.v + c.a * dt); if (c.v < 0.05 && vt < 0.05) c.v = 0;
     c.stuck = c.v < 0.2 ? c.stuck + dt : 0;
-    c.s += c.v * dt;
+    c.s += c.v * dt; if (c.ease) c.ease = Math.max(0, c.ease - c.v * dt / 9);
     if (c.s >= c.path.len) { c.s -= c.path.len; c.path = c.next; c.waited = 0; this.plan(c); }
     this.place(c);
     const conn = c.path.turn ? c.path : c.next, d = c.path.turn ? 0 : c.path.len - c.s, r = mod4(conn.outDir - conn.inDir), type = conn.node.type;
@@ -143,6 +153,8 @@ export class Traffic {
 
   get peds() { return this.town.zebras.flatMap((z) => z.peds); }
 
+  // Even with a green man, nobody steps out in front of a car that is already at the crossing.
+  lookFirst(z) { return this.bodies().every((b) => { const d = Math.hypot(b.x - z.x, b.z - z.z); return d > 11 || d > 3.5 && b.v < 0.4 || (z.x - b.x) * Math.sin(b.psi) + (z.z - b.z) * Math.cos(b.psi) < -3; }); }
   walk(dt) {
     const T = this.town, P = this.player; if (!this.count) return; // an empty town
     for (const z of T.zebras) {
@@ -156,7 +168,7 @@ export class Traffic {
           if (z.mid) { // they step out as soon as it looks safe
             const eta = (b) => { if (b.w?.edge !== e) return 99; const d = b.w.sense > 0 ? z.s - b.w.u : b.w.u - z.s; return d < -3 ? 99 : d < 3 ? 0 : b.v < 1.2 ? 99 : d / b.v; };
             go = this.bodies().every((b) => eta(b) > 3);
-          } else { const c = (this.time + z.node.offset) % 38, k = z.dir % 2 ? (c + 19) % 38 : c; go = k > 19 && k < 26; } // this arm is held on red
+          } else { const c = (this.time + z.node.offset) % 38, k = z.dir % 2 ? (c + 19) % 38 : c; go = k > 19 && k < 26 && this.lookFirst(z); } // this arm is held on red
           if (go) { p.wait = false; p.on = true; }
         }
         if (p.on || p.done) { p.q += p.speed * dt; if (p.q > e.hw + 0.4) { p.on = false; p.done = true; } }

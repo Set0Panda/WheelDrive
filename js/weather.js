@@ -1,14 +1,15 @@
 // Time of day and weather in the city: sky, light, fog, rain, street lamps,
 // headlights and the wet windscreen.
 import * as THREE from '../vendor/three.module.js';
-import { applySky, environment } from './looks.js';
+import { SNOW, applySky, environment } from './looks.js';
 
 export const TIMES = { day: 'Day', dusk: 'Sunset', night: 'Night' };
-export const SKIES = { clear: 'Clear', cloudy: 'Cloudy', rain: 'Rain', fog: 'Fog' };
+export const SKIES = { clear: 'Clear', cloudy: 'Cloudy', rain: 'Rain', snow: 'Snow', fog: 'Fog' };
+export const GRIP = { rain: 0.7, snow: 0.45 }; // how much of the dry grip is left
 const pick = (o) => { const k = Object.keys(o); return k[Math.floor(Math.random() * k.length)]; };
 export const settle = (time, sky) => ({ time: TIMES[time] ? time : time === 'random' ? pick(TIMES) : 'day', sky: SKIES[sky] ? sky : sky === 'random' ? pick(SKIES) : 'clear' });
-// Dipped headlights are compulsory from sunset, and whenever rain or fog cuts visibility.
-export const needs = (c) => ({ lights: c.time !== 'day' || c.sky === 'rain' || c.sky === 'fog', wipers: c.sky === 'rain' });
+// Dipped headlights are compulsory from sunset, and whenever rain, snow or fog cuts visibility.
+export const needs = (c) => ({ lights: c.time !== 'day' || ['rain', 'snow', 'fog'].includes(c.sky), wipers: c.sky === 'rain' || c.sky === 'snow' });
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z).normalize(), C = (h) => new THREE.Color(h);
 const LIGHT = {
@@ -20,6 +21,7 @@ const AIR = {
   clear: { sun: 1, fill: 1, near: 120, far: 1700, cover: 0, haze: 0, ao: [70, 140], fog: { day: 0xc3cdd6, dusk: 0xc79a86, night: 0x0d1424 } },
   cloudy: { sun: 0.2, fill: 2, near: 90, far: 1100, cover: 1, haze: 0.25, ao: [70, 140], fog: { day: 0xaab3ba, dusk: 0x746c79, night: 0x0c1018 } },
   rain: { sun: 0.08, fill: 1.8, near: 25, far: 380, cover: 1, haze: 0.7, ao: [35, 90], fog: { day: 0x8d979d, dusk: 0x5d5a66, night: 0x0c1016 } },
+  snow: { sun: 0.12, fill: 1.9, near: 15, far: 260, cover: 1, haze: 0.85, ao: [25, 70], fog: { day: 0xb9c1c8, dusk: 0x7d7886, night: 0x141922 } },
   fog: { sun: 0.1, fill: 2, near: 3, far: 92, cover: 1, haze: 1, ao: [8, 34], fog: { day: 0xbfc5c8, dusk: 0x8f8588, night: 0x1b1e23 } },
 };
 const SKY = {
@@ -44,13 +46,15 @@ export class Weather {
 
   // Lamps, pools of light and headlight glows, once the town exists.
   town(view) {
+    this.view = view; if (view.wx) { Object.assign(this, view.wx); return; }
     const S = this.townGroup = new THREE.Group(), posts = this.posts = view.posts, M = new THREE.Matrix4(); view.group.add(S); this.view = view;
     const lightUp = (color) => fades(new THREE.MeshBasicMaterial({ map: this.tex, color, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor })); // multiplies what is already there, like light does
-    this.pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(19, 19).rotateX(-Math.PI / 2), lightUp(0xffffff), posts.length); posts.forEach(([x, z, , a], i) => this.pools.setMatrixAt(i, M.makeTranslation(x - Math.cos(a) * -1.6, 0.16, z - Math.sin(a) * 1.6)));
+    this.pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(19, 19).rotateX(-Math.PI / 2), lightUp(0xffffff), Math.min(posts.length, 260)); const pool = ([x, z, , a], i, o) => o.setMatrixAt(i, M.makeTranslation(x - Math.cos(a) * -1.6, 0.16, z - Math.sin(a) * 1.6));
+    if (posts.length <= 260) posts.forEach((p, i) => pool(p, i, this.pools)); else { this.pools.count = 0; this.pools.frustumCulled = false; view.near.push({ P: posts.map((p) => Object.assign([...p], { x: p[0], z: p[1] })), r: 130, list: [[this.pools, pool]] }); } // a big city lights only what is near
     this.beams = new THREE.InstancedMesh(new THREE.PlaneGeometry(5.5, 17).rotateX(-Math.PI / 2).translate(0, 0, 9.5), lightUp(0xffffff), 40); this.beams.frustumCulled = false;
     const halo = (n, size, keep) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); const o = new THREE.Points(g, fades(new THREE.PointsMaterial({ map: this.tex, size, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), keep)); o.frustumCulled = false; return o; };
     this.halos = halo(posts.length, 3.4, 0.8); posts.forEach(([x, z], i) => { this.halos.geometry.attributes.position.setXYZ(i, x, 5.45, z); this.halos.geometry.attributes.color.setXYZ(i, 1, 0.72, 0.42); });
-    this.carGlow = halo(160, 1.5, 0.8); S.add(this.pools, this.beams, this.halos, this.carGlow);
+    this.carGlow = halo(160, 1.5, 0.8); S.add(this.pools, this.beams, this.halos, this.carGlow); view.wx = { townGroup: S, posts, pools: this.pools, beams: this.beams, halos: this.halos, carGlow: this.carGlow };
   }
 
   set({ time, sky }) {
@@ -60,14 +64,14 @@ export class Weather {
     W.renderer.toneMappingExposure = T.exposure; const f = C(A.fog[time]); W.scene.fog.color.copy(f); W.scene.fog.near = A.near; W.scene.fog.far = A.far; W.post.U.F.value.set(...A.ao);
     const look = { ...K, sun: T.dir, cover: A.cover, haze: A.haze, fog: f }; applySky(W.sky.material, look); W.scene.environment = this.env[key] ??= environment(W.renderer, look);
     for (const l of this.points) l.visible = this.lamps > 0.5; this.beam.visible = dark;
-    this.drops.visible = this.splash.visible = this.film.visible = sky === 'rain'; for (const b of this.blades) b.visible = true; this.wipe = 0; this.wiping = false; this.dry = -1e3;
-    const lit = time === 'night' ? 0.34 : time === 'dusk' ? 0.62 : 1; for (const m of [this.drops, this.splash, this.film]) m.material.uniforms.lit.value = lit;
+    SNOW.value = sky === 'snow' ? 1 : 0; this.drops.visible = this.splash.visible = sky === 'rain'; this.flakes.visible = sky === 'snow'; this.film.visible = sky === 'rain' || sky === 'snow'; for (const b of this.blades) b.visible = true; this.wipe = 0; this.wiping = false; this.dry = -1e3;
+    const lit = time === 'night' ? 0.34 : time === 'dusk' ? 0.62 : 1; for (const m of [this.drops, this.splash, this.film, this.flakes]) m.material.uniforms.lit.value = lit;
     if (this.view) this.dress();
   }
 
   dress() { // everything in the town that changes with the light and the wet
     const V_ = this.view, m = V_.mats, k = this.lamps, wet = this.sky === 'rain', night = this.time === 'night';
-    m.asphalt.roughness = wet ? 0.3 : 0.93; m.asphalt.color.setScalar(wet ? 0.55 : 1); m.asphalt.normalScale.setScalar(wet ? 0.22 : 0.7); m.asphalt.envMapIntensity = wet ? 1.15 : 0.7;
+    m.asphalt.roughness = wet ? 0.3 : this.sky === 'snow' ? 0.62 : 0.93; m.asphalt.color.setScalar(wet ? 0.55 : 1); m.asphalt.normalScale.setScalar(wet ? 0.22 : 0.7); m.asphalt.envMapIntensity = wet ? 1.15 : 0.7;
     m.paving.roughness = wet ? 0.42 : 0.88; m.paving.color.setScalar(wet ? 0.66 : 1); m.marks.roughness = wet ? 0.3 : 0.75;
     m.flat.emissiveIntensity = this.time === 'day' ? 0 : night ? 0.75 : 0.5; m.shop.emissiveIntensity = night ? 1.15 : this.time === 'dusk' ? 0.9 : 0.55; m.head.emissiveIntensity = k * 3.2;
     for (const s of m.signs) s.emissiveIntensity = night ? 0.07 : 0.18; m.carLamps.forEach((c) => { c.emissiveIntensity = this.dark ? 2.2 : 1; });
@@ -91,7 +95,13 @@ export class Weather {
         void main(){ float c = t * 2.6 + position.y * 9., n = floor(c); k = fract(c); vec2 b = vec2(34.), r = vec2(h(n + position.x * 91.), h(n * 1.7 + position.z * 57.)); vec2 p = mod(r * b - cam.xz, b) - b * .5 + cam.xz;
           vec4 v = viewMatrix * vec4(p.x, .05, p.y, 1.); gl_PointSize = clamp((14. + 34. * k) / -v.z * 2.6, 1., 26.); gl_Position = projectionMatrix * v; }`,
       fragmentShader: 'uniform float lit; varying float k; void main(){ vec2 q = gl_PointCoord * 2. - 1.; q.y *= 2.6; float d = length(q); if (d > 1.) discard; gl_FragColor = vec4(vec3(.85,.9,.95) * lit, smoothstep(.45, .8, d) * (1. - k) * .45); }' }));
-    for (const o of [this.drops, this.splash]) { o.frustumCulled = false; o.visible = false; S.add(o); }
+    const fl = new THREE.BufferGeometry(); fl.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9000 * 3).map(() => Math.random()), 3));
+    this.flakes = new THREE.Points(fl, new THREE.ShaderMaterial({ uniforms: U(), transparent: true, depthWrite: false,
+      vertexShader: `uniform vec3 cam; uniform float t, hide; varying float a;
+        void main(){ vec3 b = vec3(${box}), w = vec3(.7, -1.5, .4); vec3 o = position * b + w * t + .35 * vec3(sin(t * 1.3 + position.y * 40.), 0., cos(t * 1.1 + position.x * 40.)); vec3 p = mod(o - cam, b) - b * .5 + cam; float d = distance(p, cam);
+          a = smoothstep(13., 6., d) * step(hide, d); vec4 v = viewMatrix * vec4(p, 1.); gl_PointSize = clamp((14. + 16. * fract(position.x * 77.)) / -v.z * 1.6, 1.5, 16.); gl_Position = projectionMatrix * v; }`,
+      fragmentShader: 'uniform float lit; varying float a; void main(){ float d = length(gl_PointCoord * 2. - 1.); gl_FragColor = vec4(vec3(.93,.96,1.) * lit, a * .85 * smoothstep(1., .35, d)); }' }));
+    for (const o of [this.drops, this.splash, this.flakes]) { o.frustumCulled = false; o.visible = false; S.add(o); }
   }
 
   // The windscreen as a flat pane: x across, y up the glass, both in metres.
@@ -113,19 +123,19 @@ export class Weather {
   }
 
   update(dt, car, on, mode, town) {
-    this.t += dt; const rain = this.sky === 'rain', cam = this.w.camera.position;
+    this.t += dt; const rain = this.sky === 'rain' || this.sky === 'snow', cam = this.w.camera.position;
     // Wipers always finish the stroke they are on.
     if (on.wipers && !this.wiping) { this.wiping = true; this.wipe = 0; }
     if (this.wiping) { this.wipe += dt / 1.25; if (this.wipe >= 1) { this.wipe %= 1; if (!on.wipers) { this.wiping = false; this.wipe = 0; this.dry = this.t - 0.6; } } }
     const a = 1.7 * 0.5 * (1 - Math.cos(this.wipe * 2 * Math.PI)); for (const b of this.blades) b.rotation.z = -a;
     if (rain) {
       const f = this.film.material.uniforms; f.t.value = this.t; f.ph.value = this.wipe; f.on.value = +this.wiping; f.dry.value = this.dry;
-      for (const o of [this.drops, this.splash]) { const u = o.material.uniforms; u.t.value = this.t % 600; u.cam.value.copy(cam); u.hide.value = mode === 1 ? 2.3 : 0.4; u.vel.value.set(Math.sin(car.psi) * car.vx, 0, Math.cos(car.psi) * car.vx); }
+      for (const o of [this.drops, this.splash, this.flakes]) { const u = o.material.uniforms; u.t.value = this.t % 600; u.cam.value.copy(cam); u.hide.value = mode === 1 ? 2.3 : 0.4; u.vel.value.set(Math.sin(car.psi) * car.vx, 0, Math.cos(car.psi) * car.vx); }
     }
     this.beam.intensity = on.lights && town ? (this.time === 'night' ? 48 : 12) : 0;
     if (!town || !this.view || !this.dark) return;
     if (this.lamps > 0.5) { // hand the real lights to the closest lamps, fading so that nothing pops
-      const x = car.x + Math.sin(car.psi) * 14, z = car.z + Math.cos(car.psi) * 14, near = this.posts.map((p) => [Math.hypot(p[0] - x, p[1] - z), p]).sort((p, q) => p[0] - q[0]), edge = near[this.points.length]?.[0] ?? 60;
+      const x = car.x + Math.sin(car.psi) * 14, z = car.z + Math.cos(car.psi) * 14, close = this.posts.filter((p) => Math.abs(p[0] - x) < 60 && Math.abs(p[1] - z) < 60), near = (close.length > this.points.length ? close : this.posts).map((p) => [Math.hypot(p[0] - x, p[1] - z), p]).sort((p, q) => p[0] - q[0]), edge = near[this.points.length]?.[0] ?? 60;
       this.points.forEach((l, i) => { const [d, p] = near[i]; l.position.set(p[0], 5.3, p[1]); l.intensity = 17 * (this.time === 'night' ? 1 : 0.5) * Math.min(1, Math.max(0, (edge - d) / 9)); });
     }
     const cars = this.view.traffic.cars, G = this.carGlow.geometry.attributes, M = new THREE.Matrix4(); let n = 0;

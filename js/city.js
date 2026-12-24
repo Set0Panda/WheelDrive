@@ -1,0 +1,278 @@
+// A real city from OpenStreetMap (see tools/build-city.py): streets at any angle,
+// traffic that follows them, and routes. It answers the same questions as the
+// practice town in js/town.js, so the rest of the game does not care which is loaded.
+//
+// Headings replace the town's four directions: `dir` here is an angle, psi.
+import { Town, wrap } from './town.js';
+import { Traffic } from './traffic.js';
+import { Gps } from './gps.js';
+import { clamp } from './input.js';
+
+const pick = (a) => a[Math.floor(Math.random() * a.length)], CELL = 24, CYCLE = 46;
+const psiOf = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]);
+
+export class City {
+  constructor(d) {
+    this.id = d.id; this.name = d.name; this.source = d.source; this.data = d; this.real = true; this.paths = new Map(); this.buildings = []; this.zebras = [];
+    const m = (v) => v / 10, pts = (l) => { const o = []; for (let i = 0; i < l.length; i += 2) o.push([l[i] / 10, l[i + 1] / 10]); return o; };
+    this.box = d.box.map(m); this.bounds = [-this.box[0], this.box[0], -this.box[1], this.box[1]];
+    this.nodes = []; for (let i = 0; i < d.nodes.length; i += 2) this.nodes.push({ id: i / 2, x: m(d.nodes[i]), z: m(d.nodes[i + 1]), out: [], ends: [], ban: [] });
+    this.edges = d.edges.map(([a, b, name, c, one, f, back, limit, ring, ok, lw, pr, pl, left, right, line], i) => {
+      const p = pts(line), cum = [0]; for (let k = 1; k < p.length; k++) cum.push(cum[k - 1] + Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]));
+      const n = f + back, half = n * lw / 100 / 2;
+      return { id: i, i, a: this.nodes[a], b: this.nodes[b], name: d.names[name], c, oneway: one ? 1 : 0, f, back, lanes: f, limit, ring: !!ring, ok: !!ok, lw: lw / 100, half, park: [!!pr, !!pl], wr: half + (pr ? 2.15 : 0), wl: half + (pl ? 2.15 : 0), room: [m(right), m(left)], pts: p, cum, len: cum.at(-1), stops: { 1: [], '-1': [] }, zebras: [],
+        x0: Math.min(...p.map((q) => q[0])), x1: Math.max(...p.map((q) => q[0])), z0: Math.min(...p.map((q) => q[1])), z1: Math.max(...p.map((q) => q[1])) };
+    });
+    for (const e of this.edges) { e.hw = Math.max(e.wr, e.wl); e.a.out.push([e, 1]); if (!e.oneway) e.b.out.push([e, -1]); e.a.ends.push([e, 1]); e.b.ends.push([e, -1]); }
+    for (const [f, n, t, only] of d.bans) this.nodes[n].ban.push([this.edges[f], this.edges[t], only]);
+    for (const e of this.edges) for (const s of e.oneway ? [1] : [1, -1]) { const n = this.dest(e, s); if (n.ban.length && !this.exits(n, 0, e).length) n.ban = n.ban.filter((b) => b[0] !== e); } // the map leaves no legal way on
+    // How far back from each junction the lanes stop: clear of the widest street that crosses.
+    for (const e of this.edges) e.trim = [[e.a, 1], [e.b, -1]].map(([n, s]) => {
+      const mine = this.leave(e, s); let t = 0.4; const others = n.ends.filter(([o]) => o !== e);
+      for (const [o, q] of others) { const k = Math.abs(Math.sin(this.leave(o, q) - mine)), straight = Math.cos(this.leave(o, q) - mine) < -0.94; if (straight && others.length === 1) t = Math.max(t, 1); else if (k > 0.3) t = Math.max(t, o.hw / k + e.hw * 0.25 + 0.8); else t = Math.max(t, 2); }
+      return Math.min(t, e.len * 0.42, 16);
+    });
+    for (const [i, s, at, kind, group, phase] of d.stops) { const e = this.edges[i], along = s > 0 ? m(at) : e.len - m(at); e.stops[s].push({ s: Math.min(along, e.len - e.trim[s > 0 ? 1 : 0]), kind, group, phase }); }
+    for (const [i, s, lit] of d.zebras) {
+      const e = this.edges[i], u = m(s), [x, z, psi] = this.along(e, u); if (e.zebras.some((q) => Math.abs(q.s - u) < 7)) continue;
+      const q = { edge: e, s: u, x, z, psi, lit: !!lit, mid: !lit, peds: [], cool: 0 }; e.zebras.push(q); this.zebras.push(q);
+      for (const k of [1, -1]) for (const t of e.stops[k]) { const a = k > 0 ? u : e.len - u; if (t.kind === 3 && Math.abs(t.s - a) < 6) { t.s = Math.max(1, a - 3.2); q.signal = t; } } // the line goes before the crossing
+    }
+    // Lights that belong to a crossing further along the same street than its stop line
+    for (const q of this.zebras) if (q.lit && !q.signal) for (const k of [1, -1]) { const a = k > 0 ? q.s : q.edge.len - q.s, t = q.edge.stops[k].find((o) => o.kind === 3 && Math.abs(o.s - a) < 14); if (t) q.signal = t; }
+    for (const q of this.zebras) if (q.lit && !q.signal) q.mid = true;
+    for (const e of this.edges) for (const k of [1, -1]) { const l = e.stops[k].sort((a, b) => a.s - b.s); e.stops[k] = l.filter((q, i) => !l.slice(i + 1).some((o) => o.s - q.s < 18 && o.kind === q.kind)); }
+    this.grid = new Map(); for (const e of this.edges) for (let i = 1; i < e.pts.length; i++) {
+      const [a, b] = [e.pts[i - 1], e.pts[i]], r = e.hw + 6; for (let x = Math.floor((Math.min(a[0], b[0]) - r) / CELL); x <= (Math.max(a[0], b[0]) + r) / CELL; x++) for (let z = Math.floor((Math.min(a[1], b[1]) - r) / CELL); z <= (Math.max(a[1], b[1]) + r) / CELL; z++) { const k = x * 4096 + z; if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(e, i); }
+    }
+    this.houses = d.builds.map(([lv, l]) => ({ lv, p: pts(l) })); this.green = d.green.map(pts); this.water = d.water.map(pts); this.walk = d.walk.map(pts); this.trees = pts(d.trees).filter(([x, z]) => !this.isRoad(x, z, 0.6));
+    this.places = Object.fromEntries(d.places.map(([name, kind, e, s], i) => [`p${i}`, [name, `${kind}: ${name}`, this.edges[e], m(s)]]));
+    this.driven(); this.trees = this.trees.filter(([x, z]) => this.clear(x, z, 1.4)); this.placeParked(); this.start = this.findStart(d.start.map(m));
+  }
+
+  // ---- geometry along a street
+  seg(e, u) { let i = 1; while (i < e.cum.length - 1 && e.cum[i] < u) i++; return i; }
+  along(e, u) { const i = this.seg(e, u), a = e.pts[i - 1], b = e.pts[i], t = (u - e.cum[i - 1]) / Math.max(1e-6, e.cum[i] - e.cum[i - 1]); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, psiOf(a, b)]; }
+  leave(e, end) { const r = Math.min(e.len, 9), [x, z] = this.along(e, end > 0 ? r : e.len - r), n = end > 0 ? e.pts[0] : e.pts.at(-1); return Math.atan2(x - n[0], z - n[1]); } // heading away from that end
+  point(e, sense, s, lat) { const [x, z, q] = this.along(e, sense > 0 ? s : e.len - s), psi = sense > 0 ? q : wrap(q + Math.PI); return { x: x - Math.cos(psi) * lat, z: z + Math.sin(psi) * lat, psi }; }
+  count(e, sense) { return sense > 0 ? e.f : e.back || e.f; }
+  laneLat(e, k) { return ((e.f + e.back) / 2 - k - 0.5) * e.lw; }
+  dir(e, sense) { return sense > 0 ? psiOf(...e.pts.slice(-2)) : psiOf(e.pts[1], e.pts[0]); } // heading on arrival
+  dest(e, sense) { return sense > 0 ? e.b : e.a; }
+  limitAt(e) { return e.limit; }
+  exits(n, inDir, from) { // [heading out, street, sense]
+    const l = n.out.filter(([e, s]) => e.ok && !(from && e === from)), only = from && n.ban.filter((b) => b[0] === from && b[2]);
+    return l.filter(([e]) => !from || (only.length ? only.some((b) => b[1] === e) : !n.ban.some((b) => b[0] === from && b[1] === e))).map(([e, s]) => [this.leave(e, s), e, s]);
+  }
+
+  // Every line a car can drive, as points, so that nothing solid is put in the way.
+  driven() {
+    const G = this.lines = new Map(), mark = (p) => { for (let i = 1; i < p.pts.length; i++) { const a = p.pts[i - 1], b = p.pts[i], n = Math.max(1, Math.ceil((p.cum[i] - p.cum[i - 1]) / 1.2)); for (let j = 0; j <= n; j++) { const x = a[0] + (b[0] - a[0]) * j / n, z = a[1] + (b[1] - a[1]) * j / n, k = Math.floor(x / 4) * 8192 + Math.floor(z / 4); if (!G.has(k)) G.set(k, []); G.get(k).push(x, z); } } };
+    for (const e of this.edges) for (const s of e.oneway ? [1] : [1, -1]) for (let l = 0; l < this.count(e, s); l++) { const p = this.lanePath(e, s, l); mark(p); const n = this.dest(e, s); for (const [, o, q] of this.exits(n, 0, e)) { const r = wrap(this.leave(o, q) - p.psi1), M = this.count(o, q); mark(this.turnPath(p, this.lanePath(o, q, r > 0.6 ? M - 1 : r < -0.6 ? 0 : Math.min(l, M - 1)))); } }
+  }
+  clear(x, z, r) { const i = Math.floor(x / 4), j = Math.floor(z / 4); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const l = this.lines.get((i + a) * 8192 + j + b); if (l) for (let k = 0; k < l.length; k += 2) if (Math.hypot(l[k] - x, l[k + 1] - z) < r) return false; } return true; }
+
+  mkPath(pts, o) { return Town.prototype.mkPath.call(this, pts, o); }
+  lanePath(e, sense, lane) {
+    const key = `${e.i},${sense},${lane}`; let p = this.paths.get(key); if (p) return p;
+    const [t0, t1] = sense > 0 ? e.trim : [e.trim[1], e.trim[0]], lat = this.laneLat(e, lane), at = [t0]; for (const c of e.cum) { const s = sense > 0 ? c : e.len - c; if (s > t0 + 0.5 && s < e.len - t1 - 0.5) at.push(s); } at.sort((a, b) => a - b); at.push(Math.max(t0 + 0.2, e.len - t1));
+    const P = at.map((s, i) => { const a = this.point(e, sense, Math.max(0, s - 0.05), 0), b = this.point(e, sense, Math.min(e.len, s + 0.05), 0), psi = i === 0 ? b.psi : i === at.length - 1 ? a.psi : a.psi + wrap(b.psi - a.psi) / 2, k = lat / Math.max(0.6, Math.cos(wrap(b.psi - a.psi) / 2) || 1), c = this.point(e, sense, s, 0); return [c.x - Math.cos(psi) * k, c.z + Math.sin(psi) * k]; });
+    p = this.mkPath(P, { edge: e, sense, lane, s0: t0, psi0: psiOf(P[0], P[1]), psi1: psiOf(P.at(-2), P.at(-1)) }); this.paths.set(key, p); return p;
+  }
+  turnPath(p, q) { // from the end of one lane to the start of the next
+    const key = `${p.edge.i},${p.sense},${p.lane}>${q.edge.i},${q.sense},${q.lane}`; let t = this.paths.get(key); if (t) return t;
+    const a = p.pts.at(-1), b = q.pts[0], d = Math.hypot(b[0] - a[0], b[1] - a[1]), k = d * 0.38, c = [a[0] + Math.sin(p.psi1) * k, a[1] + Math.cos(p.psi1) * k], f = [b[0] - Math.sin(q.psi0) * k, b[1] - Math.cos(q.psi0) * k], P = [];
+    const n = Math.max(2, Math.min(10, Math.ceil(d / 1.5))); for (let i = 0; i <= n; i++) { const v = i / n, u = 1 - v; P.push([0, 1].map((j) => u * u * u * a[j] + 3 * u * u * v * c[j] + 3 * u * v * v * f[j] + v * v * v * b[j])); }
+    t = this.mkPath(P, { node: this.dest(p.edge, p.sense), from: p, to: q, turn: true, rel: wrap(q.psi0 - p.psi1) }); t.len = Math.max(t.len, 0.05); this.paths.set(key, t); return t;
+  }
+
+  // ---- where is a point?
+  near(x, z) { return this.grid.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL)) || []; }
+  where(x, z, psi, had) {
+    const l = this.near(x, z); let best = null, score = 6;
+    for (let j = 0; j < l.length; j += 2) {
+      const e = l[j], i = l[j + 1], a = e.pts[i - 1], b = e.pts[i], ex = b[0] - a[0], ez = b[1] - a[1], L = Math.hypot(ex, ez) || 1e-6, t = clamp(((x - a[0]) * ex + (z - a[1]) * ez) / L / L, 0, 1), dx = x - a[0] - ex * t, dz = z - a[1] - ez * t, d = Math.hypot(dx, dz), h = Math.atan2(ex, ez), c = Math.cos(psi - h);
+      const q = Math.max(0, d - e.half) + d * 0.15 + (1 - (e.oneway ? Math.max(c, Math.abs(c) * 0.55) : Math.abs(c))) * 4 - (had === e ? 0.8 : 0) + (e.ok ? 0 : 0.7);
+      if (q < score) { score = q; best = [e, e.cum[i - 1] + L * t, (ez * dx - ex * dz) / L, h]; }
+    }
+    if (!best) return {};
+    const [e, u, w, h] = best, sense = Math.cos(psi - h) >= 0 ? 1 : -1, s = sense > 0 ? u : e.len - u, lat = -w * sense, dest = this.dest(e, sense), lane = clamp(Math.floor((e.half - lat) / e.lw), 0, this.count(e, sense) - 1);
+    return { edge: e, sense, dir: this.dir(e, sense), psi: sense > 0 ? h : wrap(h + Math.PI), s, u, lat, rem: e.len - e.trim[sense > 0 ? 1 : 0] - s, dest, lane };
+  }
+  isRoad(x, z, more = 0) {
+    const l = this.near(x, z);
+    for (let j = 0; j < l.length; j += 2) { const e = l[j], a = e.pts[l[j + 1] - 1], b = e.pts[l[j + 1]], ex = b[0] - a[0], ez = b[1] - a[1], L = Math.hypot(ex, ez) || 1e-6, t = clamp(((x - a[0]) * ex + (z - a[1]) * ez) / L / L, 0, 1), dx = x - a[0] - ex * t, dz = z - a[1] - ez * t, left = ez * dx - ex * dz > 0; if (Math.hypot(dx, dz) <= (left ? e.wl : e.wr) + more) return true; }
+    return false;
+  }
+
+  // ---- lights: two phases, with a moment of red for everyone in between
+  light(q, t) { const c = (t + q.group * 13.7 + q.phase * CYCLE / 2) % CYCLE; return c < 17.5 ? 'g' : c < 20.5 ? 'a' : 'r'; }
+
+  placeParked() {
+    let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; this.parked = []; this.gaps = [];
+    for (const e of this.edges) for (const [i, side] of [[0, 1], [1, -1]]) {
+      if (!e.park[i]) continue; const lat = side * (e.half + 1.06), from = e.trim[0] + 6, to = e.len - e.trim[1] - 6;
+      for (let s = from; s < to; s += 5.7) {
+        if (rnd() < 0.24 || e.zebras.some((q) => Math.abs(q.s - s) < 7.5)) continue; const p = this.point(e, 1, s, lat);
+        if (this.isParkedClash(p, e) || ![-1.6, 0, 1.6].every((o) => this.clear(p.x + Math.sin(p.psi) * o, p.z + Math.cos(p.psi) * o, 1.9))) continue; this.parked.push({ x: p.x, z: p.z, psi: side > 0 || e.oneway ? p.psi : wrap(p.psi + Math.PI), tint: Math.floor(rnd() * 7) });
+      }
+    }
+  }
+  isParkedClash(p, me) { const l = this.near(p.x, p.z); for (let j = 0; j < l.length; j += 2) { const e = l[j]; if (e === me) continue; const a = e.pts[l[j + 1] - 1], b = e.pts[l[j + 1]], ex = b[0] - a[0], ez = b[1] - a[1], L = Math.hypot(ex, ez) || 1e-6, t = clamp(((p.x - a[0]) * ex + (p.z - a[1]) * ez) / L / L, 0, 1); if (Math.hypot(p.x - a[0] - ex * t, p.z - a[1] - ez * t) < e.half + 2.4) return true; } return false; }
+
+  findStart([x, z]) { // a long ordinary street close to the middle
+    const l = this.edges.filter((e) => e.ok && !e.ring && e.len > 60 && e.c >= 1 && e.c <= 4).map((e) => { const [px, pz] = this.along(e, e.len / 2); return [Math.hypot(px - x, pz - z), e]; }).sort((a, b) => a[0] - b[0]);
+    const e = l[0][1]; return { edge: e, sense: 1, s: Math.min(e.len * 0.4, 40) };
+  }
+  asTrack() { return { halfWidth: 1e6, barrier: 1e9, length: 1, slopeAlong: () => 0, at: () => ({ x: 0, y: 0, z: 0, psi: 0 }), locate: () => ({ i: 0, s: 0, lat: 0, psi: 0, grade: 0, kerb: false, y: 0 }) }; }
+}
+
+// ---- traffic: only the streets around the player are busy
+export class CityTraffic extends Traffic {
+  setCount(n) { super.setCount(n ? Math.min(40, Math.round(n * 1.5)) : 0); this.count = n; }
+  get wanted() { return this.count ? Math.min(40, Math.round(this.count * 1.5)) : 0; }
+
+  spawn(c) {
+    const T = this.town, P = this.player, now = performance.now();
+    if (!this.pool || now - this.poolT > 1500) { this.poolT = now; this.pool = T.edges.filter((e) => e.ok && e.len > 18 && Math.hypot(clamp(P.x, e.x0, e.x1) - P.x, clamp(P.z, e.z0, e.z1) - P.z) < 210); }
+    for (let tries = 0; tries < 50; tries++) {
+      const e = pick(this.pool.length ? this.pool : T.edges), sense = e.oneway || pick([1, -1]); if (e.c < 1 && Math.random() < 0.7 || !e.ok) continue; const path = T.lanePath(e, sense, Math.floor(Math.random() * T.count(e, sense))), s = Math.random() * Math.max(0, path.len - 8);
+      Object.assign(c, { loose: null, hazard: false, ease: 0, repaired: true, path, s, v: 4, a: 0, stuck: 0, waited: 0, ind: 0, next: null }); this.place(c); c.psi = this.sample(path, s)[2];
+      const d = Math.hypot(c.x - P.x, c.z - P.z); if (d > (P.v > 0 || tries > 30 ? 85 : 45) && d < 260 && this.cars.every((o) => o === c || Math.hypot(o.x - c.x, o.z - c.z) > 13)) break;
+    }
+    this.plan(c); c.w = this.on(c);
+  }
+  on(c) { const p = c.path; if (p.turn) return { node: p.node, turn: p }; const s = p.s0 + c.s, e = p.edge; return { edge: e, sense: p.sense, s, u: p.sense > 0 ? s : e.len - s, rem: p.len - c.s, dest: this.town.dest(e, p.sense), dir: p.psi1, lane: p.lane }; }
+
+  // Junctions here are often chains of very short streets, so cars know their way for the next 45 m.
+  plan(c) {
+    if (c.next === null) c.q = []; else if (c.q[0] === c.path) c.q.shift(); let len = c.q.reduce((s, p) => s + p.len, 0);
+    while (len < 45 && c.q.length < 16) { const p = this.follow(c.q.at(-1) || c.path); if (!p) break; c.q.push(p); len += p.len; }
+    c.next = c.q[0] || null; c.rel = c.next?.turn ? c.next.rel : 0; // to the left is positive
+  }
+  follow(p) {
+    const T = this.town; if (p.turn) return p.to;
+    const n = T.dest(p.edge, p.sense), all = T.exits(n, 0, p.edge); if (!all.length) return null;
+    const N = T.count(p.edge, p.sense), rel = (o) => wrap(o[0] - p.psi1), fit = all.filter((o) => { const r = rel(o); return N === 1 || !(r < -0.6 && p.lane === N - 1 && all.some((q) => rel(q) > -0.6)) && !(r > 0.6 && p.lane === 0 && all.some((q) => rel(q) < 0.6)); });
+    const weigh = (fit.length ? fit : all).flatMap((o) => Array(1 + o[1].c * 2 + (Math.abs(rel(o)) < 0.5 ? 3 : 0)).fill(o)), [, e, s] = pick(weigh), r = rel([wrap(T.leave(e, s))]), M = T.count(e, s), lane = r > 0.6 ? M - 1 : r < -0.6 ? 0 : Math.min(p.lane, M - 1);
+    return T.turnPath(p, T.lanePath(e, s, lane));
+  }
+
+  rank(e) { return e.ring ? 9 : e.c; }
+  mayEnter(c) {
+    const T = this.town, p = c.path, t = c.next, n = t.node; if (n.ends.length < 3) return true; const lit = p.edge.stops[p.sense].some((q) => q.kind === 3), mine = this.rank(p.edge) - (p.edge.stops[p.sense].some((q) => q.kind < 3) ? 6 : 0);
+    const cross = (path, s) => { for (let i = 0; i <= 6; i++) { const [x, z] = this.sample(path, s + (path.len - s) * i / 6); for (let j = 1; j <= 6; j++) { const [a, b] = this.sample(t, t.len * j / 6); if (Math.hypot(a - x, b - z) < 2.3) return true; } } return false; };
+    if (c.stuck < 14) for (const b of this.cars) { if (b === c || b.path.node !== n || b.path.from.edge === p.edge) continue; if (cross(b.path, b.s)) return false; }
+    const P = this.player; if (P.v > 0.5 && Math.hypot(P.x - n.x, P.z - n.z) < 7 && P.w?.edge !== p.edge) return false;
+    if (Math.abs(c.rel) > 0.5 && P.v > 0.5 && c.stuck < 7) { const dx = P.x - c.x, dz = P.z - c.z, f = dx * Math.sin(c.psi) + dz * Math.cos(c.psi); if (f > -9 && f < 13 && Math.abs(dx * Math.cos(c.psi) - dz * Math.sin(c.psi)) < 6 && Math.cos(P.psi - c.psi) > 0) return false; } // never turn side by side with you
+    if (c.stuck < 7) for (const b of this.bodies()) {
+      if (b === c || !b.w?.edge || b.w.dest !== n || b.w.edge === p.edge || b.v < 0.8) continue; const theirs = this.rank(b.w.edge) - (b.w.edge.stops[b.w.sense].some((q) => q.kind < 3) ? 6 : 0), side = wrap(b.w.dir - p.psi1);
+      const prior = lit ? Math.abs(side) > 2.4 && c.rel > 0.6 : theirs > mine || theirs === mine && (side > 0.5 && side < 2.6 || Math.abs(side) >= 2.6 && c.rel > 0.6); // from the right, or straight on when we turn left
+      if (prior && (b.w.rem + 3) / b.v < 3.6 && !(b.next?.turn && !cross(b.next, 0))) return false;
+    }
+    const [x, z] = t.pts.at(-1), h = t.to.psi0; for (const b of this.bodies()) { if (b === c || b.v > 2) continue; const dx = b.x - x, dz = b.z - z, f = dx * Math.sin(h) + dz * Math.cos(h); if (f > -2 && f < 5.5 && Math.abs(dx * Math.cos(h) - dz * Math.sin(h)) < 1.5) return false; } // do not block the junction
+    return true;
+  }
+
+  knocked(c, dt) { super.knocked(c, dt); if (!c.loose && c.path) c.w = this.on(c); }
+
+  drive(c, dt) {
+    if (c.loose) { this.knocked(c, dt); return; }
+    const T = this.town, P = this.player, away = Math.hypot(c.x - P.x, c.z - P.z); if (away > 310 || !c.next || (c.stuck > 40 && away > 70) || !Number.isFinite(c.x)) { if (away > 60 || !c.next && away > 40) { this.spawn(c); return; } }
+    const turnV = (t) => { const a = Math.abs(t.rel); return a < 0.35 ? 11 : a < 0.8 ? 7 : 4.6; }; let vt = 14, stop = Infinity;
+    // Go through the streets and turns ahead: d is how far off each one starts.
+    let d = -c.s; const seen = 9 + c.v * c.v / 3.2; for (const p of [c.path, ...c.q]) {
+      if (d > seen) break; const to = Math.max(0, d), slow = (v) => { vt = Math.min(vt, Math.sqrt(v * v + 3.2 * to)); };
+      if (p.turn) slow(turnV(p)); else {
+        const e = p.edge, k = p.sense; slow(e.ring ? 6.5 : e.limit / 3.6 * (0.84 + (c.id % 4) * 0.03));
+        for (const q of e.stops[k]) {
+          const far = q.s - p.s0 + d - 2.4; if (far < -1.2 || c.stopped === q) continue; if (q.kind === 3) { const l = T.light(q, this.time); if (l === 'r' || l === 'a' && far > c.v * c.v / 6) stop = Math.min(stop, far - 0.4); }
+          else if (q.kind === 1) { stop = Math.min(stop, far - 0.2); if (far < 1.2 && c.v < 0.3 && (c.waited += dt) > 0.8) { c.stopped = q; c.waited = 0; } }
+        }
+        for (const z of e.zebras) if (z.peds.some((q) => q.on || q.wait && z.mid)) { const far = (k > 0 ? z.s : e.len - z.s) - p.s0 + d - 4.8; if (far > -1.5) stop = Math.min(stop, far); }
+      }
+      d += p.len;
+    }
+    if (!c.path.turn) { const left = c.path.len - c.s; if (!c.next) stop = Math.min(stop, left - 3); else if (left < c.v * c.v / 4 + 7 && left > 0.4 && !this.mayEnter(c)) stop = Math.min(stop, left - 2.6); }
+    const look = 7 + c.v * 2.2; let gap = Infinity, lead = 0, who = null; const near = this.bodies().filter((b) => b !== c && Math.hypot(b.x - c.x, b.z - c.z) < look + 5), peds = this.peds.filter((p) => p.on && Math.hypot(p.x - c.x, p.z - c.z) < look + 3);
+    if ((near.length || peds.length) && c.next) for (let d = 2.6; d < look && gap === Infinity; d += 1.3) {
+      const [x, z] = this.reach(c, d);
+      for (const b of near) for (const o of [-1.4, 0, 1.4]) if (gap === Infinity && Math.hypot(b.x + Math.sin(b.psi) * o - x, b.z + Math.cos(b.psi) * o - z) < 1.8) { gap = d; lead = Math.max(0, b.v * Math.cos(b.psi - c.psi)); who = b; }
+      for (const p of peds) if (Math.hypot(p.x - x, p.z - z) < 1.9) { gap = d; lead = 0; who = p; }
+    }
+    if (c.stuck > 12 && who && who !== P && who.path) gap = Infinity;
+    if (gap < Infinity) vt = Math.min(vt, Math.sqrt(lead * lead + 5.2 * Math.max(0, gap - 4.4 - lead * 0.5)));
+    if (stop < Infinity) vt = Math.min(vt, Math.sqrt(4 * Math.max(0, stop)));
+    c.a = clamp((vt - c.v) * 2.2, -8, 1.9); c.v = Math.max(0, c.v + c.a * dt); if (c.v < 0.05 && vt < 0.05) c.v = 0; c.stuck = c.v < 0.2 && !(stop < 3 && c.path.edge?.stops[c.path.sense]?.some((q) => q.kind === 3)) ? c.stuck + dt : 0;
+    c.s += c.v * dt; if (c.ease) c.ease = Math.max(0, c.ease - c.v * dt / 9);
+    for (let i = 0; i < 3 && c.s >= c.path.len && c.next; i++) { c.s -= c.path.len; c.path = c.next; c.waited = 0; this.plan(c); }
+    this.place(c); const t = c.path.turn ? c.path : c.next, off = c.path.turn ? 0 : c.path.len - c.s; c.ind = t?.turn && off < 32 && t.node.ends.length > 2 && Math.abs(t.rel) > 0.6 ? (t.rel > 0 ? -1 : 1) : 0; c.w = this.on(c);
+  }
+  reach(c, d) { let s = c.s + d, p = c.path; for (const n of c.q) { if (s <= p.len) break; s -= p.len; p = n; } return this.sample(p, Math.min(s, p.len)); }
+
+  addPed(z, side) { const e = z.edge, half = (side > 0) ? e.wl : e.wr, p = { zebra: z, side, q: -(half + 0.9), wait: true, on: false, t: 0, speed: 1.15 + Math.random() * 0.4, off: (Math.random() - 0.5) * 1.6, end: side > 0 ? e.wr : e.wl }; z.peds.push(p); this.placePed(p); return p; }
+  placePed(p) { const { x, z, psi } = p.zebra, l = p.q * p.side, s = Math.sin(psi), c = Math.cos(psi); p.x = x - c * l + s * p.off; p.z = z + s * l + c * p.off; p.psi = Math.atan2(-c * p.side, s * p.side); }
+  get peds() { return this.busy || []; }
+  walk(dt) {
+    const T = this.town, P = this.player; if (!this.count) { this.busy = []; return; } if (!(this.nearZ && Math.hypot(P.x - this.nearX, P.z - this.nearZz) < 20)) { this.nearZ = T.zebras.filter((z) => Math.hypot(z.x - P.x, z.z - P.z) < 120 || z.peds.length); this.nearX = P.x; this.nearZz = P.z; }
+    const out = []; let n = this.busy?.length || 0;
+    for (const z of this.nearZ) {
+      const e = z.edge, ahead = P.w?.edge === e ? (P.w.sense > 0 ? z.s - P.w.u : P.w.u - z.s) : (z.x - P.x) * Math.sin(P.psi) + (z.z - P.z) * Math.cos(P.psi);
+      if (!z.peds.length && n < 11 && ahead > 26 && ahead < 95 && z.cool < this.time) { z.cool = this.time + 14; if (Math.random() < 0.4) { this.addPed(z, pick([1, -1])); n++; } }
+      for (const p of z.peds) {
+        p.t += dt;
+        if (p.wait && p.t > 0.8) { const eta = (b) => { if (b.w?.edge !== e) return 99; const d = b.w.sense > 0 ? z.s - b.w.u : b.w.u - z.s; return d < -3 ? 99 : d < 3 ? 0 : b.v < 1.2 ? 99 : d / b.v; }, c = z.signal && (this.time + z.signal.group * 13.7 + z.signal.phase * CYCLE / 2) % CYCLE; if (z.signal ? c > 21.5 && c < 34 && this.lookFirst(z) : this.bodies().every((b) => eta(b) > 3)) { p.wait = false; p.on = true; } }
+        if (p.on || p.done) { p.q += p.speed * dt; if (p.q > p.end + 0.4) { p.on = false; p.done = true; } } this.placePed(p);
+      }
+      z.peds = z.peds.filter((p) => p.q < p.end + 3 && p.t < 70 && Math.hypot(z.x - P.x, z.z - P.z) < 160); out.push(...z.peds);
+    }
+    this.busy = out;
+  }
+  reset(player) { this.pool = this.nearZ = null; this.busy = []; super.reset(player); }
+  update(dt) { this.time += dt; const P = this.player; P.w = this.town.where(P.x, P.z, P.psi, P.w?.edge); this.walk(dt); for (const c of this.cars) this.drive(c, dt); }
+}
+
+// ---- satnav
+export class CityGps extends Gps {
+  get places() { return this.town.places; }
+  street(e) { return e.name; }
+  spot(id) { const [es, en, edge, s] = this.places[id], p = this.town.point(edge, 1, s, 0); return { id, es, en, edge, s, x: p.x, z: p.z }; }
+  plan(w) { // A star, straight-line distance as the guide
+    const T = this.town, D = this.dest, H = [], push = (q) => { let i = H.push(q) - 1; while (i) { const p = (i - 1) >> 1; if (H[p].f <= q.f) break; H[i] = H[p]; i = p; } H[i] = q; }, pop = () => { const top = H[0], q = H.pop(); if (H.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= H.length) break; if (c + 1 < H.length && H[c + 1].f < H[c].f) c++; if (H[c].f >= q.f) break; H[i] = H[c]; i = c; } H[i] = q; } return top; };
+    const goal = (e, s, from) => { if (e !== D.edge) return Infinity; const at = s > 0 ? D.s : e.len - D.s; return at >= from ? at - from : Infinity; }, done = new Set(); let best = null, limit = 9000;
+    const add = (e, sense, cost, from, prev, node) => { const g = goal(e, sense, from), q = { e, sense, cost, from, prev, node }; if (cost + g < (best?.cost ?? Infinity)) best = { cost: cost + g, q }; const n = T.dest(e, sense); q.f = cost + e.len - from + Math.hypot(n.x - D.x, n.z - D.z); push(q); };
+    add(w.edge, w.sense, 0, w.s, null, null);
+    while (H.length && limit--) { const q = pop(); if (best && q.f >= best.cost) break; const k = q.e.i * 2 + (q.sense > 0 ? 1 : 0); if (q.prev && done.has(k)) continue; if (q.prev) done.add(k); const n = T.dest(q.e, q.sense), cost = q.cost + q.e.len - q.from; let l = T.exits(n, 0, q.e); if (!l.length) l = T.exits(n, 0).filter(([e]) => e === q.e); if (!l.length) l = T.exits(n, 0); /* a dead end: turn round */ for (const [, e, s] of l) if (!done.has(e.i * 2 + (s > 0 ? 1 : 0))) add(e, s, cost + (Math.abs(wrap(T.leave(e, s) - T.dir(q.e, q.sense))) > 0.6 ? 12 : 0), 0, q, n); }
+    if (!best) return null; const steps = []; let len = 0; for (let q = best.q; q; q = q.prev) { len += q.e.len - q.from; if (q.prev) steps.unshift({ node: q.node, edge: q.e, sense: q.sense, from: q.prev.e, rel: wrap(T.leave(q.e, q.sense) - T.dir(q.prev.e, q.prev.sense)) }); }
+    const last = best.q; len -= last.e.len - (last.sense > 0 ? D.s : last.e.len - D.s); return { cost: len, steps };
+  }
+  go(id, car) { this.at = null; super.go(id, car); }
+  update(dt, car, w) {
+    if (this.pause > 0) { super.update(dt, car, w); return; } if (!this.dest) { this.next = null; return; } if (!w.edge) return;
+    const T = this.town, key = `${w.edge.i},${w.sense},${this.dest.id}`; if (this.at !== key || this.dest.edge === w.edge) { const old = this.route; this.at = key; this.route = this.plan(w); if (this.route) { this.route.s = w.s; this.route.total = this.route.cost; } else this.route = old; }
+    const r = this.route; if (!r) { this.next = null; return; } this.left = Math.max(0, r.total - (w.s - r.s));
+    if (this.fresh) { this.fresh = false; this.onSay(`Vamos a ${this.dest.es}.`); }
+    if (w.edge === this.dest.edge && !r.steps.length && this.left < 10) { this.onSay('Ha llegado a su destino.'); this.next = { icon: 'pin', es: 'Ha llegado a su destino.', en: `You have arrived: ${this.dest.es}.`, d: 0 }; this.pause = 5; this.route = null; return; }
+    let d = w.edge.len - w.s, step = null, outs = 0, i = 0;
+    for (; i < r.steps.length; i++) { const s = r.steps[i], arms = T.exits(s.node, 0, s.from);
+      if (s.edge.ring) { // count the ways out until ours
+        outs = 1; let j = i + 1; for (; j < r.steps.length && r.steps[j].edge.ring; j++) outs += r.steps[j].node.out.some(([e]) => !e.ring && e.ok) ? 1 : 0; step = s.from.ring ? null : s; if (step) { step.out = r.steps[j]?.edge; break; } }
+      else if (!s.from.ring && Math.abs(s.rel) > 0.6 && (arms.length > 1 || s.node.ends.length > 2)) { step = s; outs = 0; break; }
+      d += s.edge.len; }
+    const near = (q) => (q >= 1000 ? `${(q / 1000).toFixed(1)} km` : `${Math.max(10, Math.round(q / 10) * 10)} m`);
+    if (w.edge.ring && r.steps.length) { const s = r.steps.find((q) => !q.edge.ring); if (s) { this.next = { icon: 'ring', es: 'Siga por la glorieta.', en: `Leave at ${s.edge.name || 'your exit'}`, d: 0 }; return; } }
+    if (!step) { this.next = { icon: 'up', es: 'Siga recto hasta su destino.', en: `Straight on to ${this.dest.es}, ${near(this.left)}`, d: this.left }; return; }
+    const ORD = [['primera', 'first'], ['segunda', 'second'], ['tercera', 'third'], ['cuarta', 'fourth'], ['quinta', 'fifth'], ['sexta', 'sixth']], k = ORD[Math.min(outs, 6) - 1], into = (outs ? step.out : step.edge)?.name, cap = (t) => t[0].toUpperCase() + t.slice(1);
+    const [es, en, icon] = outs ? [`en la glorieta, tome la ${k[0]} salida`, `at the roundabout, take the ${k[1]} exit`, 'ring'] : Math.abs(step.rel) > 2.7 ? ['cambie de sentido', 'turn round', 'left'] : step.rel > 0 ? ['gire a la izquierda', 'turn left', 'left'] : ['gire a la derecha', 'turn right', 'right']; d = Math.max(0, d - 6);
+    this.next = { icon, es: `${cap(es)}.`, en: `${d < 15 ? `${cap(en)} now` : `In ${near(d)}, ${en}`}${into ? `: ${into}` : ''}`, d, step };
+    const id = `${step.node.id},${step.edge.i}`; if (d < 100 && this.told !== id && d > 3) { this.told = id; this.onSay(d > 60 ? `En cien metros, ${es}.` : `${cap(es)}.`); }
+  }
+  line(car) {
+    if (!this.route) return null; const pts = [[car.x, car.z]], add = (e, sense, a, b) => { for (let i = 0; i < e.pts.length; i++) { const j = sense > 0 ? i : e.pts.length - 1 - i, s = sense > 0 ? e.cum[j] : e.len - e.cum[j]; if (s > a && s < b) pts.push(e.pts[j]); } }, D = this.dest, w = car.w; if (!w?.edge) return null; const S = this.route.steps;
+    const end = (e, s) => (s > 0 ? D.s : e.len - D.s); add(w.edge, w.sense, w.s, S.length ? 1e9 : end(w.edge, w.sense)); S.forEach((q, i) => { if (pts.length < 900) add(q.edge, q.sense, -1, i === S.length - 1 ? end(q.edge, q.sense) : 1e9); }); pts.push([D.x, D.z]); return pts;
+  }
+  streets(g, car, at, k, dark) {
+    const R = 190 / Math.min(1, k); g.lineCap = g.lineJoin = 'round';
+    for (const e of this.town.edges) { if (e.x1 < car.x - R || e.x0 > car.x + R || e.z1 < car.z - R || e.z0 > car.z + R) continue; g.strokeStyle = dark ? (e.c > 2 ? '#7c8f9b' : '#465761') : e.c > 2 ? '#ffe9a8' : '#f4f2ec'; g.lineWidth = Math.max(2.5, e.half * 2 * k); g.beginPath(); for (const p of e.pts) g.lineTo(...at(p[0], p[1])); g.stroke(); }
+  }
+}

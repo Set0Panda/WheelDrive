@@ -4,7 +4,6 @@ import { AXES, BUTTONS, Detector, buttonName, clamp, defaultProfile, isG29 } fro
 const $ = (id) => document.getElementById(id);
 const FEEL = [
   ['range', 'Wheel rotation', 180, 1080, 10, (v) => `${v}°`, 'How far your wheel turns from stop to stop. A G29 is 900° unless G HUB limits it.'],
-  ['lock', 'Rotation for full lock', 120, 1080, 10, (v) => `${v}°`, 'Race circuit only: lower turns the car more sharply. For the city, use City steering in the menu.'],
   ['linearity', 'Softness near centre', 1, 2.5, 0.05, (v) => (v === 1 ? 'off' : v.toFixed(2)), 'Raise it if the car feels twitchy on straights.'],
   ['steerDz', 'Steering dead zone', 0, 0.2, 0.005, (v) => `${(v * 100).toFixed(1)}%`, 'Ignores small movements around the centre.'],
   ['pedalDz', 'Pedal dead zone', 0, 0.25, 0.01, (v) => `${Math.round(v * 100)}%`, 'Ignored at both ends of the pedal travel.'],

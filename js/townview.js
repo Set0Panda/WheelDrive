@@ -1,17 +1,18 @@
 // Draws the practice town: ground, markings, signs, lights, houses, cars, people.
 import * as THREE from '../vendor/three.module.js';
 import * as L from './looks.js';
+import { dent, repair } from './damage.js';
 import { DIR, PSI, RING, mod4 } from './town.js';
 
 let seed = 99; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const CAR_TINTS = [0xe9e9e6, 0x9aa0a5, 0x2c3035, 0x8e2323, 0x274b7a, 0xc9ccd0, 0x55604f];
-const WALLS = [0xf3ead8, 0xe8c98f, 0xd98f62, 0xf5f1e8, 0xe3b7a0, 0xefdcb4, 0xc9705a, 0xe9e3d6];
+export const WALLS = [0xf3ead8, 0xe8c98f, 0xd98f62, 0xf5f1e8, 0xe3b7a0, 0xefdcb4, 0xc9705a, 0xe9e3d6];
 
-function tex(w, h, draw, repeat = false) {
+export function tex(w, h, draw, repeat = false) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
-class Quads { // collects coloured faces into one mesh
+export class Quads { // collects coloured faces into one mesh
   constructor() { this.p = []; this.c = []; this.u = []; this.i = []; }
   face(pts, col, uv) { const n = this.p.length / 3, k = new THREE.Color(col); pts.forEach((q, j) => { this.p.push(...q); this.c.push(k.r, k.g, k.b); this.u.push(...(uv ? uv[j] : [0, 0])); }); for (let j = 2; j < pts.length; j++) this.i.push(n, n + j - 1, n + j); }
   // Flat rectangle: centre, half length along direction d, half width.
@@ -70,7 +71,7 @@ function school(to, B) {
 }
 
 // ---- signs
-const SIGN = {
+export const SIGN = {
   stop: (g) => { oct(g, 126, '#fff'); oct(g, 116, '#c1121f'); g.fillStyle = '#fff'; g.font = 'bold 82px Bahnschrift, sans-serif'; g.fillText('STOP', 128, 156); },
   yield: (g) => { tri(g, 0, '#c1121f', true); tri(g, 34, '#fff', true); },
   noentry: (g) => { disc(g, 126, '#fff'); disc(g, 120, '#c1121f'); g.fillStyle = '#fff'; g.fillRect(40, 106, 176, 44); },
@@ -79,15 +80,15 @@ const SIGN = {
   round: (g) => { disc(g, 126, '#fff'); disc(g, 120, '#0b4ea2'); g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = 22; for (let k = 0; k < 3; k++) { const a = k * 2.094; g.beginPath(); g.arc(128, 128, 62, a, a + 1.35); g.stroke(); const e = a; g.save(); g.translate(128 + 62 * Math.cos(e), 128 + 62 * Math.sin(e)); g.rotate(e); g.beginPath(); g.moveTo(-28, 4); g.lineTo(28, 4); g.lineTo(0, -34); g.fill(); g.restore(); } },
   town: (g) => { g.fillStyle = '#fff'; g.fillRect(0, 40, 256, 176); g.strokeStyle = '#c1121f'; g.lineWidth = 12; g.strokeRect(8, 48, 240, 160); g.fillStyle = '#111'; g.font = 'bold 44px Bahnschrift, sans-serif'; g.fillText('VILLAR', 128, 120); g.fillText('DEL TORO', 128, 172); },
 };
-for (const v of [20, 30, 50, 90]) SIGN[v] = (g) => { disc(g, 126, '#c1121f'); disc(g, 98, '#fff'); g.fillStyle = '#111'; g.font = 'bold 116px Bahnschrift, sans-serif'; g.fillText(v, 128, 170); };
+for (const v of [10, 20, 30, 40, 50, 60, 70, 80, 90]) SIGN[v] = (g) => { disc(g, 126, '#c1121f'); disc(g, 98, '#fff'); g.fillStyle = '#111'; g.font = 'bold 116px Bahnschrift, sans-serif'; g.fillText(v, 128, 170); };
 function disc(g, r, c) { g.fillStyle = c; g.beginPath(); g.arc(128, 128, r, 0, 7); g.fill(); }
 function oct(g, r, c) { g.fillStyle = c; g.beginPath(); for (let i = 0; i < 8; i++) g.lineTo(128 + r * Math.cos((i + 0.5) * Math.PI / 4), 128 + r * Math.sin((i + 0.5) * Math.PI / 4)); g.fill(); }
 function tri(g, m, c) { g.fillStyle = c; g.beginPath(); g.moveTo(6 + m, 20 + m * 0.6); g.lineTo(250 - m, 20 + m * 0.6); g.lineTo(128, 236 - m * 1.25); g.fill(); }
 
 export class TownView {
-  constructor(town, traffic) {
-    this.town = town; this.traffic = traffic; this.group = new THREE.Group(); this.lamps = {}; this.signs = {}; this.mats = { signs: [] };
-    this.tree = L.tree(); this.ground(); this.wear(); this.marks(); this.houses(); this.furniture(); this.movers();
+  constructor(town, traffic, base) { // base: a view already built, to share materials with
+    this.base = base; this.kerbH = 0.13; this.town = town; this.traffic = traffic; this.group = new THREE.Group(); this.lamps = {}; this.signs = {}; this.mats = { signs: [] };
+    this.tree = base?.tree || L.tree(); this.ground(); this.wear(); this.marks(); this.houses(); this.furniture(); this.movers();
   }
 
   corner(n, sx, sz) { // kerb line round one corner of a block, from the z-side to the x-side
@@ -255,14 +256,28 @@ export class TownView {
     inst(new THREE.CylinderGeometry(0.05, 0.08, 5.4, 8).translate(0, 2.7, 0), caseM, posts, ([x, z], i, o) => o.setMatrixAt(i, M.makeTranslation(x, 0.1, z)));
     inst(new THREE.CylinderGeometry(0.28, 0.16, 0.4, 8).translate(0, 5.6, 0), this.mats.head = new THREE.MeshStandardMaterial({ color: 0xf6eed8, emissive: 0xffc98a, emissiveIntensity: 0 }), posts, ([x, z], i, o) => o.setMatrixAt(i, M.makeTranslation(x, 0.1, z)));
 
-    this.posts = posts; this.mats.carLamps = KINDS.flatMap((k) => [bodyOf(k).paint.tail, bodyOf(k).paint.nose]); const off = (m) => Object.assign(m.clone(), { emissiveIntensity: 0 }); // nobody is in a parked car
+    this.posts = posts; this.near = []; this.still = []; this.parking();
+    this.solid = [...trees.filter(([x, z]) => x > -30 && x < 374 && z > -30 && z < 380).map(([x, z]) => [x, z, 0.13]), ...posts.map(([x, z]) => [x, z, 0.08]), ...sticks.map(([x, z]) => [x, z, 0.07]), ...this.poles.map(([x, z]) => [x, z, 0.04])]; // what a car can run into
+    this.marker();
+  }
+
+  parking(big = false) { // the parked cars; in a big city only those nearby are drawn at all
+    const T = this.town, G = this.group, M = new THREE.Matrix4(), QQ = new THREE.Quaternion(), V = new THREE.Vector3(), C = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), tint = new THREE.Color();
+    const inst = (geo, m, list, put, shadow = true) => { const o = new THREE.InstancedMesh(geo, m, big ? Math.min(list.length, 260) : list.length); if (!big) list.forEach((q, i) => put(q, i, o)); else { o.count = 0; o.frustumCulled = false; } o.castShadow = shadow; G.add(o); return o; };
+    this.mats.carLamps = KINDS.flatMap((k) => [bodyOf(k).paint.tail, bodyOf(k).paint.nose]); const off = (m) => Object.assign(m.clone(), { emissiveIntensity: 0 }); // nobody is in a parked car
     const at = (q, i, o) => { o.setMatrixAt(i, M.compose(V.set(q.x, 0, q.z), QQ.setFromAxisAngle(UP, q.psi), C.set(1, 1, 1))); }, W = wheelOf();
-    const col = (q, i, o) => { at(q, i, o); o.setColorAt(i, tint.setHex(CAR_TINTS[q.tint])); }, all = T.parked.map((q, i) => ({ ...q, kind: kindOf(i * 5 + q.tint) }));
-    const near = this.near = []; // lamps, plates and other small parts are only drawn on parked cars close to you
-    for (const k of KINDS) { const P = all.filter((q) => q.kind === k), B = bodyOf(k); inst(B.body, paint(0xffffff, B.tex), P, col); const plain = new THREE.MeshPhysicalMaterial({ roughness: 0.32, clearcoat: 1 }); inst(B.mirrors, plain, P, col); if (B.spoiler) inst(B.spoiler, plain, P, col); near.push({ P, list: [[B.handles, plain, col], [B.tail, off(B.paint.tail), at], [B.nose, off(B.paint.nose), at], [B.black, trimM(), at]].map(([g, m, put]) => { const o = inst(g, m, P, put, false); o.frustumCulled = false; return [o, put]; }) }); }
-    inst(shadeG, shadeM(), all, (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q.x, 0.016, q.z), QQ.setFromAxisAngle(UP, q.psi), C.set(1, 1, 1))), false);
-    const ws = all.flatMap((q) => WHEELS.map(([x, z]) => { const s = Math.sin(q.psi), c = Math.cos(q.psi); return [q.x + c * x + s * z, q.z - s * x + c * z, q.psi]; }));
-    inst(W.g, W.m, ws, ([x, z, a], i, o) => o.setMatrixAt(i, M.compose(V.set(x, 0.31, z), QQ.setFromAxisAngle(UP, a), C.set(1, 1, 1))), false);
+    const col = (q, i, o) => { at(q, i, o); o.setColorAt(i, tint.setHex(CAR_TINTS[q.tint])); }, all = this.parked = T.parked.map((q, i) => ({ ...q, src: q, i, kind: kindOf(i * 5 + q.tint) }));
+    const still = this.still, near = this.near, keep = (o, P, put) => { if (big) near.push({ P, r: 170, list: [[o, put]] }); else still.push({ o, P, put }); return o; }; this.woken = new Map();
+    // lamps, plates and other small parts are only drawn on parked cars close to you
+    for (const k of KINDS) { const P = all.filter((q) => q.kind === k), B = bodyOf(k); keep(inst(B.body, paint(0xffffff, B.tex), P, col), P, col); const plain = new THREE.MeshPhysicalMaterial({ roughness: 0.32, clearcoat: 1 }); keep(inst(B.mirrors, plain, P, col), P, col); if (B.spoiler) keep(inst(B.spoiler, plain, P, col), P, col); near.push({ P, list: [[B.handles, plain, col], [B.tail, off(B.paint.tail), at], [B.nose, off(B.paint.nose), at], [B.black, trimM(), at]].map(([g, m, put]) => { const o = inst(g, m, P, put, false); o.frustumCulled = false; return [o, put]; }) }); }
+    const flat = (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q.x, 0.016, q.z), QQ.setFromAxisAngle(UP, q.psi), C.set(1, 1, 1))); keep(inst(shadeG, shadeM(), all, flat, false), all, flat);
+    const ws = all.flatMap((q) => WHEELS.map(([x, z]) => { const s = Math.sin(q.psi), c = Math.cos(q.psi); const a = [q.x + c * x + s * z, q.z - s * x + c * z, q.psi]; a.src = q.src; a.x = a[0]; a.z = a[1]; return a; }));
+    const roll = ([x, z, a], i, o) => o.setMatrixAt(i, M.compose(V.set(x, 0.31, z), QQ.setFromAxisAngle(UP, a), C.set(1, 1, 1))); keep(inst(W.g, W.m, ws, roll, false), ws, roll);
+  }
+
+  marker() {
+    const G = this.group;
+    const pin = this.pin = new THREE.Group(), glow = (o) => new THREE.MeshBasicMaterial({ color: 0x2f8dff, transparent: true, opacity: o, side: THREE.DoubleSide, depthWrite: false }); pin.add(new THREE.Mesh(new THREE.RingGeometry(1.9, 2.4, 40).rotateX(-Math.PI / 2).translate(0, 0.06, 0), glow(0.85)), new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 5, 40, 1, true).translate(0, 2.5, 0), glow(0.16))); pin.visible = false; G.add(pin); // where the satnav is going
   }
 
   movers() {
@@ -277,19 +292,36 @@ export class TownView {
     }
   }
 
+  // A parked car that gets hit stops being part of the scenery and becomes a model of its own.
+  wake(src) {
+    let g = this.woken.get(src); if (g) return g; const q = this.parked.find((p) => p.src === src); g = makeHatch(CAR_TINTS[q.tint], false, q.kind); g.traverse((o) => { if (o.material && (o.material === bodyOf(q.kind).paint.tail || o.material === bodyOf(q.kind).paint.nose)) o.material = Object.assign(o.material.clone(), { emissiveIntensity: 0 }); });
+    this.group.add(g); this.woken.set(src, g); this.nearT = 0; const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const { o, P } of this.still) { P.forEach((p, i) => { if (p.src === src) o.setMatrixAt(i, zero); }); o.instanceMatrix.needsUpdate = true; } return g;
+  }
+  settle() { // undo every crash
+    for (const [src, g] of this.woken) { repair(g.userData.shell); this.group.remove(g); for (const { o, P, put } of this.still) { P.forEach((p, i) => { if (p.src === src) put(p, i, o); }); o.instanceMatrix.needsUpdate = true; } } this.woken.clear(); this.nearT = 0;
+    for (const g of this.cars) repair(g.userData.shell);
+  }
+  // Dent whichever car this is. (nx, nz) points out of the metal.
+  damage(who, e, nx, nz) {
+    const g = who.path ? this.cars[this.traffic.cars.indexOf(who)] : this.wake(who); if (!g) return; const dx = e.x - who.x, dz = e.z - who.z, s = Math.sin(who.psi), c = Math.cos(who.psi);
+    dent(g.userData.shell, dx * c - dz * s, dx * s + dz * c, -(nx * c - nz * s), -(nx * s + nz * c), Math.min(0.26, (e.v - 1.2) * 0.03));
+  }
+
   update(dt) {
+    for (const [q, g] of this.woken) { g.position.set(q.x, 0, q.z); g.rotation.y = q.psi; }
     const T = this.town, TR = this.traffic, blink = TR.time % 0.75 < 0.4;
     if ((this.nearT = (this.nearT ?? 0) - dt) <= 0 && TR.player) {
       this.nearT = 0.4; const c = TR.player;
-      for (const { P, list } of this.near) { const Q_ = P.filter((q) => Math.hypot(q.x - c.x, q.z - c.z) < 95); for (const [o, put] of list) { Q_.forEach((q, i) => put(q, i, o)); o.count = Q_.length; o.instanceMatrix.needsUpdate = true; if (o.instanceColor) o.instanceColor.needsUpdate = true; } }
+      for (const { P, list, r = 95 } of this.near) { let Q_ = P.filter((q) => Math.abs(q.x - c.x) < r && Math.abs(q.z - c.z) < r && !this.woken.has(q.src) && Math.hypot(q.x - c.x, q.z - c.z) < r); const cap = list[0][0].instanceMatrix.count; if (Q_.length > cap) Q_ = Q_.map((q) => [Math.hypot(q.x - c.x, q.z - c.z), q]).sort((a, b) => a[0] - b[0]).slice(0, cap).map((q) => q[1]); for (const [o, put] of list) { Q_.forEach((q, i) => put(q, i, o)); o.count = Q_.length; o.instanceMatrix.needsUpdate = true; if (o.instanceColor) o.instanceColor.needsUpdate = true; } }
     }
     for (const id in this.lamps) for (const a of [0, 1]) { const s = T.signal(T.nodes[id], a, TR.time), m = this.lamps[id][a]; m[0].emissiveIntensity = s === 'r' ? 2.4 : 0; m[1].emissiveIntensity = s === 'a' ? 2.2 : 0; m[2].emissiveIntensity = s === 'g' ? 1.8 : 0; }
     TR.cars.forEach((c, i) => {
       const g = this.cars[i] ??= (() => { const h = makeHatch(CAR_TINTS[c.tint], false, kindOf(i)); this.group.add(h); return h; })(), u = g.userData;
-      g.position.set(c.x, 0, c.z); g.rotation.y = c.psi; lights(g, { brake: c.a < -0.6 || c.v < 0.1, left: c.ind < 0 && blink, right: c.ind > 0 && blink }); for (const w of u.wheels) w.rotation.x += c.v * dt / 0.31; u.pitch = (u.pitch || 0) + (-c.a * 0.006 - (u.pitch || 0)) * Math.min(1, dt * 6); u.shell.rotation.x = u.pitch;
+      g.position.set(c.x, 0, c.z); g.rotation.y = c.psi; lights(g, { brake: c.a < -0.6 || c.v < 0.1, left: (c.ind < 0 || c.hazard) && blink, right: (c.ind > 0 || c.hazard) && blink }); if (c.repaired) { c.repaired = false; repair(u.shell); } for (const w of u.wheels) w.rotation.x += c.v * dt / 0.31; u.pitch = (u.pitch || 0) + (-c.a * 0.006 - (u.pitch || 0)) * Math.min(1, dt * 6); u.shell.rotation.x = u.pitch;
     });
     this.cars.forEach((g, i) => { g.visible = i < TR.cars.length; });
     const peds = TR.peds;
-    this.people.forEach((g, i) => { const p = peds[i]; g.visible = !!p; if (!p) return; g.position.set(p.x, p.on ? 0 : 0.13, p.z); g.rotation.y = p.psi; const s = p.wait ? 0 : Math.sin(p.t * 7) * 0.45; g.userData.legs[0].rotation.x = s; g.userData.legs[1].rotation.x = -s; g.userData.arms[0].rotation.x = -s * 0.8; g.userData.arms[1].rotation.x = s * 0.8; });
+    this.people.forEach((g, i) => { const p = peds[i]; g.visible = !!p; if (!p) return; g.position.set(p.x, p.on ? 0 : this.kerbH, p.z); g.rotation.y = p.psi; const s = p.wait ? 0 : Math.sin(p.t * 7) * 0.45; g.userData.legs[0].rotation.x = s; g.userData.legs[1].rotation.x = -s; g.userData.arms[0].rotation.x = -s * 0.8; g.userData.arms[1].rotation.x = s * 0.8; });
   }
 }

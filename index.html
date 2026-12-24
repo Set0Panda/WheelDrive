@@ -4,21 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WheelDrive</title>
-<meta name="claude:search" content="A 3D driving game for a steering wheel or keyboard, set in a Spanish town and on a race circuit. Practise a Spanish driving test with an examiner and marking, drive freely in the city, or race a formula car or rally car against the clock. A driving simulator with realistic cars, a cockpit view and lap times.">
+<meta name="claude:search" content="A 3D driving simulator for a steering wheel or keyboard that helps you prepare for the Spanish driving test: an examiner with DGT marking, a practice town, and the real streets of Castellón and Valencia with traffic, satnav, night, rain, fog and snow.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#14171a">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <canvas id="view" aria-label="Driving view"></canvas>
 
 <div id="hud" hidden>
-  <div class="times">
-    <div class="now" id="tNow">0:00.000</div>
-    <div class="delta" id="tDelta"></div>
-    <dl><dt>Lap</dt><dd id="tLap">–</dd><dt>Last</dt><dd id="tLast">–</dd><dt>Best</dt><dd id="tBest">–</dd></dl>
-  </div>
   <canvas id="map" width="360" height="360" aria-hidden="true"></canvas>
-  <div id="lights" hidden aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+  <div id="osm" hidden>© OpenStreetMap contributors</div>
   <div id="msg" role="status"></div>
   <div id="exam" hidden><div id="xIcon" aria-hidden="true"></div><div><b id="xEs"></b><span id="xEn"></span></div></div>
   <div id="xHint" hidden></div>
@@ -46,17 +43,9 @@
   <div class="device"></div>
   <div class="modes">
     <button class="big primary" id="bTest">Driving test in Spain<small id="hTest"></small></button>
-    <button class="big" id="bFree">Free drive in the city<small>Same town, no examiner, no marks</small></button>
-    <button class="big" id="bLap">Race circuit<small id="hLap"></small></button>
+    <button class="big" id="bFree">Free drive in the city<small>The practice town, or the real streets of Castellón and Valencia</small></button>
   </div>
-  <div class="btns"><button id="bOpts">Settings</button><button id="bSetup">Wheel setup</button><button id="bFull">Full screen</button></div>
-  <p class="padhelp"></p>
-</main>
-
-<main id="garage" hidden>
-  <h1>Pick your car</h1>
-  <div class="modes" id="cars"></div>
-  <div class="btns"><button id="gBack">Back</button></div>
+  <div class="btns"><button id="bOpts">Settings</button><button id="bSetup">Wheel setup</button><button id="bFull">Full screen</button><button id="bApp">Install on this PC</button></div>
   <p class="padhelp"></p>
 </main>
 
@@ -66,9 +55,9 @@
   <p class="note quiet" hidden>Sound is off. Turn it up in Settings.</p>
   <div class="device"></div>
   <div class="btns">
+    <label id="mDestRow" hidden>Satnav <select id="mDest"></select></label>
     <button class="primary" id="bDrive">Resume</button>
     <button id="bRestart">Restart</button>
-    <button id="bCars" hidden>Change car</button>
     <button id="bEnd" hidden>End and see report</button>
     <button id="bOpts2">Settings</button>
     <button id="bSetup2">Wheel setup</button>
@@ -108,15 +97,20 @@
 
 <main id="ride" class="panel" hidden>
   <h1>Free drive</h1>
-  <p>The whole town, with no examiner and no marks.</p>
+  <p>No examiner and no marks.</p>
   <div class="opts">
+    <label>Where <select id="fCity"></select></label>
     <label>Time <select id="fTime" data-scene="time"><option value="day">Day</option><option value="dusk">Sunset</option><option value="night">Night</option><option value="random">Surprise me</option></select></label>
-    <label>Weather <select id="fSky" data-scene="sky"><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="rain">Rain: slippery roads</option><option value="fog">Fog</option><option value="random">Surprise me</option></select></label>
+    <label>Weather <select id="fSky" data-scene="sky"><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="rain">Rain: slippery roads</option><option value="snow">Snow: very slippery</option><option value="fog">Fog</option><option value="random">Surprise me</option></select></label>
     <label>Lights <select id="fLamps" data-scene="lamps"><option value="auto">Automatic, wipers too</option><option value="self">I use the switches</option></select></label>
     <label>Traffic <select id="fTraffic"></select></label>
+    <label>Satnav <select id="fDest"></select></label>
+    <label class="chk"><input type="checkbox" id="fVoice"> Satnav speaks Spanish</label>
   </div>
   <p class="lampKeys"></p>
   <div class="btns"><button class="primary" id="fGo">Drive</button><button id="fBack">Back</button></div>
+  <p class="note" id="fNote"></p>
+  <p id="fMapNote" hidden>Streets, one-way systems, crossings and building outlines come from the map; building fronts, parked cars and light timings are invented, and signs or limits may be out of date. Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.</p>
 </main>
 
 <main id="test" class="panel" hidden>
@@ -126,11 +120,12 @@
     <label>Session <select id="tMode"><option value="practice">Practice: tells you each mistake</option><option value="exam">Exam: no help, report at the end</option></select></label>
     <label>Length <select id="tMin"><option value="4">Short, about 5 minutes</option><option value="10">Medium, about 11 minutes</option><option value="25">Full, 25 minutes like the real one</option></select></label>
     <label>Time <select id="tTime" data-scene="time"><option value="day">Day</option><option value="dusk">Sunset</option><option value="night">Night</option><option value="random">Surprise me</option></select></label>
-    <label>Weather <select id="tSky" data-scene="sky"><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="rain">Rain: slippery roads</option><option value="fog">Fog</option><option value="random">Surprise me</option></select></label>
+    <label>Weather <select id="tSky" data-scene="sky"><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="rain">Rain: slippery roads</option><option value="snow">Snow: very slippery</option><option value="fog">Fog</option><option value="random">Surprise me</option></select></label>
     <label>Lights <select id="tLamps" data-scene="lamps"><option value="auto">Automatic, wipers too</option><option value="self">I use the switches</option></select></label>
     <label class="chk"><input type="checkbox" id="tEn"> Show English under the Spanish</label>
     <label class="chk"><input type="checkbox" id="tVoice"> Examiner speaks Spanish</label>
     <label class="chk"><input type="checkbox" id="tHints"> Show what to do next (practice only)</label>
+    <label class="chk"><input type="checkbox" id="tMap"> Show a satnav map (practice only)</label>
   </div>
   <p id="tKeys"></p>
   <p class="lampKeys"></p>

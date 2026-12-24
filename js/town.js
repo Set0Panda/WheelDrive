@@ -40,7 +40,7 @@ export const URBAN = 70; // on the rural roads, the town's 50 limit reaches this
 
 export class Town {
   constructor() {
-    this.nodes = {}; this.edges = []; this.zebras = [];
+    this.nodes = {}; this.edges = []; this.zebras = []; this.bounds = [-175, 935, -140, 490];
     for (const id in NODES) this.nodes[id] = { id, x: X[id[0]], z: Z[+id[1]], type: NODES[id][0], minor: NODES[id][1] || [], arms: [null, null, null, null], hx: 0, hz: 0 };
     for (const [a, b, o, zebra] of EDGES) {
       const A = this.nodes[a], B = this.nodes[b], axis = A.z === B.z ? 0 : 1;

@@ -27,7 +27,7 @@ class Bot {
   }
   tick() {
     const c = W.car, w = T.where(c.x, c.z, c.psi), v = c.speed; let vt = 7.6, stop = 1e9;
-    if (X.phase === 'out') { if (X.ind !== -1) press('indLeft'); this.edge = w.edge; this.sense = w.sense; this.lane = 0; const t = T.point(w.edge, w.sense, w.s + 8, 1.65); const clear = TR.cars.every((o) => o.w?.edge !== w.edge || o.w.sense !== w.sense || o.w.s > w.s || w.s - o.w.s > 45); this.steer([t.x, t.z]); this.speed(clear && X.indT > 2 ? 2.5 : 0); this.key = null; return; }
+    if (X.phase === 'out') { if (X.ind !== -1) press('indLeft'); this.edge = w.edge; this.sense = w.sense; this.lane = 0; const t = T.point(w.edge, w.sense, w.s + (w.lat > 2.6 ? 4.5 : 8), 1.65); const clear = TR.cars.every((o) => o.w?.edge !== w.edge || o.w.sense !== w.sense || o.w.s > w.s || w.s - o.w.s > 45); this.steer([t.x, t.z]); this.speed(clear && X.indT > 2 ? 2.5 : 0); this.key = null; return; }
     this.route(w);
     if (w.edge) {
       const lim = T.limitAt(w.edge, w.u) / 3.6; vt = lim * 0.93; const ahead = T.limitAt(w.edge, Math.max(0, Math.min(w.edge.len, w.u + w.sense * 45))) / 3.6; vt = Math.min(vt, ahead * 1.0);
@@ -74,7 +74,7 @@ window.parkBot = () => {
   const c = W.car, g = X.gap, e = g.edge, b = window.bot, at = () => T.where(c.x, c.z, c.psi);
   let i = 0; const go = (n, fn) => { for (let k = 0; k < n * 60 && W.mode === 'drive'; k++, i++) { if (fn()) return true; sim.tick(); } return false; };
   const head = T.dir(e, g.sense), psi0 = [Math.PI / 2, 0, -Math.PI / 2, Math.PI][head];
-  c.x = T.point(e, g.sense, g.s + 6.55, 1.75).x; c.z = T.point(e, g.sense, g.s + 6.55, 1.75).z; c.psi = psi0; c.vx = c.vy = c.r = 0;
+  c.x = T.point(e, g.sense, g.s + 6.2, 1.75).x; c.z = T.point(e, g.sense, g.s + 6.2, 1.75).z; c.psi = psi0; c.vx = c.vy = c.r = 0;
   const back = (steer) => { f.axes[0] = steer; pedal(c.speed < 0.9 ? 0.22 : 0, c.speed > 1.15 ? 0.15 : 0); };
   TR.cars = TR.cars.filter((o) => Math.hypot(o.x - c.x, o.z - c.z) > 40);
   pedal(0, 0.4); go(0.5, () => false); press('shiftDown');
@@ -106,7 +106,7 @@ window.checkFaults = () => {
   put('D1D2', 1, 26, -1.7, 6); hold(6, 3); want('wrong side', 'oncoming');
   put('A1B1', 1, 25, 0.35, 8); hold(8, 3); want('solid line', 'solid');
   put('A0A1', 1, 60, 1.7, 6); hold(6, 2.5, 0.12); want('kerb', 'kerbE');
-  put('B2C2', 1, 45, 4, 6); hold(6, 3); want('hit parked car', 'crash');
+  put('B2C2', 1, 52, 4.4, 6); hold(6, 3); want('hit parked car', 'crash');
   put('A1B1', 1, 25, 5, 9); hold(9, 2); { const q = T.where(c.x, c.z, c.psi), r = T.point(q.edge, 1, q.s, 1.65); c.x = r.x; c.z = r.z; } hold(9, 1); want('lane change, no signal', 'noSignal');
   for (const [k, on, id] of [['ped on crossing', true, 'pedE'], ['ped waiting', false, 'pedD']]) { put('A0B0', 1, 30, 1.65, 8); const z = T.zebras.find((q) => q.mid && q.edge.id === 'A0B0'), p = TR.addPed(z, 1); p.speed = 0.01; p.wait = !on; p.on = on; p.t = on ? 1 : -99; if (on) p.q = -1.7; else p.t = 0.7; hold(8, 4.5); want(k, id); }
   put('B2C2', 1, 90, 1.65, 3); hold(3, 1); { const b = window.bot = new Bot(); X.choose(T.where(c.x, c.z, c.psi)); }
@@ -114,7 +114,7 @@ window.checkFaults = () => {
   put('D0D1', 1, 50, 1.7, 0); hold(0, 9); want('stopped for nothing', 'idle');
   { put('D1D2', 1, 40, 1.7, 8); const p = T.lanePath(E('D1D2'), 1, 0); const o = { id: 0, tint: 0, path: p, s: 40, v: 8, a: 0, stuck: 0, waited: 0, psi: 0, x: 0, z: 0 }; TR.cars = [o]; TR.place(o); TR.plan(o); Object.assign(o, { drive: 1 }); for (let i = 0; i < 200; i++) { c.vx = 8; const q = T.point(E('D1D2'), 1, T.where(o.x, o.z, 0).s - 8, 1.7); if (T.where(o.x, o.z, 0).edge !== E('D1D2')) break; c.x = q.x; c.z = q.z; c.psi = q.psi; sim.tick(); } want('tailgating', 'close'); }
   { // gentle gas at full lock must still move the car round its turning circle
-    put('A1B1', 1, 50, 0, 0); X.update = () => {}; c.gear = 1; const a = c.psi; for (let i = 0; i < 300; i++) { f.axes[0] = 1; pedal(0.22, 0); sim.tick(); } delete X.update; const t = Math.abs(wrap(c.psi - a)); out['full lock at walking pace'] = t > 0.6 && c.vx > 0.8 ? 'ok' : `turned ${t.toFixed(2)}, v ${c.vx.toFixed(2)}`; }
+    put('A1B1', 1, 50, 0, 0); X.update = () => {}; W.crash.step = () => null; c.gear = 1; const a = c.psi; for (let i = 0; i < 300; i++) { f.axes[0] = 1; pedal(0.22, 0); sim.tick(); } delete X.update; delete W.crash.step; const t = Math.abs(wrap(c.psi - a)); out['full lock at walking pace'] = t > 0.6 && c.vx > 0.8 ? 'ok' : `turned ${t.toFixed(2)}, v ${c.vx.toFixed(2)}`; }
   out['no car parked in a junction'] = T.parked.some((o) => T.where(o.x, o.z, 0).node) ? 'parked in a junction' : 'ok';
   begin('exam'); TR.cars = []; X.phase = 'drive'; X.fault('red'); out['exam stops on E'] = W.mode === 'report' ? 'ok' : W.mode;
   return out;

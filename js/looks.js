@@ -78,24 +78,26 @@ export function normalFrom(c, k) { // a grey height picture becomes a bump direc
 export function speckle(g, w, h, n, a, max = 2, dark = '0,0,0', light = '255,255,255') { for (let i = 0; i < n; i++) { const s = 0.6 + rnd() * max; g.fillStyle = `rgba(${rnd() < 0.5 ? dark : light},${rnd() * a})`; g.fillRect(rnd() * w, rnd() * h, s, s); } }
 
 // Uneven wear and dirt laid over a repeating texture, so the repeat does not show.
-export function grime(m, { scale = 0.2, lo = 0.75, hi = 1.1, foot = 0 }) {
+export const SNOW = { value: 0 }; // how much snow lies on the ground, 0 to 1; shared by everything below
+export function grime(m, { scale = 0.2, lo = 0.75, hi = 1.1, foot = 0, road = 0 }) {
   m.onBeforeCompile = (s) => {
+    s.uniforms.snow = SNOW;
     s.vertexShader = 'varying vec3 vGw;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       vec4 gw = vec4(transformed, 1.);
       #ifdef USE_INSTANCING
         gw = instanceMatrix * gw;
       #endif
       vGw = (modelMatrix * gw).xyz;`);
-    s.fragmentShader = `varying vec3 vGw; ${NOISE}\n` + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    s.fragmentShader = `varying vec3 vGw; uniform float snow; ${NOISE}\n` + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       { vec2 q = ${foot ? 'vec2(vGw.x + vGw.z, vGw.y * .45)' : 'vGw.xz'} * ${scale.toFixed(3)}; float k = gf(q) * .65 + gf(q * 5.3 + 9.) * .35; diffuseColor.rgb *= mix(${lo.toFixed(2)}, ${hi.toFixed(2)}, smoothstep(.25, .75, k));
-      ${foot ? 'diffuseColor.rgb *= mix(.68, 1., smoothstep(0., 1.1, vGw.y + gn(vGw.xz * 3.) * .5));' : ''} }`);
+      ${foot ? 'diffuseColor.rgb *= mix(.68, 1., smoothstep(0., 1.1, vGw.y + gn(vGw.xz * 3.) * .5));' : `if (snow > 0.) { float w = gf(vGw.xz * .33) * .6 + gf(vGw.xz * 1.7) * .4; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .84, .9), snow * ${road ? '(.2 + .62 * smoothstep(.4, .62, w))' : '(.8 + .16 * smoothstep(.2, .5, w))'}); }`} }`);
   };
-  m.customProgramCacheKey = () => `grime${scale}${lo}${hi}${foot}`; return m;
+  m.customProgramCacheKey = () => `grime${scale}${lo}${hi}${foot}${road}`; return m;
 }
 export function asphalt() {
   const h = canvas(512, 512, (g) => { g.fillStyle = '#777'; g.fillRect(0, 0, 512, 512); speckle(g, 512, 512, 42000, 0.6, 2.6); });
   const c = canvas(512, 512, (g) => { g.fillStyle = '#6a6966'; g.fillRect(0, 0, 512, 512); speckle(g, 512, 512, 30000, 0.2, 2.4, '20,20,24', '225,215,200'); });
-  return grime(new THREE.MeshStandardMaterial({ map: texture(c), normalMap: normalFrom(h, 1.6), normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.93, envMapIntensity: 0.7 }), { scale: 0.16, lo: 0.7, hi: 1.12 });
+  return grime(new THREE.MeshStandardMaterial({ map: texture(c), normalMap: normalFrom(h, 1.6), normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.93, envMapIntensity: 0.7 }), { scale: 0.16, lo: 0.7, hi: 1.12, road: 1 });
 }
 export function paving() {
   const lay = (g, tone) => { for (let x = 0; x < 8; x++) for (let y = 0; y < 8; y++) tone(g, x * 64, y * 64); };
@@ -128,6 +130,7 @@ export function tree(kind = 'round') {
   }
   const g = new THREE.BufferGeometry(); for (const [k, v, z] of [['position', p, 3], ['normal', n, 3], ['uv', u, 2], ['color', c, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, z)); g.setIndex(ix);
   const m = new THREE.MeshStandardMaterial({ map, alphaTest: 0.45, vertexColors: true, roughness: 0.85, envMapIntensity: 0.6 });
+  m.onBeforeCompile = (s) => { s.uniforms.snow = SNOW; s.fragmentShader = 'uniform float snow;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.82, .86, .92) * (.35 + .65 * vColor.r), snow * .72);'); };
   const bark = grime(new THREE.MeshStandardMaterial({ color: 0x7d6a55, roughness: 1 }), { scale: 6, lo: 0.55, hi: 1.15, foot: 1 });
   return { crown: g, leaf: m, bark, trunk: pine ? new THREE.CylinderGeometry(0.04, 0.17, 6.8, 7).translate(0, 3.4, 0) : merge([new THREE.CylinderGeometry(0.075, 0.14, 2.7, 8).translate(0, 1.35, 0), ...[0, 2.1, 4.2].map((a) => new THREE.CylinderGeometry(0.025, 0.06, 1.3, 5).translate(0, 0.65, 0).rotateZ(0.6).rotateY(a).translate(0, 2.35, 0))]) };
 }
@@ -144,7 +147,6 @@ const BODY = {
   saloon: { st: [[2.09, 0.64, 0.33, 0.44, 0.48, 0.52], [2.065, 0.75, 0.26, 0.51, 0.555, 0.64], [2.02, 0.8, 0.225, 0.59, 0.645, 0.68], [1.965, 0.825, 0.21, 0.68, 0.74, 0.69], [1.86, 0.845, 0.2, 0.745, 0.805, 0.69], [1.68, 0.86, 0.19, 0.78, 0.85, 0.7], [0.92, 0.88, 0.19, 0.85, 0.93, 0.72], [0.8, 0.88, 0.19, 0.86, 0.965, 0.71], [0.0, 0.89, 0.19, 0.89, 1.36, 0.57], [-0.5, 0.89, 0.19, 0.9, 1.4, 0.57], [-0.95, 0.88, 0.19, 0.91, 1.35, 0.55], [-1.5, 0.87, 0.2, 0.93, 1.02, 0.66], [-1.9, 0.86, 0.21, 0.94, 1.005, 0.68], [-1.97, 0.85, 0.22, 0.91, 0.975, 0.68], [-2.0, 0.84, 0.23, 0.73, 0.8, 0.71], [-2.025, 0.835, 0.24, 0.585, 0.635, 0.73], [-2.1, 0.8, 0.27, 0.55, 0.6, 0.69], [-2.135, 0.7, 0.33, 0.47, 0.525, 0.58]], ws: [0.8, 0.0], rw: [-0.98, -1.5], back: [-1.32, -1.0], y: 0 },
   suv: { st: [[2.07, 0.67, 0.4, 0.55, 0.59, 0.55], [2.045, 0.78, 0.32, 0.62, 0.665, 0.67], [2.0, 0.83, 0.28, 0.7, 0.755, 0.71], [1.95, 0.855, 0.265, 0.8, 0.86, 0.72], [1.86, 0.87, 0.255, 0.875, 0.935, 0.72], [1.7, 0.88, 0.25, 0.91, 0.98, 0.73], [1.02, 0.9, 0.25, 0.98, 1.06, 0.75], [0.92, 0.9, 0.25, 0.99, 1.09, 0.74], [0.25, 0.9, 0.25, 1.02, 1.55, 0.6], [-0.5, 0.9, 0.25, 1.03, 1.62, 0.62], [-1.5, 0.89, 0.25, 1.05, 1.58, 0.6], [-1.62, 0.89, 0.25, 1.055, 1.51, 0.605], [-1.88, 0.875, 0.27, 1.05, 1.115, 0.69], [-1.935, 0.865, 0.28, 1.01, 1.075, 0.7], [-1.97, 0.86, 0.29, 0.83, 0.9, 0.73], [-1.995, 0.855, 0.3, 0.685, 0.735, 0.75], [-2.07, 0.82, 0.33, 0.65, 0.7, 0.71], [-2.1, 0.72, 0.4, 0.57, 0.625, 0.6]], ws: [0.92, 0.25], rw: [-1.58, -1.86], back: [-1.72, -1.55], y: 0.1 },
 };
-BODY.rally = BODY.hatch;
 const WZ = 1.24, WY = 0.31;
 function pchip(st, k) { // smooth curve through the sections that never overshoots
   const x = st.map((q) => -q[0]), y = st.map((q) => q[k]), n = x.length, d = [], m = []; for (let i = 0; i < n - 1; i++) d.push((y[i + 1] - y[i]) / (x[i + 1] - x[i]));
@@ -193,7 +195,7 @@ export function carBody(kind) {
   const geo = (q, uv, id) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(q, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(id); g.computeVertexNormals(); return g; };
   const across = (z, y) => { let lo = 0, hi = 1; if (y < at(z, 0)[1] || y > at(z, 1)[1]) return -1; for (let k = 0; k < 16; k++) { const m = (lo + hi) / 2; if (at(z, m)[1] < y) lo = m; else hi = m; } return at(z, lo)[0]; }; // half width of the car at this height
   // The nose (e = 1) or tail (-1) as a skin seen square on, so lamps and plates can be drawn sharply and still follow the body.
-  const paint = facePaint(B.y, kind === 'rally' ? ['VRX 270', 'turbo 4x4'] : null);
+  const paint = facePaint(B.y, null);
   const face = (e, x0 = -0.9, x1 = 0.9, off = 0.006, fine = true, seen = null) => { // `seen` skips the parts with nothing drawn on them
     const NX = Math.round((x1 - x0) * (fine ? 60 : 24)), NY = fine ? 60 : 24, Z = (e > 0 ? zs : [...zs].reverse()).filter((z) => Math.abs(z - (e > 0 ? z0 : z1)) < (e > 0 ? 0.42 : 0.32)), q = [], uv = [], id = [], ok = [], y1 = 1.14 + B.y;
     const rows = Array.from({ length: NY + 1 }, (_, j) => { const y = y1 - 0.9 * j / NY; return Z.map((z) => across(z, y)); });

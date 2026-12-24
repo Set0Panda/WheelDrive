@@ -1,0 +1,94 @@
+// The satnav: shortest legal route through the town, spoken turns, and the map
+// drawn both in the corner of the screen and on the car's own display.
+import { DIR, mod4 } from './town.js';
+
+const ROWS = ['Calle del Río', 'Avenida de España', 'Calle Mayor', 'Calle del Olmo'], COLS = { A: 'Paseo de la Estación', B: 'Calle Cervantes', C: 'Calle Estrecha', D: 'Ronda del Este' };
+export const streetName = (e) => (e.rural ? 'Carretera del Toro' : e.axis ? COLS[e.a.id[0]] : ROWS[+e.a.id[1]]);
+export const PLACES = { // [Spanish, English, street, metres along it]
+  station: ['la estación', 'Station', 'A1A2', 80], hall: ['el ayuntamiento', 'Town hall', 'B1C1', 60], hospital: ['el hospital', 'Hospital', 'D1D2', 60], market: ['el mercado', 'Market', 'C1C2', 60],
+  school: ['el colegio', 'School', 'A3B3', 55], library: ['la biblioteca', 'Library', 'B0C0', 60], fuel: ['la gasolinera', 'Petrol station', 'E0E3', 175], driving: ['la autoescuela', 'Driving school', 'B2C2', 80],
+};
+const ORD = [['primera', 'first'], ['segunda', 'second'], ['tercera', 'third']], near = (d) => (d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.max(10, Math.round(d / 10) * 10)} m`);
+
+export class Gps {
+  constructor(town) { this.town = town; this.onSay = () => {}; this.dest = null; this.route = null; this.next = null; this.left = 0; }
+
+  get places() { return PLACES; }
+  street(e) { return streetName(e); }
+  go(id, car) { // 'none', 'random' or a place
+    this.roam = id === 'random'; this.key = null; this.route = this.next = null; this.told = null; this.pause = 0; this.rest = null;
+    if (this.roam) { const here = this.dest?.id, ids = Object.keys(this.places).filter((k) => { const p = this.spot(k); return k !== here && (!car || Math.hypot(p.x - car.x, p.z - car.z) > 90); }); id = ids[Math.floor(Math.random() * ids.length)]; }
+    this.dest = this.places[id] ? this.spot(id) : null; this.fresh = !!this.dest;
+  }
+  spot(id) { const [es, en, edge, s] = PLACES[id], e = this.town.edges.find((q) => q.id === edge), p = this.town.point(e, 1, s, 0); return { id, es, en, edge: e, s, x: p.x, z: p.z }; }
+
+  // Dijkstra over streets, each with a direction of travel, so one-way streets and "no U-turns" come for free.
+  plan(w) {
+    const T = this.town, D = this.dest, key = (e, sense) => e.id + sense, goal = (e, sense, from) => { if (e !== D.edge) return Infinity; const s = sense > 0 ? D.s : e.len - D.s; return s >= from ? s - from : Infinity; };
+    const open = [{ e: w.edge, sense: w.sense, cost: 0, from: w.s, via: [] }], done = new Set(); let best = null;
+    while (open.length) {
+      open.sort((a, b) => a.cost - b.cost); const q = open.shift(); if (best && q.cost >= best.cost) break;
+      const g = goal(q.e, q.sense, q.from); if (q.cost + g < (best?.cost ?? Infinity)) best = { cost: q.cost + g, steps: q.via };
+      const k = key(q.e, q.sense); if (q.from === 0) { if (done.has(k)) continue; done.add(k); }
+      const n = T.dest(q.e, q.sense), inDir = T.dir(q.e, q.sense);
+      for (const [d, e, sense] of T.exits(n, inDir)) if (!done.has(key(e, sense))) open.push({ e, sense, cost: q.cost + q.e.len - q.from, from: 0, via: [...q.via, { node: n, inDir, outDir: d, rel: mod4(d - inDir), edge: e, sense }] });
+    }
+    return best;
+  }
+
+  update(dt, car, w) {
+    if (this.pause > 0) { if ((this.pause -= dt) <= 0) { if (this.roam) this.go('random', car); else this.dest = null; } return; }
+    if (!this.dest) { this.next = null; return; }
+    if (!w.edge) return; // mid-junction: keep showing what was planned
+    const r = this.route = this.plan(w); if (!r) { this.next = null; return; }
+    this.left = r.cost;
+    if (this.fresh) { this.fresh = false; this.onSay(`Vamos a ${this.dest.es}.`); }
+    if (w.edge === this.dest.edge && r.cost < 9 && !r.steps.length) { this.onSay('Ha llegado a su destino.'); this.next = { icon: 'pin', es: 'Ha llegado a su destino.', en: `You have arrived: ${this.dest.en}.`, d: 0 }; this.pause = 5; this.route = null; return; }
+    // The next place where there is something to do; bends and straight-ahead junctions are only driven through.
+    let d = w.edge.len - w.s, step = null; for (const s of r.steps) { if (s.node.type === 'round' || (s.node.type !== 'bend' && s.rel !== 0)) { step = s; break; } d += s.edge.len; }
+    if (!step) { this.next = { icon: 'up', es: `Siga recto hasta ${this.dest.es}.`, en: `Straight on to the ${this.dest.en.toLowerCase()}, ${near(r.cost)}`, d: r.cost }; return; }
+    const outs = step.node.type === 'round' ? this.town.exits(step.node, step.inDir).map(([o]) => mod4(o - step.inDir)) : null, k = outs ? [1, 0, 3].filter((q) => outs.includes(q)).indexOf(step.rel) : 0;
+    const [es, en, icon] = outs ? [`en la glorieta, tome la ${ORD[k][0]} salida`, `at the roundabout, take the ${ORD[k][1]} exit`, 'ring'] : step.rel === 1 ? ['gire a la derecha', 'turn right', 'right'] : ['gire a la izquierda', 'turn left', 'left'];
+    d = Math.max(0, d - step.node.S[step.inDir % 2]);
+    const cap = (t) => t[0].toUpperCase() + t.slice(1); this.next = { icon, es: `${cap(es)}.`, en: d < 15 ? `${cap(en)} now` : `In ${near(d)}, ${en}`, d, step };
+    const id = step.node.id + step.inDir + step.outDir; if (d < 100 && this.told !== id && w.rem > 4) { this.told = id; this.onSay(d > 60 ? `En cien metros, ${es}.` : `${cap(es)}.`); }
+  }
+
+  // Corners of the planned route, for the map.
+  line(car) {
+    if (this.fixed) return this.fixed; if (!this.route) return null;
+    const pts = [[car.x, car.z]]; for (const s of this.route.steps) pts.push([s.node.x, s.node.z]); pts.push([this.dest.x, this.dest.z]); return pts;
+  }
+
+  // Heading-up map with the car at (mx, my); k = pixels per metre.
+  draw(g, car, cars, { mx, my, k, dark = false, pin = this.dest }) {
+    const T = this.town, sn = Math.sin(car.psi), cs = Math.cos(car.psi), at = (x, z) => { const dx = x - car.x, dz = z - car.z; return [mx + (dz * sn - dx * cs) * k, my - (dx * sn + dz * cs) * k]; };
+    g.save(); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = dark ? '#51636f' : '#f4f2ec';
+    this.streets(g, car, at, k, dark);
+    const L = this.line(car); if (L) { g.strokeStyle = '#2f8dff'; g.lineWidth = Math.max(6, 6 * k); g.beginPath(); L.forEach((p) => g.lineTo(...at(...p))); g.stroke(); }
+    g.fillStyle = dark ? '#7f98a8' : '#6d4aa0'; if (!T.real) for (const e of T.edges) if (e.oneway) for (const f of [0.35, 0.68]) { const [dx, dz] = DIR[e.axis], x = e.a.x + dx * e.len * f, z = e.a.z + dz * e.len * f, a = at(x + dx * 7, z + dz * 7), b = at(x - dx * 4 + dz * 4, z - dz * 4 + dx * 4), c = at(x - dx * 4 - dz * 4, z - dz * 4 - dx * 4); g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.lineTo(...c); g.fill(); }
+    g.fillStyle = dark ? '#c9d3d8' : '#2f6fb0'; for (const o of cars) { g.beginPath(); g.arc(...at(o.x, o.z), 5, 0, 7); g.fill(); }
+    if (pin) { let [x, y] = at(pin.x, pin.z); const f = Math.min(1, 150 / Math.hypot(x - mx, y - my)); if (!dark) { x = mx + (x - mx) * f; y = my + (y - my) * f; } g.fillStyle = '#e5322d'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(x, y - 16, 10, Math.PI * 0.85, Math.PI * 2.15); g.lineTo(x, y); g.closePath(); g.fill(); g.stroke(); }
+    g.fillStyle = '#d4541a'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(mx, my - 15); g.lineTo(mx + 11, my + 11); g.lineTo(mx, my + 5); g.lineTo(mx - 11, my + 11); g.closePath(); g.fill(); g.stroke();
+    g.restore();
+  }
+
+  streets(g, car, at, k, dark) {
+    const T = this.town;
+    for (const e of T.edges) { g.lineWidth = (e.lanes === 2 ? 13 : e.oneway ? 6 : 8.7) * k; g.beginPath(); g.moveTo(...at(e.a.x, e.a.z)); g.lineTo(...at(e.b.x, e.b.z)); g.stroke(); }
+    for (const id in T.nodes) { const n = T.nodes[id]; if (n.type !== 'round') continue; const p = at(n.x, n.z); g.beginPath(); g.arc(...p, 16.5 * k, 0, 7); g.fillStyle = g.strokeStyle; g.fill(); g.beginPath(); g.arc(...p, 7 * k, 0, 7); g.fillStyle = '#5c8a4a'; g.fill(); }
+  }
+
+  // The display in the dashboard, 512 by 256.
+  screen(g, car, cars, w, { next, pin }) {
+    g.fillStyle = '#0d1216'; g.fillRect(0, 0, 512, 256); g.save(); g.beginPath(); g.rect(0, 0, 330, 256); g.clip(); g.fillStyle = '#17222a'; g.fillRect(0, 0, 330, 256); this.draw(g, car, cars, { mx: 165, my: 176, k: 1.25, dark: true, pin }); g.restore();
+    g.textAlign = 'left'; g.fillStyle = '#e8ecee'; const text = (t, x, y, size, c = '#e8ecee', w = 504 - x) => { g.font = `bold ${size}px Bahnschrift, sans-serif`; g.fillStyle = c; g.fillText(t, x, y, w); };
+    if (w.edge) { g.fillStyle = 'rgba(13,18,22,.85)'; g.fillRect(0, 218, 330, 38); text(this.street(w.edge), 10, 246, 25, '#e8ecee', 312); }
+    if (next) {
+      g.save(); g.translate(362, 16); g.scale(1.75, 1.75); g.strokeStyle = '#f4c81d'; g.lineWidth = 7; g.stroke(new Path2D(ICON[next.icon] || ICON.up)); g.restore();
+      if (next.d != null) text(next.d < 15 && next.icon !== 'pin' ? 'now' : next.d ? near(next.d) : 'arrived', 346, 162, 42);
+      if (this.dest) { text(this.dest.en, 346, 200, 24, '#9fb0ba'); text(near(this.left), 346, 232, 24, '#9fb0ba'); }
+    } else { text(new Date().toTimeString().slice(0, 5), 346, 60, 44); text('Radio', 346, 118, 24, '#9fb0ba'); text('98.4 FM', 346, 148, 28); }
+  }
+}
+export const ICON = { up: 'M27 50V12M14 25 27 11l13 14', left: 'M40 50V24H14M25 12 13 24l12 12', right: 'M14 50V24h26M29 12l12 12-12 12', ring: 'M27 52V41M27 41a14 14 0 1 1 13-9M34 34l7-3 3 8', park: 'M18 50V8h12a11 11 0 0 1 0 23H18', pin: 'M27 52 14 30a15 15 0 1 1 26 0ZM27 20v4' };

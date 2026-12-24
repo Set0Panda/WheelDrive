@@ -2,13 +2,12 @@
 
 **[Play it in your browser](https://set0panda.github.io/WheelDrive/)** with a steering wheel or the keyboard.
 
-A 3D driving simulator for a steering wheel, made for a Logitech G29, with three modes:
+A 3D driving simulator that helps you learn to drive and prepare for the Spanish driving test, made for a Logitech G29. It has two modes:
 
 - **Driving test in Spain**: drive an automatic through a Spanish town while an examiner gives directions in Spanish and marks you with the DGT's fault list.
-- **Free drive in the city**: the same town with no examiner and no marks. Traffic can be empty, quiet, normal or busy, and there is a street map. Hitting something just stops you.
-- **Race circuit**: a 2.5 km track with start lights, lap timing and two cars. The *formula car* has huge grip and brakes and passes 280 km/h. The *rally car* has four-wheel drive, slides, and copes with grass. Each keeps its own best lap.
+- **Free drive in the city**: no examiner and no marks. Drive the practice town, or the real streets of the centre of **Castellón de la Plana** or **Valencia**. Traffic can be empty, quiet, normal or busy, and a satnav can guide you.
 
-The test and free drive use the same driving school car, and both let you pick the time of day and the weather.
+Both use the same driving school car, with the gentle pull of a small petrol car, and both let you pick the time of day and the weather.
 
 Runs in Chrome or Edge with no install. The copy on your PC also works without internet.
 
@@ -16,11 +15,17 @@ Runs in Chrome or Edge with no install. The copy on your PC also works without i
 
 Double-click `Start WheelDrive.bat`, or run `py serve.py --open`. It opens <http://127.0.0.1:8141/>. Keep the small window open while you play.
 
-Then **press any button on the wheel**: browsers hide controllers until you do. Always use that same address and browser, because settings and best laps are saved there.
+Then **press any button on the wheel**: browsers hide controllers until you do. Always use that same address and browser, because your settings and test results are saved there.
+
+## Install it as an app
+
+Open the game in Chrome or Edge and choose *Install on this PC* on the home screen (or *Install* in the address bar). It gets its own window and a Start menu icon, and after the first visit it also works without internet or `Start WheelDrive.bat`. Installed from the live site, it picks up new versions by itself the next time you open it online. The first start needs the wheel button press as usual, and settings are kept per address and browser. To remove it, use the menu in the app window or Windows Settings.
+
+It is the same browser engine, so it uses about the same power as playing in a tab.
 
 ## Menus
 
-The home screen has the three modes, *Settings*, *Wheel setup* and *Full screen*. Pausing (Options or Esc) offers resume, restart, change car (circuit) and quit to the home screen.
+The home screen has the two modes, *Settings*, *Wheel setup* and *Full screen*. Pausing (Options or Esc) offers resume, restart, a new satnav destination (free drive) and quit to the home screen.
 
 Menus work from the wheel: paddles or D-pad to move, D-pad left and right to change a setting, Cross to select, Circle to go back. In *Wheel setup* the buttons are being tested, so use Options to leave it.
 
@@ -33,29 +38,45 @@ The home screen starts on the mode you played last. Resuming while the car is mo
 | Steer, throttle, brake | wheel and pedals | arrows or WASD |
 | Pause / resume | Options | Esc |
 | Shift up / down | right / left paddle | E / Q |
-| Handbrake (city: press once on, throttle releases it) | Cross | Space |
+| Handbrake (press once on, throttle releases it) | Cross | Space |
 | Next / previous camera | Triangle | C / V, or 1 to 8 |
-| Back to track | Circle | T |
+| Back to the road | Circle | T |
 | Restart / mute | – | R / M |
 | Indicators left / right | L2 / R2 | Z / X |
 | Hazard lights | L2 + R2 together | H |
 | Headlights / wipers | Square / Share | L / K |
 | Look left / right | L3 / R3 | F / G |
 
-**Gears** (Settings): *Automatic* is the default and needs only throttle and brake, no gear stick or clutch. To reverse, stop and pull the left paddle; right paddle to go forward. In the city it behaves like a real automatic: the display shows P, R or D, and the car creeps at walking pace when you let go of the brake, so hold the brake at a red light. In reverse the centre screen in the cockpit shows a rear camera. *Paddles* and *H-pattern shifter* are the manual options.
+**Gears** (Settings): *Automatic* is the default and needs only throttle and brake, no gear stick or clutch. To reverse, stop and pull the left paddle; right paddle to go forward. It behaves like a real automatic: the display shows P, R or D, and the car creeps at walking pace when you let go of the brake, so hold the brake at a red light. In reverse the centre screen in the cockpit shows a rear camera. *Paddles* and *H-pattern shifter* are the manual options.
 
-**City steering** (Settings): *Light* is the default and needs little turning to park, then firms up with speed. *Medium* and *Like a real car* need more. The race circuit uses *Rotation for full lock* in Wheel setup.
+**City steering** (Settings): *Light* is the default and needs little turning to park, then firms up with speed. *Medium* and *Like a real car* need more.
 
-**Cameras:** cockpit, bonnet, bumper, chase, far chase, top-down (good for parking), side and rear. The game remembers your choice for the city and the circuit separately.
+**Cameras:** cockpit, bonnet, bumper, chase, far chase, top-down (good for parking), side and rear. The game remembers your choice.
 
 **Graphics** (Settings): choose *Fast* if it stutters.
 
 ## Time of day and weather
 
-Before a test or a free drive, choose *Day*, *Sunset* or *Night*, and *Clear*, *Cloudy*, *Rain* or *Fog*. *Surprise me* picks for you. The race circuit is always a clear day.
+Before a test or a free drive, choose *Day*, *Sunset* or *Night*, and *Clear*, *Cloudy*, *Rain*, *Fog* or *Snow*. *Surprise me* picks for you.
 
-- **Rain** makes the road slippery, so braking takes longer. Fog cuts how far you can see.
+- **Rain** makes the road slippery, so braking takes longer. **Snow** is far more slippery: brake early and gently. Fog cuts how far you can see.
 - **Lights:** headlights and wipers come on by themselves. Choose *I use the switches* to practise doing it yourself. In the test, forgetting them is a leve; ignoring the examiner's reminder is an eliminatoria (DGT sections 12.1, 12.3 and 14.1).
+
+## Satnav
+
+In free drive, pick a destination before you start or from the pause menu. The route shows on the corner map and the dashboard screen, with spoken directions in Spanish and the same in English on screen. It keeps to one-way streets and turn bans, and finds a new way if you miss a turn.
+
+## Collisions
+
+Cars, buildings, trees, lamp posts and signs are solid. Hits dent the car, push parked cars and knock others off course. In free drive you carry on. In a practice test the crash is marked and you start again from a safe place; in an exam it is an eliminatoria.
+
+## Real cities
+
+Streets, one-way rules, traffic lights, crossings, building outlines and many street names come from [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, available under the [Open Database License](https://opendatacommons.org/licenses/odbl/). The files in `cities/` are derived from it and are under the same licence.
+
+Each city is an area of about 2 km across the centre, not the whole province. Building fronts, signs and parked cars are invented, everything is flat, and roadworks or recent changes will be missing, so **do not use it to learn a real route by heart**. The driving test stays in the practice town, where the marking is checked.
+
+To add a town, see `tools/build-city.py`: it turns an OpenStreetMap download into a file for `cities/`.
 
 ## The driving test
 
@@ -84,8 +105,10 @@ Browsers have no standard force feedback for wheels. The setup screen can send L
 ## Files
 
 - `js/input.js` wheel and keyboard, `js/setup.js` setup screen, `js/ffb.js` force feedback
-- `js/specs.js` how each car drives, `js/racecars.js` the two circuit cars
-- `js/physics.js` car, `js/track.js` circuit and lap timer, `js/world.js` graphics, `js/audio.js` sound, `js/main.js` game loop
+- `js/specs.js` how the car drives
+- `js/physics.js` car, `js/world.js` graphics, `js/audio.js` sound, `js/main.js` game loop
 - `js/town.js` streets and rules, `js/traffic.js` cars and pedestrians, `js/exam.js` the examiner and fault list, `js/free.js` free drive, `js/townview.js` town graphics, `js/weather.js` time of day, rain, fog and lamps, `js/looks.js` sky, reflections, textures, cars and trees, `js/voice.js` Spanish voice
+- `js/city.js` and `js/cityview.js` real cities, `js/gps.js` satnav, `js/crash.js` and `js/damage.js` collisions and dents, `cities/` map data
+- `manifest.webmanifest`, `icons/` and `sw.js` the installable app and its offline copy; add new files to the list in `sw.js`
 - `tools/` pretend wheel, autopilot and checks (instructions inside). Run them at <http://localhost:8141/>, which has separate storage, so your own settings are never touched
 - `vendor/` Three.js r188 (MIT)

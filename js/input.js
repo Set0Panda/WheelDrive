@@ -8,7 +8,7 @@ export const BUTTONS = [
   ['shiftUp', 'Shift up'], ['shiftDown', 'Shift down'], ['handbrake', 'Handbrake'],
   ['indLeft', 'Left indicator'], ['indRight', 'Right indicator'], ['lookLeft', 'Look left'], ['lookRight', 'Look right'],
   ['lights', 'Headlights'], ['wipers', 'Wipers'],
-  ['camera', 'Change camera'], ['reset', 'Back to track'], ['pause', 'Start / pause'],
+  ['camera', 'Change camera'], ['reset', 'Back to the road'], ['pause', 'Start / pause'],
   ['g1', 'Gear 1'], ['g2', 'Gear 2'], ['g3', 'Gear 3'], ['g4', 'Gear 4'],
   ['g5', 'Gear 5'], ['g6', 'Gear 6'], ['gR', 'Reverse gear'],
 ];
@@ -235,7 +235,7 @@ export class Input {
       if (p.axes.steer) {
         const n = steerNorm(p.axes.steer, this.axis(p.axes.steer.i));
         s.wheelDeg = n * p.tuning.range / 2;
-        ws = steerCurve(n, this.roadCar ? { ...p.tuning, lock: this.cityLock(speed, p.tuning.range) } : p.tuning);
+        ws = steerCurve(n, { ...p.tuning, lock: this.cityLock(speed, p.tuning.range) });
       }
       wt = this.pedal('throttle'); wb = this.pedal('brake'); wc = this.pedal('clutch');
       for (const [name] of BUTTONS) now[name] = !!this.pad.buttons[p.buttons[name]]?.pressed;

@@ -9,13 +9,13 @@ const G = 9.81, A = 1.2, B = 1.36, L = A + B, H = 0.42, RW = 0.33, RPM = 60 / (2
 const tyre = (slip, b) => Math.sin(1.4 * Math.atan(b * slip));
 
 export class Car {
-  constructor(track) { this.track = track; this.wheelbase = L; this.spec = SPECS.road; this.reset(track.length - 14); }
+  constructor(track) { this.track = track; this.wheelbase = L; this.spec = SPECS.road; this.reset(0); }
 
   reset(s) {
     const p = this.track.at(s);
     Object.assign(this, { x: p.x, z: p.z, y: p.y, psi: p.psi, vx: 0, vy: 0, r: 0, ax: 0, ay: 0,
       gear: 1, rpm: this.spec.idle, shiftT: 0, sinceShift: 1, steer: 0, slipF: 0, slipR: 0, skid: 0, grass: 0, kerb: 0,
-      impact: 0, align: 0, wheelSpin: 0, pitch: 0, roll: 0, wrongWay: false });
+      impact: 0, gas: 0, align: 0, wheelSpin: 0, pitch: 0, roll: 0, wrongWay: false });
     this.loc = this.track.locate(this.x, this.z);
     this.s = this.loc.s;
   }
@@ -54,6 +54,9 @@ export class Car {
     const t = this.track, loc = this.loc, S = this.spec, M = S.mass, IZ = M * 1.55, IDLE = S.idle, REDLINE = S.redline;
     let { throttle: thr, brake: brk } = c;
 
+    // A long-travel pedal: most of the movement gives gentle power, and the engine takes a moment to answer.
+    if (opt.calm) { const want = thr ** 1.3; this.gas = want < this.gas ? Math.max(want, this.gas - dt * 6) : Math.min(want, (this.gas || 0) + dt * 1.6); thr = this.gas; }
+
     // ---- gearbox
     if (opt.gearbox === 'auto') {
       if (opt.calm) c.keyReverse = undefined; // in town only the paddles (Q and E) pick reverse: braking at a light must not
@@ -71,7 +74,7 @@ export class Car {
     const lat = Math.abs(loc.lat), hw = t.halfWidth;
     this.grass = clamp((lat - hw - 0.7) / 1.6, 0, 1);
     this.kerb = loc.kerb && lat > hw - 0.7 && lat < hw + 1.5 ? 1 : 0;
-    const mu = S.grip * (1 - S.off * this.grass) * (opt.wet ? 0.7 : 1);
+    const mu = S.grip * (1 - S.off * this.grass) * (opt.wet || 1);
 
     // ---- loads
     const vx = this.vx, vy = this.vy, dir = vx < -0.1 ? -1 : 1, av = Math.abs(vx), v = this.speed;
