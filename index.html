@@ -61,7 +61,9 @@
   <p class="note quiet" hidden>Sound is off. Turn it up in Settings.</p>
   <div class="device"></div>
   <div class="btns">
-    <label id="mDestRow" hidden>Satnav <select id="mDest"></select></label>
+    <label class="freeOnly" hidden>Satnav <select id="mDest"></select></label>
+    <label class="freeOnly" hidden>Time <select id="mTime" data-scene="time"><option value="day">Day</option><option value="dusk">Sunset</option><option value="night">Night</option><option value="random">Surprise me</option></select></label>
+    <label class="freeOnly" hidden>Weather <select id="mSky" data-scene="sky"><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="rain">Rain: slippery roads</option><option value="snow">Snow: very slippery</option><option value="fog">Fog</option><option value="random">Surprise me</option></select></label>
     <button class="primary" id="bDrive">Resume</button>
     <button id="bRestart">Restart</button>
     <button id="bEnd" hidden>End and see report</button>
@@ -69,6 +71,7 @@
     <button id="bSetup2">Wheel setup</button>
     <button id="bHome">Quit to home screen</button>
   </div>
+  <details id="mKeys"><summary>Controls</summary><dl id="mKeyList"></dl></details>
   <p class="padhelp"></p>
 </main>
 

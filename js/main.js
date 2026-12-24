@@ -64,7 +64,7 @@ function setMode(m) {
   if (m !== 'drive') { ffb.stop(); hush(); }
   if (m === 'setup') setup.open();
   if (m === 'menu') {
-    $('bEnd').hidden = game !== 'test'; $('mDestRow').hidden = game !== 'free'; $('bDrive').focus({ preventScroll: true });
+    $('bEnd').hidden = game !== 'test'; for (const e of document.querySelectorAll('.freeOnly')) e.hidden = game !== 'free'; listKeys(); $('bDrive').focus({ preventScroll: true });
   }
   if (m === 'home') {
     const h = history(), ok = h.filter((x) => x.pass).length;
@@ -157,7 +157,7 @@ function restart() { if (game === 'test') startTest(exam.lesson?.spot); else sta
 function place() { const R = realms[here]; traffic.grip = GRIP[scene.sky] || 1; if (!R.view) { R.view = new TownView(town, traffic); crash.posts(R.view.solid); } world.setPlace(R.view, inTown() ? scene : undefined); world.mode = [0, 1, 2].includes(S.cams.town) ? S.cams.town : { 3: 0, 4: 2 }[S.cams.town] ?? 1; world.snapCamera(); if (world.town) world.town.nearT = 0; }
 function setCam(m) { if (m != null) world.mode = m; if (world.mode !== 5) S.cams.town = world.mode; input.save(); world.snapCamera(); say(CAMS[world.mode], 1.2); }
 
-const KEYS = { shiftUp: 'E', shiftDown: 'Q', handbrake: 'Space', indLeft: 'Z', indRight: 'X', lookLeft: 'F', lookRight: 'G', lights: 'L', wipers: 'K', camera: 'C', reset: 'T', pause: 'Esc' }; // for anything the wheel has no button for
+const KEYS = { shiftUp: 'E', shiftDown: 'Q', handbrake: 'Space', indLeft: 'Z', indRight: 'X', lookLeft: 'F', lookRight: 'G', lights: 'L', wipers: 'K', camera: 'C', reset: 'T', pause: 'Esc', repeat: 'N', volUp: '=', volDown: '-' }; // for anything the wheel has no button for
 const leaveP = () => `You are in P. Hold the brake, then ${/paddle/.test(button('shiftUp')) ? 'pull the' : 'press'} ${button('shiftUp')} for D.`;
 function showHud() {
   const t = game === 'test';
@@ -197,6 +197,21 @@ exam.onSay = (es, en, icon) => {
 };
 const satnavSays = (es) => { if (game === 'free' && S.gpsVoice && !muted) speak(es, S.volume); };
 gps.onSay = satnavSays;
+// You may ask the examiner to repeat, in an exam too; in free drive it is the satnav that does.
+function repeat() {
+  const n = game === 'test' ? exam.last : gps.next; if (!n) { say('No destination yet. Choose one in the pause menu.', 2.5); return; }
+  if (game === 'test') { if (exam.again) return; exam.onSay(n.es, n.en, n.icon); } else if (S.gpsVoice && !muted) speak(n.es, S.volume);
+  if (muted || !S.volume || !hasSpanish() || !(game === 'test' ? S.test.voice : S.gpsVoice)) say(n.en, 3); // no voice: show it large instead
+}
+// The time and weather can change in the middle of a free drive. Only what was changed is drawn again by lot.
+function changeSky(k) {
+  if (mode !== 'menu' || game !== 'free') return; const was = scene, on = [beams, wipers]; conditions(); scene = { ...was, [k]: scene[k] };
+  const n = exam.needs = needs(scene), auto = S.scene.lamps === 'auto'; [beams, wipers] = auto ? [n.lights, n.wipers] : on; traffic.grip = GRIP[scene.sky] || 1; world.weather.set(scene);
+}
+function listKeys() {
+  const row = (t, k) => { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = t; b.textContent = k; return [a, b]; }, two = (a, b) => `${button(a)} / ${button(b)}`, auto = gears() === 'auto';
+  $('mKeyList').replaceChildren(...[auto ? ['Drive / reverse', two('shiftUp', 'shiftDown')] : ['Shift up / down', two('shiftUp', 'shiftDown')], [auto ? 'Park (P)' : 'Handbrake', button('handbrake')], ['Indicators', two('indLeft', 'indRight')], ['Hazard lights', input.pad ? 'both indicators together' : 'H'], ['Look left / right', two('lookLeft', 'lookRight')], ['Headlights / wipers', two('lights', 'wipers')], ['Change camera', button('camera')], ['Repeat the instruction', button('repeat')], ['Volume down / up', two('volDown', 'volUp')], ['Back to the road', button('reset')]].flatMap(([t, k]) => row(t, k)));
+}
 const SEV = { E: 'Eliminatoria', D: 'Deficiente', L: 'Leve' };
 exam.onFault = (f) => {
   if (exam.exam) return;
@@ -238,7 +253,7 @@ function drawTrail({ trail, faults }) {
 const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function lessons() { try { return JSON.parse(localStorage.getItem(LESS)) || {}; } catch { return {}; } }
 function practise(b, id, text) { b.hidden = !id; if (!id) return; b.textContent = text + LESSONS[id].name; b.onclick = () => { S.test.mode = id; input.save(); startTest(); }; }
-function showMode() { const L = LESSONS[S.test.mode]; $('tMode').value = S.test.mode; $('tMinRow').hidden = !!L; $('tNote').hidden = !L; if (L) { const n = lessons()[S.test.mode]; $('tNote').textContent = `The examiner keeps bringing you back to the same skill until you have done ${L.goal} without a mistake. Mistakes here do not count towards your test results.${n ? ` You have finished this lesson ${n === 1 ? 'once' : `${n} times`}.` : ''}`; } }
+function showMode() { const L = LESSONS[S.test.mode], did = lessons(); for (const o of $('tLessons').children) o.textContent = `${did[o.value] ? '✓ ' : ''}${LESSONS[o.value].name}`; $('tMode').value = S.test.mode; $('tMinRow').hidden = !!L; $('tNote').hidden = !L; if (L) { const n = lessons()[S.test.mode]; $('tNote').textContent = `The examiner keeps bringing you back to the same skill until you have done ${L.goal} without a mistake. Mistakes here do not count towards your test results.${n ? ` You have finished this lesson ${n === 1 ? 'once' : `${n} times`}.` : ''}`; } }
 function history() { try { const h = JSON.parse(localStorage.getItem(HIST)); return Array.isArray(h) ? h : []; } catch { return []; } }
 function button(k) { return !input.pad ? KEYS[k] : input.profile.buttons[k] == null ? `${KEYS[k]} on the keyboard` : buttonName(input.pad, input.profile.buttons[k]).replace(/^(Right|Left)/, (w) => w.toLowerCase()); }
 const keyNames = () => ({ ...(input.pad ? { lights: button('lights'), wipers: button('wipers'), left: button('indLeft'), right: button('indRight'), hand: button('handbrake'), up: button('shiftUp'), down: button('shiftDown') } : { lights: 'L', wipers: 'K', left: 'Z', right: 'X', hand: 'Space', up: 'E key', down: 'Q key' }), on: { lights: beams, wipers } });
@@ -332,7 +347,8 @@ function setCar(id) { S.car = id; car.spec = SPECS[id]; car.reset(0, true); worl
 for (const e of ['fCar', 'tCar']) { $(e).append(...Object.keys(SPECS).filter((k) => k !== 'road').map((k) => new Option(SPECS[k].name, k))); $(e).onchange = (v) => { setCar(v.target.value); input.save(); }; }
 setCar(S.car);
 $('fVoice').checked = S.gpsVoice; $('fVoice').onchange = (e) => { S.gpsVoice = e.target.checked; input.save(); };
-for (const e of scenes) e.onchange = () => { S.scene[e.dataset.scene] = e.value; input.save(); showScene(); };
+for (const e of scenes) e.onchange = () => { S.scene[e.dataset.scene] = e.value; input.save(); showScene(); changeSky(e.dataset.scene); };
+$('mKeys').ontoggle = () => { if ($('mKeys').open) $('mKeys').scrollIntoView({ block: 'nearest' }); };
 if (!S.gfxAuto) { S.gfxAuto = true; if (S.gfx !== 'fast') S.gfx = 'auto'; } // "High" used to be the default rather than a choice
 $('oGfx').value = S.gfx; world.setQuality(S.gfx !== 'fast'); $('oGfx').onchange = (e) => { S.gfx = e.target.value; eased = false; slowT = 0; world.setQuality(S.gfx !== 'fast'); input.save(); };
 // Automatic graphics: six seconds in a row below about 40 frames a second turns the detail down until the game is opened again.
@@ -440,6 +456,7 @@ function tick(dt, now) {
   const st = input.poll(dt, car.speed);
   if (input.dropped && mode === 'drive' && input.usedWheel) { pause('The wheel lost its connection. The drive carries on by itself when it is back.'); drop = { away: 0, back: 0, calm: 0, x: 0 }; }
   if (input.take('mute')) muted = !muted;
+  if (mode !== 'setup') for (const [n, d] of [['volUp', 0.1], ['volDown', -0.1]]) if (input.take(n)) { S.volume = Math.round(Math.max(0, Math.min(1, S.volume + d)) * 10) / 10; muted = false; $('oVol').value = S.volume; soundNote(); for (const e of document.querySelectorAll('.quiet')) e.hidden = S.volume > 0; input.save(); say(S.volume ? `Volume ${Math.round(S.volume * 100)}%` : 'Sound off', 1.2); }
 
   if (mode === 'drive') {
     if (input.take('pause')) { input.pressed.clear(); pause(); return st; }
@@ -463,6 +480,7 @@ function tick(dt, now) {
     if (input.held.indLeft && input.held.indRight && (input.pressed.has('indLeft') || input.pressed.has('indRight')) || input.pressed.has('hazard')) { // both stalks together, or H
       for (const n of ['indLeft', 'indRight', 'hazard']) input.take(n); { hazard = !hazard; exam.ind = 0; }
     }
+    if (input.take('repeat')) repeat();
     if (input.take('lights') && inTown()) { beams = !beams; say(beams ? 'Headlights on' : 'Headlights off', 1.2); }
     if (input.take('wipers') && inTown()) { wipers = !wipers; say(wipers ? 'Wipers on' : 'Wipers off', 1.2); }
     st.lights = beams; st.wipers = wipers;

@@ -46,6 +46,8 @@ The home screen starts on the mode you played last. Resuming while the car is mo
 | Hazard lights | L2 + R2 together | H |
 | Headlights / wipers | Square / Share | L / K |
 | Look left / right | L3 / R3 | F / G |
+| Repeat the examiner's or satnav's instruction | centre of the red dial | N |
+| Volume down / up | - / + | - / = |
 
 **Gears** (Settings): *Automatic* is the default and needs only throttle and brake, no gear stick or clutch. It behaves like a real automatic: the display shows P, R or D. You start in P: **hold the brake and pull the right paddle for D, or the left for R**. The car then creeps at walking pace when you let go of the brake, so hold the brake at a red light. If you would rather it stayed still, turn creeping off in Settings. To park, stop and press the handbrake for P. In reverse the centre screen in the cockpit shows a rear camera. *Paddles* and *H-pattern shifter* are the manual options.
 
@@ -66,6 +68,8 @@ The home screen starts on the mode you played last. Resuming while the car is mo
 **Drive summary:** in free drive, the pause menu and then the home screen show how far you drove, how long you were over the limit and how many collisions you had.
 
 **People** walk along the pavements, turn the corners, stop now and then, and cross at the crossings. How many depends on *Traffic*.
+
+**While paused:** *Controls* lists your own buttons, and in free drive you can change the time and weather without starting again.
 
 ## Cars
 

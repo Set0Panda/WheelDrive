@@ -9,6 +9,7 @@ export const BUTTONS = [
   ['indLeft', 'Left indicator'], ['indRight', 'Right indicator'], ['lookLeft', 'Look left'], ['lookRight', 'Look right'],
   ['lights', 'Headlights'], ['wipers', 'Wipers'],
   ['camera', 'Change camera'], ['reset', 'Back to the road'], ['pause', 'Start / pause'],
+  ['repeat', 'Repeat the instruction'], ['volUp', 'Volume up'], ['volDown', 'Volume down'],
   ['g1', 'Gear 1'], ['g2', 'Gear 2'], ['g3', 'Gear 3'], ['g4', 'Gear 4'],
   ['g5', 'Gear 5'], ['g6', 'Gear 6'], ['gR', 'Reverse gear'],
 ];
@@ -30,7 +31,7 @@ const G29 = {
     brake: { kind: 'axis', i: 5, rest: 1, full: -1 },
     clutch: { kind: 'axis', i: 1, rest: 1, full: -1 },
   },
-  buttons: { shiftUp: 4, shiftDown: 5, handbrake: 0, camera: 3, reset: 2, pause: 9, indLeft: 7, indRight: 6, lookLeft: 11, lookRight: 10, lights: 1, wipers: 8,
+  buttons: { shiftUp: 4, shiftDown: 5, handbrake: 0, camera: 3, reset: 2, pause: 9, indLeft: 7, indRight: 6, lookLeft: 11, lookRight: 10, lights: 1, wipers: 8, repeat: 23, volUp: 19, volDown: 20,
     g1: 12, g2: 13, g3: 14, g4: 15, g5: 16, g6: 17, gR: 18 },
 };
 const PAD = {
@@ -46,7 +47,7 @@ const PAD = {
 export const isPs4 = (id) => /046d/i.test(id) && /c260/i.test(id);
 export const isG29 = (id) => !isPs4(id) && (/046d/i.test(id) && /c24f/i.test(id) || /\bG29\b/i.test(id));
 const sameWheel = (a, b) => a === b || isG29(a) && isG29(b); // the browser may name it differently after a replug
-const G29_NAMES = { 0: 'Cross', 1: 'Square', 2: 'Circle', 3: 'Triangle', 4: 'Right paddle', 5: 'Left paddle', 6: 'R2', 7: 'L2', 8: 'Share', 9: 'Options', 10: 'R3', 11: 'L3' };
+const G29_NAMES = { 0: 'Cross', 1: 'Square', 2: 'Circle', 3: 'Triangle', 4: 'Right paddle', 5: 'Left paddle', 6: 'R2', 7: 'L2', 8: 'Share', 9: 'Options', 10: 'R3', 11: 'L3', 19: '+', 20: '-', 23: 'Dial centre' };
 // Pedals, shifters and handbrakes with their own USB plug are joined on to the wheel: their controls count from 100, 200 and so on.
 const SLOT = 100, OFF = { pressed: false, value: 0 };
 const shortId = (id) => (id || '').replace(/\s*\((?:STANDARD GAMEPAD )?Vendor.*$/i, '').slice(0, 28) || 'second device';
@@ -179,7 +180,7 @@ export class Input {
     this.usedWheel = false;
     this.seen = [];
     this.state = { steer: 0, throttle: 0, brake: 0, clutch: 0, handbrake: 0, hGear: 0, wheelDeg: 0, keyboard: true, kbBrake: false };
-    const KEYMAP = { KeyE: 'shiftUp', KeyQ: 'shiftDown', KeyC: 'camera', KeyV: 'cameraBack', KeyT: 'reset', Backspace: 'reset', Escape: 'pause', KeyP: 'pause', KeyR: 'restart', KeyM: 'mute', KeyZ: 'indLeft', KeyX: 'indRight', KeyH: 'hazard', KeyL: 'lights', KeyK: 'wipers', Space: 'handbrake' };
+    const KEYMAP = { KeyE: 'shiftUp', KeyQ: 'shiftDown', KeyC: 'camera', KeyV: 'cameraBack', KeyT: 'reset', Backspace: 'reset', Escape: 'pause', KeyP: 'pause', KeyR: 'restart', KeyM: 'mute', KeyZ: 'indLeft', KeyX: 'indRight', KeyH: 'hazard', KeyN: 'repeat', Equal: 'volUp', NumpadAdd: 'volUp', Minus: 'volDown', NumpadSubtract: 'volDown', KeyL: 'lights', KeyK: 'wipers', Space: 'handbrake' };
     const DRIVE = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT)$/.test(e.target.tagName)) return;
@@ -215,6 +216,10 @@ export class Input {
     if (!('lights' in saved.buttons)) { // saved before headlights existed: take their button only if it is free
       const d = defaultProfile(this.pad).buttons, used = Object.values(saved.buttons);
       for (const n of ['lights', 'wipers']) saved.buttons[n] = d[n] != null && !used.includes(d[n]) ? d[n] : null;
+    }
+    if (!('repeat' in saved.buttons)) { // likewise for repeat and volume
+      const d = defaultProfile(this.pad).buttons, used = Object.values(saved.buttons);
+      for (const n of ['repeat', 'volUp', 'volDown']) saved.buttons[n] = d[n] != null && !used.includes(d[n]) ? d[n] : null;
     }
     return saved;
   }

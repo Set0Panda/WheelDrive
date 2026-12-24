@@ -106,7 +106,7 @@ table { border-collapse: collapse; width: 100%; margin-top: 10px; font-size: 15p
 #setup .guide { position: sticky; top: 70px; z-index: 1; }
 button.listening { background: #f4c81d; color: #14171a; border-color: #f4c81d; }
 
-#mDestRow { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: center; width: 100%; } #mDestRow[hidden] { display: none; }
+.freeOnly { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: center; width: 100%; } .freeOnly[hidden] { display: none; }
 
 /* report: the route, and another go at one mistake */
 #rMap { display: block; width: 100%; height: auto; margin: 12px 0 18px; border-radius: 6px; } #rList article button { margin: 6px 0 2px; }
@@ -119,3 +119,4 @@ button.listening { background: #f4c81d; color: #14171a; border-color: #f4c81d; }
 #accident div { max-width: min(760px, 80vw); padding: 16px 36px 20px; background: #14171af0; border-top: 6px solid var(--red); border-radius: 10px; } #accident b { font-size: 42px; letter-spacing: 2px; color: var(--red); } #accident p { margin: 2px 0 8px; font-size: 30px; font-weight: 700; } #accident span { font-size: 21px; color: var(--soft); line-height: 1.4; }
 @keyframes hush { from { opacity: 0; } }
 #gap { padding: 7px 18px; background: #14171ac8; font-size: 24px; font-weight: 700; } #gap.near { color: #f4c81d; } #gap.stop { background: #c1121f; color: #fff; }
+#mKeyList { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 10px 0 0; } #mKeyList dt { color: var(--soft); } #mKeyList dd { margin: 0; }
