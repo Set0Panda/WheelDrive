@@ -4,6 +4,7 @@ import { clamp } from './input.js';
 import { lights, makeHatch } from './townview.js';
 import { makeF1, makeRally } from './racecars.js';
 import { Post, environment, leather as grain, skyMaterial, tree } from './looks.js';
+import { Weather } from './weather.js';
 
 const SUN = new THREE.Vector3(-0.5, 0.66, 0.36).normalize();
 let seed = 7;
@@ -71,8 +72,8 @@ export class World {
     this.ground(); this.circuit(); this.scenery();
     this.circuitGroup = new THREE.Group(); for (const o of this.scene.children.filter((x) => !keep.has(x))) this.circuitGroup.add(o);
     this.scene.add(this.circuitGroup);
-    this.buildCar(); this.setCar('school'); this.buildMirrors(); this.setPlace('circuit');
-    addEventListener('resize', () => this.resize()); this.resize();
+    this.buildCar(); this.setCar('school'); this.buildMirrors();
+    addEventListener('resize', () => this.resize()); this.resize(); this.weather = new Weather(this); this.setPlace('circuit');
   }
 
   // 'school' in town; 'f1' or 'rally' on the circuit. Built the first time it is needed.
@@ -83,8 +84,9 @@ export class World {
   }
 
   // 'circuit' or 'town'
-  setPlace(place, town) {
-    this.place = place; if (town && !this.town) { this.town = town; this.scene.add(town.group); }
+  setPlace(place, town, sky = { time: 'day', sky: 'clear' }) {
+    this.place = place; if (town && !this.town) { this.town = town; this.scene.add(town.group); this.weather.town(town); this.weather.now = null; }
+    this.weather.set(place === 'town' ? sky : { time: 'day', sky: 'clear' });
     const inTown = place === 'town'; this.circuitGroup.visible = !inTown; if (this.town) this.town.group.visible = inTown;
     this.mode = inTown ? 1 : 0; this.camPsi = null; this.glance = 0;
   }
@@ -93,7 +95,7 @@ export class World {
     const make = (w, h, x, y, z, tw, th, yaw) => {
       const rt = new THREE.WebGLRenderTarget(tw, th, { samples: 4 }); rt.texture.wrapS = THREE.RepeatWrapping; rt.texture.repeat.x = -1; rt.texture.offset.x = 1;
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: rt.texture })); m.position.set(x, y, z); m.rotation.set(0, Math.PI + yaw, 0, 'YXZ');
-      const back = box(w + 0.03, h + 0.03, 0.03, mat(0x17191b)); back.position.z = -0.018; m.add(back); this.cockpit.add(m);
+      const back = box(w + 0.03, h + 0.03, 0.03, mat(0x17191b)); back.position.z = -0.018; m.add(back); for (const q of [m, back]) { q.material.transparent = true; q.material.blending = THREE.NoBlending; q.renderOrder = 6; } this.cockpit.add(m); // drawn after the rain on the glass, which is behind them
       return { rt, m, cam: new THREE.PerspectiveCamera(20, w / h, 0.1, 4000) };
     };
     this.mirrors = [
@@ -124,14 +126,14 @@ export class World {
   resize() { const w = innerWidth || 1, h = innerHeight || 1; this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.post ??= new Post(this.renderer); this.post.size(Math.round(w * this.renderer.getPixelRatio()), Math.round(h * this.renderer.getPixelRatio())); }
 
   light() {
-    this.scene.add(new THREE.HemisphereLight(0xc4dcf5, 0x8a8068, 0.55));
+    this.sunDir = SUN.clone(); this.hemi = new THREE.HemisphereLight(0xc4dcf5, 0x8a8068, 0.55); this.scene.add(this.hemi);
     const sun = this.sun = new THREE.DirectionalLight(0xffe9cb, 3.9);
     sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
     Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 260 });
     sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
     this.scene.add(sun, sun.target);
-    const sky = this.sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 32, 16), skyMaterial(SUN));
-    this.scene.environment = environment(this.renderer, SUN); this.scene.environmentIntensity = 0.75;
+    const sky = this.sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 32, 16), skyMaterial({ sun: SUN }));
+    this.scene.environment = environment(this.renderer, { sun: SUN }); this.scene.environmentIntensity = 0.75;
     sky.frustumCulled = false; this.scene.add(sky);
   }
 
@@ -326,7 +328,7 @@ export class World {
     cp.visible = false; body.add(cp);
   }
 
-  drawGauge(car, { units, auto, hold }) {
+  drawGauge(car, { units, auto, hold, beams }) {
     const g = this.gauge.getContext('2d'), f = clamp(car.rpm / car.spec.redline, 0, 1), sel = hold ? 'P' : car.gear < 0 ? 'R' : 'D';
     g.fillStyle = '#0b0d0f'; g.fillRect(0, 0, 256, 128);
     for (let i = 0; i < 18; i++) { g.fillStyle = i / 18 < f ? (i > 15 ? '#ff4530' : i > 12 ? '#f4c81d' : '#e9e7df') : '#24292d'; g.fillRect(39 + i * 10, 8, 7, 14); }
@@ -335,6 +337,7 @@ export class World {
     g.fillText(auto && this.place === 'town' ? sel : car.gear < 0 ? 'R' : car.gear || 'N', 22, 80);
     g.textAlign = 'right'; g.fillText(Math.round(car.speed * (units === 'mph' ? 2.23694 : 3.6)), 200, 80);
     g.font = '18px Bahnschrift, sans-serif'; g.fillStyle = '#9aa3a8'; g.fillText(units === 'mph' ? 'mph' : 'km/h', 246, 80);
+    if (beams) { g.strokeStyle = g.fillStyle = '#3be07a'; g.lineWidth = 3; g.beginPath(); g.arc(122, 106, 9, -Math.PI / 2, Math.PI / 2); g.closePath(); g.fill(); for (const y of [99, 106, 113]) { g.beginPath(); g.moveTo(116, y); g.lineTo(102, y + 4); g.stroke(); } }
     this.gaugeTex.needsUpdate = true;
   }
 
@@ -369,7 +372,7 @@ export class World {
     const jx = Math.sin(this.t * 61) * this.shake * 0.02, jy = Math.sin(this.t * 73 + 1) * this.shake * 0.025;
     cam.up.set(0, 1, 0);
     if (mode < 0) { // home screen: drift slowly along the car, from its nose to its tail
-      const a = 1.65 - 0.95 * Math.cos(opt.show * 0.13), R = 6.4 + (U.far || 0), x = Math.sin(a) * R, z = Math.cos(a) * R;
+      const a = 0.85, R = 6.4 + (U.far || 0), x = Math.sin(a) * R, z = Math.cos(a) * R;
       cam.position.set(car.x + cs * x + sn * z, car.y + 1.45, car.z - sn * x + cs * z); cam.lookAt(car.x, car.y + 0.78, car.z); this.fov = 44;
     } else if (this.mode === 0 || this.mode === 3) {
       // Look partly where the car is going, so slides read clearly.
@@ -401,7 +404,8 @@ export class World {
     if (Math.abs(cam.fov - this.fov) > 0.05) { cam.fov += (this.fov - cam.fov) * Math.min(1, dt * 5); cam.updateProjectionMatrix(); }
     this.sky.position.copy(cam.position);
     this.sun.target.position.set(car.x + sn * 14, car.y, car.z + cs * 14);
-    this.sun.position.copy(this.sun.target.position).addScaledVector(SUN, 120);
+    this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDir, 120);
+    this.weather.update(dt, car, { lights: opt.beams, wipers: opt.wipers }, mode, inTown); const own = this.hatch.userData.own; if (own) for (const m of own) m.emissiveIntensity = opt.beams ? 2.4 : opt.show != null || this.weather.time === 'day' ? 1 : 0.25;
   }
 
   render() { this.drawMirrors(); if (this.high) this.post.render(this.scene, this.camera); else this.renderer.render(this.scene, this.camera); }

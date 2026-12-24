@@ -15,7 +15,7 @@ export class Sound {
     });
     const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const noise = (type, f, q) => { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = buf; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; s.connect(b).connect(g).connect(this.master); s.start(t); return { b, g }; };
-    this.skid = noise('bandpass', 950, 5); this.wind = noise('bandpass', 500, 0.4); this.rumble = noise('lowpass', 130, 1);
+    this.skid = noise('bandpass', 950, 5); this.wind = noise('bandpass', 500, 0.4); this.rumble = noise('lowpass', 130, 1); this.patter = noise('highpass', 1700, 0.3); this.wet = noise('bandpass', 2600, 0.5);
   }
   tick(on) { // the indicator relay
     const c = this.ctx; if (!c) return; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.type = 'square'; o.frequency.value = on ? 1500 : 1050; g.gain.setValueAtTime(0.07, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.03); o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.04);
@@ -29,6 +29,7 @@ export class Sound {
     set(this.filter.frequency, 260 + car.rpm * 0.22 + thr * 1500); set(this.engine.gain, 0.16 + thr * 0.2);
     set(this.skid.g.gain, car.skid * 0.55); set(this.skid.b.frequency, 780 + v * 9);
     set(this.wind.g.gain, clamp(v / 75, 0, 1) ** 2 * 0.3);
+    set(this.patter.g.gain, this.rain ? 0.09 : 0, 0.3); set(this.wet.g.gain, this.rain ? clamp(v / 18, 0, 1) * 0.14 : 0); // rain on the roof, spray from the tyres
     set(this.rumble.g.gain, clamp((car.grass * 0.9 + car.kerb * 1.1) * Math.min(1, v / 14) + car.impact * 3, 0, 2.5));
   }
 }

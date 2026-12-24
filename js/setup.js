@@ -1,5 +1,5 @@
 // The wheel setup screen: assign by moving, see it live, tune the feel.
-import { AXES, BUTTONS, Detector, clamp, defaultProfile, isG29 } from './input.js';
+import { AXES, BUTTONS, Detector, buttonName, clamp, defaultProfile, isG29 } from './input.js';
 
 const $ = (id) => document.getElementById(id);
 const FEEL = [
@@ -22,7 +22,7 @@ export class Setup {
   constructor(input, ffb) {
     this.in = input; this.ffb = ffb; this.job = null; this.queue = []; this.built = null; this.devKey = '';
     $('sDevice').onchange = (e) => { this.cancel(); input.chooseDevice(e.target.value); };
-    $('gStart').onclick = () => { this.queue = ['centre', 'steer', 'throttle', 'brake', ...(input.settings.gearbox === 'auto' ? [] : ['clutch']), 'shiftUp', 'shiftDown']; this.next(); };
+    $('gStart').onclick = () => { this.single = false; this.queue = ['centre', 'steer', 'throttle', 'brake', ...(input.settings.gearbox === 'auto' ? [] : ['clutch']), 'shiftUp', 'shiftDown']; this.next(); };
     $('gSkip').onclick = () => {
       if (this.job === 'centre') { this.straight = [...this.in.pad.axes]; this.setCentre(); }
       this.next();
@@ -30,6 +30,7 @@ export class Setup {
     $('gCancel').onclick = () => this.cancel();
     $('sCentre').onclick = () => { this.setCentre(); this.say('Centre saved.'); };
     $('sDefault').onclick = () => { this.cancel(); input.settings.profiles[input.pad.id] = defaultProfile(input.pad); input.save(); this.build(); this.say('Defaults restored.'); };
+    $('sSwap').onclick = () => { this.cancel(); const a = input.profile.axes; [a.throttle, a.clutch] = [a.clutch, a.throttle]; input.save(); this.build(); this.say('Swapped. Press each pedal and check the bars below.'); };
     const f = input.settings.ffb;
     $('fOn').checked = f.on; $('fFlip').checked = f.flip; $('fStr').value = f.strength;
     $('fConnect').onclick = () => { f.spring = false; input.save(); ffb.connect(); };
@@ -47,12 +48,19 @@ export class Setup {
     b.center = clamp(this.in.pad.axes[b.i] ?? 0, -0.9, 0.9); this.in.save();
   }
 
-  assign(name) { this.straight = null; this.queue = [name]; this.next(); }
+  assign(name) { // a second click on the same row cancels
+    if (this.job === name && this.single) { this.cancel(); return; }
+    this.straight = null; this.queue = [name]; this.single = true; this.next();
+  }
+  // The row being assigned shows it, because the instructions can be scrolled out of sight.
+  mark() {
+    for (const n in this.asBtn || {}) { const b = this.asBtn[n], on = n === this.job; b.textContent = on ? (n in this.btnLive ? 'Press it now' : 'Move it now') : 'Assign'; b.classList.toggle('listening', on); }
+  }
 
   next() {
     this.det = null;
-    this.job = this.queue.shift() ?? null;
-    if (!this.job) { this.idle(this.in.ready ? 'All set. Check that the bars below follow your wheel and pedals.' : 'Not finished: steering, throttle and brake all need assigning.'); return; }
+    this.job = this.queue.shift() ?? null; this.mark();
+    if (!this.job) { const d = this.done; this.done = null; this.idle(this.single && d ? d :  this.in.ready ? 'All set. Check that the bars below follow your wheel and pedals.' : 'Not finished: steering, throttle and brake all need assigning.'); return; }
     $('guide').classList.add('on');
     $('gStart').hidden = $('sCentre').hidden = $('sDefault').hidden = true;
     $('gSkip').hidden = $('gCancel').hidden = false;
@@ -69,26 +77,32 @@ export class Setup {
     $('gSkip').hidden = $('gCancel').hidden = true;
     this.say(t);
   }
-  cancel() { this.job = null; this.straight = null; this.queue = []; this.det = null; this.idle('Guided setup walks you through every control in about a minute.'); }
+  cancel() { this.job = null; this.single = false; this.done = null; this.mark(); this.straight = null; this.queue = []; this.det = null; this.idle('Guided setup walks you through every control in about a minute.'); }
 
   open() { this.cancel(); this.built = null; this.devKey = ''; }
 
   finish(result) {
     const p = this.in.profile;
-    if (BUTTONS.some((b) => b[0] === this.job)) p.buttons[this.job] = result;
+    const label = (n) => [...BUTTONS, ...AXES].find((b) => b[0] === n)[1];
+    if (BUTTONS.some((b) => b[0] === this.job)) {
+      // One button, one job: whatever had this button gets the old one in exchange.
+      const old = p.buttons[this.job] ?? null, other = result === old ? null : BUTTONS.map((b) => b[0]).find((n) => n !== this.job && p.buttons[n] === result);
+      if (other) p.buttons[other] = old; p.buttons[this.job] = result; this.in.pressed.clear(); // this press was for assigning, so it must not also leave the screen
+      this.done = `${label(this.job)} is now ${buttonName(this.in.pad, result)}.${other ? ` ${label(other)} is now ${buttonName(this.in.pad, old)}.` : ''}`;
+    }
     else p.axes[this.job] = this.job === 'steer' && this.straight ? { ...result, center: clamp(this.straight[result.i], -0.9, 0.9) } : result;
-    this.in.save(); this.build(); this.next();
+    this.done ??= `${label(this.job)} is saved.`; this.in.save(); this.build(); this.next();
   }
 
   build() {
     const p = this.in.profile; this.built = this.in.pad.id;
     const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
     const where = (b) => !b ? 'not set' : b.kind === 'button' ? `button ${b.i}` : `axis ${b.i}`;
-    this.live = {};
+    this.live = {}; this.asBtn = {};
     $('axRows').replaceChildren(...AXES.map(([n, label]) => {
       const r = el('div', 'ax'), nm = el('div', 'nm', label), bar = el('div', `bar ${n}`), i = el('i'), num = el('span', 'num', '–');
       bar.append(i);
-      const as = el('button', '', 'Assign'); as.onclick = () => this.assign(n); as.setAttribute('aria-label', `Assign ${label}`);
+      const as = this.asBtn[n] = el('button', '', 'Assign'); as.onclick = () => this.assign(n); as.setAttribute('aria-label', `Assign ${label}`);
       const inv = el('button', '', 'Invert'); inv.setAttribute('aria-label', `Invert ${label}`);
       inv.disabled = p.axes[n]?.kind !== 'axis';
       inv.onclick = () => { const b = p.axes[n]; if (n === 'steer') b.invert = !b.invert; else [b.rest, b.full] = [b.full, b.rest]; this.in.save(); };
@@ -104,8 +118,8 @@ export class Setup {
     this.btnLive = {};
     const h = this.in.settings.gearbox === 'h'; // the gear stick is only asked about when it is in use
     $('btnRows').replaceChildren(...BUTTONS.filter(([n]) => h || !/^g[1-6R]$/.test(n)).map(([n, label]) => {
-      const r = el('div'), nm = el('span', '', label), as = el('button', '', 'Assign'); as.onclick = () => this.assign(n); as.setAttribute('aria-label', `Assign ${label}`);
-      r.append(nm, el('span', 'where', p.buttons[n] == null ? 'not set' : `button ${p.buttons[n]}`), as); this.btnLive[n] = nm; return r;
+      const r = el('div'), nm = el('span', '', label), as = this.asBtn[n] = el('button', '', 'Assign'); as.onclick = () => this.assign(n); as.setAttribute('aria-label', `Assign ${label}`);
+      r.append(nm, el('span', 'where', buttonName(this.in.pad, p.buttons[n])), as); this.btnLive[n] = nm; return r;
     }));
   }
 
@@ -128,10 +142,11 @@ export class Setup {
         this.det ??= new Detector(pad, this.job === 'steer' ? 'steer' : AXES.some((a) => a[0] === this.job) ? 'pedal' : 'button', this.job === 'steer' ? -1 : this.in.profile.axes.steer?.i);
         const r = this.det.update(pad, dt);
         if (r !== null) this.finish(r);
+        else if (this.det?.what === 'button' && isG29(pad.id) && Math.abs(pad.axes[9]) < 1.01 && pad.axes[9] !== 0) this.say('The D-pad cannot be assigned. Press one of the other buttons.');
       }
     }
 
-    const p = inp.profile;
+    const p = inp.profile; $('sSwapRow').hidden = inp.settings.gearbox !== 'auto' || !p.axes.throttle || !p.axes.clutch;
     if (this.live) {
       const wheel = p.axes.steer ? clamp(st.wheelDeg / (p.tuning.range / 2), -1, 1) : 0;
       this.live.steer.i.style.left = `${50 + wheel * 48}%`; this.live.steer.num.textContent = p.axes.steer ? `${Math.round(st.wheelDeg)}°` : '–';

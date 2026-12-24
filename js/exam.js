@@ -42,6 +42,10 @@ export const FAULTS = {
   parkAngle: ['L', 'Vehículo oblicuo en el estacionamiento', 'Parked at an angle', '9.4', 'Straighten up before you finish.'],
   parkFar: ['L', 'No aprovechar el espacio disponible', 'Parked too far from the kerb', '9.4', 'Aim for about 30 cm from the kerb.'],
   parkTime: ['L', 'Estacionamiento en más de 2 minutos', 'Parking took over 2 minutes', '9.4', 'The limit is two minutes.'],
+  noLights: ['L', 'No utilizar el alumbrado de cruce', 'Drove without dipped headlights', '12.3', 'Switch them on at dusk, at night, in rain and in fog.'],
+  noLightsE: ['E', 'Circular sin alumbrado con notable falta de visibilidad', 'Kept driving without headlights after being told', '12.1', 'Check that the green light symbol is on.'],
+  noWipers: ['L', 'No utilizar el limpiaparabrisas', 'Drove in the rain without wipers', '14.1', 'Switch them on before you move off.'],
+  noWipersE: ['E', 'No utilizar el limpiaparabrisas siendo imprescindible', 'Kept driving without wipers after being told', '14.1', 'You must be able to see through the glass.'],
   reverse: ['L', 'Marcha atrás de más de 15 metros', 'Reversed more than 15 metres', '9.4', 'Start the manoeuvre closer to the space.'],
 };
 const ORD = [['primera', 'first'], ['segunda', 'second'], ['tercera', 'third'], ['cuarta', 'fourth']];
@@ -57,7 +61,7 @@ export class Exam {
   start(car, { exam, minutes }) {
     this.car = car; this.exam = exam; this.goal = minutes * 60; this.time = 0; this.dist = 0;
     this.faults = []; this.cool = {}; this.timers = {}; this.phase = 'out'; this.plan = null; this.entry = null; this.over = null;
-    this.ind = 0; this.indT = 99; this.indS = 99; this.indTurn = 0; this.look = -99; this.looks = [0, 0]; this.seen = {}; this.reversed = 0; this.done = false; this.edgeKey = null; this.lane = null; this.limitSince = 0; this.limit = 30;
+    this.ind = 0; this.indT = 99; this.indS = 99; this.indTurn = 0; this.look = -99; this.looks = [0, 0]; this.seen = {}; this.reversed = 0; this.done = false; this.edgeKey = null; this.lane = null; this.limitSince = 0; this.limit = 30; this.off = {}; this.again = null;
     const g = this.town.start, p = this.town.point(g.edge, g.sense, g.s, g.edge.hw - 1.13);
     this.safe = { x: p.x, z: p.z, psi: p.psi };
     this.say('Buenos días. Cuando pueda, incorpórese a la circulación.', 'Good morning. When it is safe, pull out and drive on.', 'left');
@@ -78,6 +82,7 @@ export class Exam {
   // The next thing to do, for practice: rules first, then the route. `k` names the controls.
   coach(k, car) {
     const T = this.town, TR = this.traffic, w = this.w, v = car.speed, p = this.plan; if (!w || this.done) return '';
+    if (this.needs?.lights && !k.on.lights) return `Switch on the headlights (${k.lights}).`; if (this.needs?.wipers && !k.on.wipers) return `Switch on the wipers (${k.wipers}).`;
     const side = (r) => (r > 0 ? 'right' : 'left'), key = (r) => (r > 0 ? k.right : k.left);
     if (this.phase === 'out') {
       const e = w.edge; if (!e) return '';
@@ -167,6 +172,7 @@ export class Exam {
 
     this.collisions(at, v);
     if (this.done) return;
+    this.controls(dt, ctl, v); if (this.done) return;
     if (!parking || this.phase === 'park') this.kerbs(at, v, parking);
 
     if (this.phase === 'out') this.pullOut(w, dt, v);
@@ -179,6 +185,19 @@ export class Exam {
 
     const lead = this.leadGap(w), busy = this.hazard;
     if (this.held('harsh', c.ax < -8 && v > 3 && !(lead < 18) && !busy, 0.25, dt)) this.fault('harsh', 12);
+  }
+
+  // Lights and wipers: a leve and a reminder first, an eliminatoria if it is ignored.
+  controls(dt, ctl, v) {
+    const need = this.needs || {}; this.off ??= {};
+    for (const [k, id, es, en] of [['lights', 'noLights', 'Encienda las luces de cruce.', 'Switch on your dipped headlights.'], ['wipers', 'noWipers', 'Active el limpiaparabrisas.', 'Switch on the wipers.']]) {
+      if (!need[k] || ctl[k]) { this.off[k] = 0; continue; }
+      const was = this.off[k] || 0, t = this.off[k] = was + (v > 2 ? dt : 0);
+      if (was < 6 && t >= 6) { this.fault(id); this.again = { ...this.last, at: this.time + 6 }; this.onSay(es, en, null); }
+      if (was < 18 && t >= 18) this.fault(id + 'E');
+      if (this.done) return;
+    }
+    if (this.again && this.time > this.again.at) { const a = this.again; this.again = null; if (a.es === this.last.es) this.onSay(a.es, a.en, a.icon); } // back to the direction it interrupted
   }
 
   collisions(at, v) { const hit = this.touching(v); if (hit) { this.fault(hit === 'ped' ? 'pedHit' : 'crash', 3); this.crashed = true; } }

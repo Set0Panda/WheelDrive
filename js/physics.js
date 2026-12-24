@@ -71,7 +71,7 @@ export class Car {
     const lat = Math.abs(loc.lat), hw = t.halfWidth;
     this.grass = clamp((lat - hw - 0.7) / 1.6, 0, 1);
     this.kerb = loc.kerb && lat > hw - 0.7 && lat < hw + 1.5 ? 1 : 0;
-    const mu = S.grip * (1 - S.off * this.grass);
+    const mu = S.grip * (1 - S.off * this.grass) * (opt.wet ? 0.7 : 1);
 
     // ---- loads
     const vx = this.vx, vy = this.vy, dir = vx < -0.1 ? -1 : 1, av = Math.abs(vx), v = this.speed;

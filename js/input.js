@@ -7,6 +7,7 @@ export const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 export const BUTTONS = [
   ['shiftUp', 'Shift up'], ['shiftDown', 'Shift down'], ['handbrake', 'Handbrake'],
   ['indLeft', 'Left indicator'], ['indRight', 'Right indicator'], ['lookLeft', 'Look left'], ['lookRight', 'Look right'],
+  ['lights', 'Headlights'], ['wipers', 'Wipers'],
   ['camera', 'Change camera'], ['reset', 'Back to track'], ['pause', 'Start / pause'],
   ['g1', 'Gear 1'], ['g2', 'Gear 2'], ['g3', 'Gear 3'], ['g4', 'Gear 4'],
   ['g5', 'Gear 5'], ['g6', 'Gear 6'], ['gR', 'Reverse gear'],
@@ -28,7 +29,7 @@ const G29 = {
     brake: { kind: 'axis', i: 5, rest: 1, full: -1 },
     clutch: { kind: 'axis', i: 1, rest: 1, full: -1 },
   },
-  buttons: { shiftUp: 4, shiftDown: 5, handbrake: 0, camera: 3, reset: 2, pause: 9, indLeft: 7, indRight: 6, lookLeft: 11, lookRight: 10,
+  buttons: { shiftUp: 4, shiftDown: 5, handbrake: 0, camera: 3, reset: 2, pause: 9, indLeft: 7, indRight: 6, lookLeft: 11, lookRight: 10, lights: 1, wipers: 8,
     g1: 12, g2: 13, g3: 14, g4: 15, g5: 16, g6: 17, gR: 18 },
 };
 const PAD = {
@@ -37,10 +38,12 @@ const PAD = {
     throttle: { kind: 'button', i: 7 },
     brake: { kind: 'button', i: 6 },
   },
-  buttons: { shiftUp: 5, shiftDown: 4, handbrake: 0, camera: 3, reset: 1, pause: 9, indLeft: 14, indRight: 15, lookLeft: 10, lookRight: 11 },
+  buttons: { shiftUp: 5, shiftDown: 4, handbrake: 0, camera: 3, reset: 1, pause: 9, indLeft: 14, indRight: 15, lookLeft: 10, lookRight: 11, lights: 2, wipers: 8 },
 };
 
 export const isG29 = (id) => /046d/i.test(id) && /c24f/i.test(id) || /\bG29\b/i.test(id);
+const G29_NAMES = { 0: 'Cross', 1: 'Square', 2: 'Circle', 3: 'Triangle', 4: 'Right paddle', 5: 'Left paddle', 6: 'R2', 7: 'L2', 8: 'Share', 9: 'Options', 10: 'R3', 11: 'L3' };
+export const buttonName = (pad, i) => (i == null ? 'not set' : (isG29(pad.id) && G29_NAMES[i]) || `button ${i}`);
 const looksLikeWheel = (id) => isG29(id) || /wheel|racing|driving force|thrustmaster|fanatec|moza|simagic|cammus/i.test(id);
 
 export function defaultProfile(pad) {
@@ -152,7 +155,7 @@ export class Input {
     this.usedWheel = false;
     this.seen = [];
     this.state = { steer: 0, throttle: 0, brake: 0, clutch: 0, handbrake: 0, hGear: 0, wheelDeg: 0, keyboard: true, kbBrake: false };
-    const KEYMAP = { KeyE: 'shiftUp', KeyQ: 'shiftDown', KeyC: 'camera', KeyV: 'cameraBack', KeyT: 'reset', Backspace: 'reset', Escape: 'pause', KeyP: 'pause', KeyR: 'restart', KeyM: 'mute', KeyZ: 'indLeft', KeyX: 'indRight', KeyH: 'hazard', Space: 'handbrake' };
+    const KEYMAP = { KeyE: 'shiftUp', KeyQ: 'shiftDown', KeyC: 'camera', KeyV: 'cameraBack', KeyT: 'reset', Backspace: 'reset', Escape: 'pause', KeyP: 'pause', KeyR: 'restart', KeyM: 'mute', KeyZ: 'indLeft', KeyX: 'indRight', KeyH: 'hazard', KeyL: 'lights', KeyK: 'wipers', Space: 'handbrake' };
     const DRIVE = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT)$/.test(e.target.tagName)) return;
@@ -179,6 +182,10 @@ export class Input {
     if (!('indLeft' in saved.buttons)) { // saved before indicators existed
       const d = defaultProfile(this.pad).buttons;
       for (const n of ['indLeft', 'indRight', 'lookLeft', 'lookRight']) saved.buttons[n] = d[n] ?? null;
+    }
+    if (!('lights' in saved.buttons)) { // saved before headlights existed: take their button only if it is free
+      const d = defaultProfile(this.pad).buttons, used = Object.values(saved.buttons);
+      for (const n of ['lights', 'wipers']) saved.buttons[n] = d[n] != null && !used.includes(d[n]) ? d[n] : null;
     }
     return saved;
   }

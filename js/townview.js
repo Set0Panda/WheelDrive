@@ -43,11 +43,18 @@ export function makeHatch(color, learner = false, kind = 'hatch') {
   const add = (geo, m, cast = false, to = shell) => { const o = new THREE.Mesh(geo, m); o.castShadow = cast; to.add(o); return o; };
   const plain = new THREE.MeshPhysicalMaterial({ color, roughness: 0.32, clearcoat: 1 });
   add(B.body, paint(color, B.tex), true); add(B.mirrors, plain, true); add(B.handles, plain); add(B.black, trimM()); if (B.spoiler) add(B.spoiler, plain, true);
-  const [tail, nose] = learner ? B.sharp() : [B.tail, B.nose]; add(tail, P.tail).receiveShadow = true; add(nose, P.nose).receiveShadow = true;
+  const [tail, nose] = learner ? B.sharp() : [B.tail, B.nose]; const lampT = learner ? P.tail.clone() : P.tail, lampN = learner ? P.nose.clone() : P.nose; if (learner) u.own = [lampT, lampN]; // the player's lights have their own switch
+  add(tail, lampT).receiveShadow = true; add(nose, lampN).receiveShadow = true;
   add(B.stopBar, (made.stopOff ??= new THREE.MeshStandardMaterial({ color: 0x5c0b0a, roughness: 0.2 })));
   add(shadeG, shadeM(), false, g).position.y = 0.016;
   u.brake = add(B.glow.tail, P.brake); u.stop = add(B.stopBar, (made.stopOn ??= new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 0.35, 0.15) }))); u.stop.scale.setScalar(1.004); u.reverse = add(B.glow.tail, P.reverse);
-  u.ind = B.glow.ind.map(([r, f]) => { const o = new THREE.Group(); o.add(new THREE.Mesh(r, P.rearInd), new THREE.Mesh(f, P.frontInd)); shell.add(o); return o; });
+  B.mirrors.computeBoundingBox(); const mb = B.mirrors.boundingBox; // indicators: the lamps, a repeater on each mirror, and a flare so they read in daylight
+  u.ind = B.glow.ind.map(([r, f], i) => {
+    const o = new THREE.Group(), side = i ? -1 : 1; o.add(new THREE.Mesh(r, P.rearInd), new THREE.Mesh(f, P.frontInd));
+    const rep = new THREE.Mesh((made.repG ??= new THREE.BoxGeometry(0.03, 0.022, 0.1)), (made.repM ??= new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 1.5, 0.05) }))); rep.position.set(side * (mb.max.x - 0.004), (mb.min.y + mb.max.y) / 2, (mb.min.z + mb.max.z) / 2); o.add(rep);
+    for (const [x, y, z, s] of [[0.74, 0.825 + B.dy, -2.2, 0.85], [0.74, 0.62 + B.dy, 2.12, 0.75], [mb.max.x + 0.03, rep.position.y, rep.position.z, 0.26]]) { const q = new THREE.Sprite((made.flare ??= new THREE.SpriteMaterial({ map: L.flare(), color: new THREE.Color(1.6, 0.52, 0.04), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }))); q.position.set(side * x, y, z); q.scale.setScalar(s); o.add(q); }
+    shell.add(o); return o;
+  });
   u.wheels = WHEELS.map(([x, z]) => { const o = add(W.g, W.m, true, g); o.position.set(x, 0.31, z); o.rotation.order = 'YXZ'; return o; });
   if (learner) school(shell, B);
   lights(g, {}); return g;
@@ -79,7 +86,7 @@ function tri(g, m, c) { g.fillStyle = c; g.beginPath(); g.moveTo(6 + m, 20 + m *
 
 export class TownView {
   constructor(town, traffic) {
-    this.town = town; this.traffic = traffic; this.group = new THREE.Group(); this.lamps = {}; this.signs = {};
+    this.town = town; this.traffic = traffic; this.group = new THREE.Group(); this.lamps = {}; this.signs = {}; this.mats = { signs: [] };
     this.tree = L.tree(); this.ground(); this.wear(); this.marks(); this.houses(); this.furniture(); this.movers();
   }
 
@@ -93,8 +100,8 @@ export class TownView {
   ground() {
     const G = this.group, T = this.town, N = T.nodes;
     const plane = (x0, x1, z0, z1, y, m, tile) => { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (x1 - x0) / tile, uv.getY(i) * (z1 - z0) / tile); const o = new THREE.Mesh(g, m); o.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); o.receiveShadow = true; G.add(o); };
-    plane(-60, 820, -60, 410, 0, L.asphalt(), 3.2);
-    const grass = L.lawn(), paving = L.paving(); paving.map.repeat.set(0.3, 0.3); paving.normalMap.repeat.set(0.3, 0.3); grass.map.repeat.set(0.25, 0.25);
+    plane(-60, 820, -60, 410, 0, this.mats.asphalt = L.asphalt(), 3.2);
+    const grass = L.lawn(), paving = this.mats.paving = L.paving(); paving.map.repeat.set(0.3, 0.3); paving.normalMap.repeat.set(0.3, 0.3); grass.map.repeat.set(0.25, 0.25);
     const kerb = L.grime(new THREE.MeshStandardMaterial({ color: 0xb9b4a8, roughness: 0.9 }), { scale: 1.5, lo: 0.62, hi: 1.05 });
     const slab = (outline, top, holes = []) => {
       const s = new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, -z))); s.holes = holes.map((h) => new THREE.Path(h.map(([x, z]) => new THREE.Vector2(x, -z))));
@@ -149,7 +156,7 @@ export class TownView {
       }
     }
     for (const z of T.zebras) { const e = z.edge, d = e.axis; for (let l = -e.hw + 0.55; l < e.hw - 0.2; l += 1) { const x = z.x + (e.axis ? l : 0), zz = z.z + (e.axis ? 0 : l); Q.flat(x, zz, d, 2, 0.25, W, y); } }
-    this.group.add(Q.mesh(L.grime(new THREE.MeshStandardMaterial({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 0.75 }), { scale: 2.6, lo: 0.55, hi: 1.02 })));
+    this.group.add(Q.mesh(this.mats.marks = L.grime(new THREE.MeshStandardMaterial({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 0.75 }), { scale: 2.6, lo: 0.55, hi: 1.02 })));
   }
 
   word(e, sense, s, lat, txt) { // painted on the road, stretched so the driver can read it
@@ -171,7 +178,7 @@ export class TownView {
       const o = 0.35, y = b.h; R.box(b.x0 - o, b.x1 + o, y, y + 0.35, b.z0 - o, b.z1 + o, 0xa9593c);
       R.face([[b.x0 - o, y + 0.35, b.z1 + o], [b.x1 + o, y + 0.35, b.z1 + o], [b.x1 + o, y + 0.35, b.z0 - o], [b.x0 - o, y + 0.35, b.z0 - o]], 0xb5654a);
     }
-    const flat = L.facade(), shop = L.shopfront(); for (const t of [flat.map, flat.normalMap, flat.roughnessMap]) t.repeat.set(0.25, 0.25); for (const t of [shop.map, shop.normalMap, shop.roughnessMap, shop.emissiveMap]) t.repeat.set(0.125, 1);
+    const flat = this.mats.flat = L.facade(), shop = this.mats.shop = L.shopfront(); for (const t of [flat.map, flat.normalMap, flat.roughnessMap, flat.emissiveMap]) t.repeat.set(0.25, 0.25); for (const t of [shop.map, shop.normalMap, shop.roughnessMap, shop.emissiveMap]) t.repeat.set(0.125, 1);
     for (const [q, m] of [[Q, flat], [S, shop], [R, L.grime(new THREE.MeshStandardMaterial({ roughness: 0.9 }), { scale: 0.9, lo: 0.7, hi: 1.05 })]]) { const o = q.mesh(m); o.castShadow = true; this.group.add(o); }
     this.fronts();
   }
@@ -216,7 +223,7 @@ export class TownView {
     for (const k in this.signs) {
       const map = tex(256, 256, (g) => { g.textAlign = 'center'; SIGN[k](g); }), rear = tex(256, 256, (g) => { g.textAlign = 'center'; SIGN[k](g); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#8d9296'; g.fillRect(0, 0, 256, 256); });
       const put = (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q[0], q[1], q[2]), QQ.setFromAxisAngle(UP, q[3]), C.set(q[4], q[4], q[4])));
-      inst(pg, new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, roughness: 0.5, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.18 }), this.signs[k], put); inst(pg, new THREE.MeshStandardMaterial({ map: rear, metalness: 0.3, roughness: 0.6, alphaTest: 0.5, side: THREE.BackSide }), this.signs[k], put, false);
+      const face = new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, roughness: 0.5, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.18 }); this.mats.signs.push(face); inst(pg, face, this.signs[k], put); inst(pg, new THREE.MeshStandardMaterial({ map: rear, metalness: 0.3, roughness: 0.6, alphaTest: 0.5, side: THREE.BackSide }), this.signs[k], put, false);
     }
     const steel = new THREE.MeshStandardMaterial({ color: 0x9ba1a5, roughness: 0.5, metalness: 0.5 });
     inst(new THREE.CylinderGeometry(0.035, 0.035, 1, 6).translate(0, 0.5, 0), steel, this.poles, ([x, z, h], i, o) => o.setMatrixAt(i, M.compose(V.set(x, 0, z), QQ.identity(), C.set(1, h, 1))));
@@ -246,12 +253,13 @@ export class TownView {
     inst(this.tree.trunk, this.tree.bark, trees, put);
     const tint = new THREE.Color(), leaves = inst(this.tree.crown, this.tree.leaf, trees, (q, i, o) => { put(q, i, o); o.setColorAt(i, tint.setHSL(0.21 + rnd() * 0.05, 0.3 + rnd() * 0.15, 0.6 + rnd() * 0.18)); }); leaves.receiveShadow = true;
     inst(new THREE.CylinderGeometry(0.05, 0.08, 5.4, 8).translate(0, 2.7, 0), caseM, posts, ([x, z], i, o) => o.setMatrixAt(i, M.makeTranslation(x, 0.1, z)));
-    inst(new THREE.CylinderGeometry(0.28, 0.16, 0.4, 8).translate(0, 5.6, 0), new THREE.MeshStandardMaterial({ color: 0xf6eed8 }), posts, ([x, z], i, o) => o.setMatrixAt(i, M.makeTranslation(x, 0.1, z)));
+    inst(new THREE.CylinderGeometry(0.28, 0.16, 0.4, 8).translate(0, 5.6, 0), this.mats.head = new THREE.MeshStandardMaterial({ color: 0xf6eed8, emissive: 0xffc98a, emissiveIntensity: 0 }), posts, ([x, z], i, o) => o.setMatrixAt(i, M.makeTranslation(x, 0.1, z)));
 
+    this.posts = posts; this.mats.carLamps = KINDS.flatMap((k) => [bodyOf(k).paint.tail, bodyOf(k).paint.nose]); const off = (m) => Object.assign(m.clone(), { emissiveIntensity: 0 }); // nobody is in a parked car
     const at = (q, i, o) => { o.setMatrixAt(i, M.compose(V.set(q.x, 0, q.z), QQ.setFromAxisAngle(UP, q.psi), C.set(1, 1, 1))); }, W = wheelOf();
     const col = (q, i, o) => { at(q, i, o); o.setColorAt(i, tint.setHex(CAR_TINTS[q.tint])); }, all = T.parked.map((q, i) => ({ ...q, kind: kindOf(i * 5 + q.tint) }));
     const near = this.near = []; // lamps, plates and other small parts are only drawn on parked cars close to you
-    for (const k of KINDS) { const P = all.filter((q) => q.kind === k), B = bodyOf(k); inst(B.body, paint(0xffffff, B.tex), P, col); const plain = new THREE.MeshPhysicalMaterial({ roughness: 0.32, clearcoat: 1 }); inst(B.mirrors, plain, P, col); if (B.spoiler) inst(B.spoiler, plain, P, col); near.push({ P, list: [[B.handles, plain, col], [B.tail, B.paint.tail, at], [B.nose, B.paint.nose, at], [B.black, trimM(), at]].map(([g, m, put]) => { const o = inst(g, m, P, put, false); o.frustumCulled = false; return [o, put]; }) }); }
+    for (const k of KINDS) { const P = all.filter((q) => q.kind === k), B = bodyOf(k); inst(B.body, paint(0xffffff, B.tex), P, col); const plain = new THREE.MeshPhysicalMaterial({ roughness: 0.32, clearcoat: 1 }); inst(B.mirrors, plain, P, col); if (B.spoiler) inst(B.spoiler, plain, P, col); near.push({ P, list: [[B.handles, plain, col], [B.tail, off(B.paint.tail), at], [B.nose, off(B.paint.nose), at], [B.black, trimM(), at]].map(([g, m, put]) => { const o = inst(g, m, P, put, false); o.frustumCulled = false; return [o, put]; }) }); }
     inst(shadeG, shadeM(), all, (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q.x, 0.016, q.z), QQ.setFromAxisAngle(UP, q.psi), C.set(1, 1, 1))), false);
     const ws = all.flatMap((q) => WHEELS.map(([x, z]) => { const s = Math.sin(q.psi), c = Math.cos(q.psi); return [q.x + c * x + s * z, q.z - s * x + c * z, q.psi]; }));
     inst(W.g, W.m, ws, ([x, z, a], i, o) => o.setMatrixAt(i, M.compose(V.set(x, 0.31, z), QQ.setFromAxisAngle(UP, a), C.set(1, 1, 1))), false);

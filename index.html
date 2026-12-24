@@ -95,6 +95,7 @@
       <tr><td>Handbrake</td><td>Cross</td><td>Space</td></tr>
       <tr><td>Indicators</td><td>L2 / R2</td><td>Z / X</td></tr>
       <tr><td>Hazard lights</td><td>L2 + R2</td><td>H</td></tr>
+      <tr><td>Headlights / wipers</td><td>Square / Share</td><td>L / K</td></tr>
       <tr><td>Look left / right</td><td>L3 / R3</td><td>F / G</td></tr>
       <tr><td>Next / last camera</td><td>Triangle</td><td>C / V, or 1 to 8</td></tr>
       <tr><td>Back to the road</td><td>Circle</td><td>T</td></tr>
@@ -105,17 +106,34 @@
   <div class="btns"><button class="primary" id="oDone">Done</button></div>
 </main>
 
+<main id="ride" class="panel" hidden>
+  <h1>Free drive</h1>
+  <p>The whole town, with no examiner and no marks.</p>
+  <div class="opts">
+    <label>Time <select id="fTime" data-scene="time"><option value="day">Day</option><option value="dusk">Sunset</option><option value="night">Night</option><option value="random">Surprise me</option></select></label>
+    <label>Weather <select id="fSky" data-scene="sky"><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="rain">Rain: slippery roads</option><option value="fog">Fog</option><option value="random">Surprise me</option></select></label>
+    <label>Lights <select id="fLamps" data-scene="lamps"><option value="auto">Automatic, wipers too</option><option value="self">I use the switches</option></select></label>
+    <label>Traffic <select id="fTraffic"></select></label>
+  </div>
+  <p class="lampKeys"></p>
+  <div class="btns"><button class="primary" id="fGo">Drive</button><button id="fBack">Back</button></div>
+</main>
+
 <main id="test" class="panel" hidden>
   <h1>Driving test</h1>
   <p>You drive an automatic through a Spanish town. The examiner tells you where to go; everything else is up to you, as on the real test.</p>
   <div class="opts">
     <label>Session <select id="tMode"><option value="practice">Practice: tells you each mistake</option><option value="exam">Exam: no help, report at the end</option></select></label>
     <label>Length <select id="tMin"><option value="4">Short, about 5 minutes</option><option value="10">Medium, about 11 minutes</option><option value="25">Full, 25 minutes like the real one</option></select></label>
+    <label>Time <select id="tTime" data-scene="time"><option value="day">Day</option><option value="dusk">Sunset</option><option value="night">Night</option><option value="random">Surprise me</option></select></label>
+    <label>Weather <select id="tSky" data-scene="sky"><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="rain">Rain: slippery roads</option><option value="fog">Fog</option><option value="random">Surprise me</option></select></label>
+    <label>Lights <select id="tLamps" data-scene="lamps"><option value="auto">Automatic, wipers too</option><option value="self">I use the switches</option></select></label>
     <label class="chk"><input type="checkbox" id="tEn"> Show English under the Spanish</label>
     <label class="chk"><input type="checkbox" id="tVoice"> Examiner speaks Spanish</label>
     <label class="chk"><input type="checkbox" id="tHints"> Show what to do next (practice only)</label>
   </div>
   <p id="tKeys"></p>
+  <p class="lampKeys"></p>
   <div class="btns"><button class="primary" id="tGo">Start</button><button id="tBack">Back</button></div>
   <details><summary>How it is marked</summary>
     <p>You fail with one eliminatoria, two deficientes, one deficiente and five leves, or ten leves. Severities follow the DGT marking criteria of September 2019. This is practice, not official training: your driving school and the current DGT rules come first.</p>
@@ -139,6 +157,7 @@
     </div>
     <h2>Wheel and pedals</h2>
     <div id="axRows"></div>
+    <div id="sSwapRow"><button id="sSwap">Swap throttle and clutch pedals</button> <span class="note">For a throttle pedal that sticks. Automatic does not need the clutch. Press again to swap back.</span></div>
     <h2>Feel</h2>
     <div class="feel" id="feel"></div>
     <h2>Wheel heavy to turn by hand?</h2>

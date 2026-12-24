@@ -8,7 +8,7 @@ A 3D driving simulator for a steering wheel, made for a Logitech G29, with three
 - **Free drive in the city**: the same town with no examiner and no marks. Traffic can be empty, quiet, normal or busy, and there is a street map. Hitting something just stops you.
 - **Race circuit**: a 2.5 km track with start lights, lap timing and two cars. The *formula car* has huge grip and brakes and passes 280 km/h. The *rally car* has four-wheel drive, slides, and copes with grass. Each keeps its own best lap.
 
-The test and free drive use the same driving school car.
+The test and free drive use the same driving school car, and both let you pick the time of day and the weather.
 
 Runs in Chrome or Edge with no install. The copy on your PC also works without internet.
 
@@ -39,6 +39,7 @@ The home screen starts on the mode you played last. Resuming while the car is mo
 | Restart / mute | – | R / M |
 | Indicators left / right | L2 / R2 | Z / X |
 | Hazard lights | L2 + R2 together | H |
+| Headlights / wipers | Square / Share | L / K |
 | Look left / right | L3 / R3 | F / G |
 
 **Gears** (Settings): *Automatic* is the default and needs only throttle and brake, no gear stick or clutch. To reverse, stop and pull the left paddle; right paddle to go forward. In the city it behaves like a real automatic: the display shows P, R or D, and the car creeps at walking pace when you let go of the brake, so hold the brake at a red light. In reverse the centre screen in the cockpit shows a rear camera. *Paddles* and *H-pattern shifter* are the manual options.
@@ -49,6 +50,13 @@ The home screen starts on the mode you played last. Resuming while the car is mo
 
 **Graphics** (Settings): choose *Fast* if it stutters.
 
+## Time of day and weather
+
+Before a test or a free drive, choose *Day*, *Sunset* or *Night*, and *Clear*, *Cloudy*, *Rain* or *Fog*. *Surprise me* picks for you. The race circuit is always a clear day.
+
+- **Rain** makes the road slippery, so braking takes longer. Fog cuts how far you can see.
+- **Lights:** headlights and wipers come on by themselves. Choose *I use the switches* to practise doing it yourself. In the test, forgetting them is a leve; ignoring the examiner's reminder is an eliminatoria (DGT sections 12.1, 12.3 and 14.1).
+
 ## The driving test
 
 Choose *Practice* (a line under the examiner says what to do next, and each mistake is explained as it happens; the line can be switched off) or *Exam* (no hints, and one eliminatoria ends it, as on the day). Both finish with parallel parking and a report. The menu remembers your most common mistakes.
@@ -57,15 +65,17 @@ You fail with 1 eliminatoria, 2 deficientes, 1 deficiente and 5 leves, or 10 lev
 
 **To park:** pass the free space, stop, pull the left paddle (Q) for reverse, back in, then press the handbrake.
 
-**Not simulated:** the vehicle-check questions, motorways and overtaking, cyclists, weather, clutch control and stalling. The game cannot see your eyes, so mirror checks are a tip in the report, never a fault. In the test, speeds are always in km/h.
+**Not simulated:** the vehicle-check questions, motorways and overtaking, cyclists, main beam and fog lights, clutch control and stalling. The game cannot see your eyes, so mirror checks are a tip in the report, never a fault. In the test, speeds are always in km/h.
 
 It is practice for rules, signs, priorities and Spanish instructions. It does not replace lessons.
 
 ## Wheel setup
 
-*Wheel setup > Guided setup* asks you to turn the wheel and press each pedal. It copes with inverted pedals, throttle and brake sharing one axis, and wheels that do not rest at centre. The same screen has centring, rotation range, sensitivity, dead zones and live bars. If the wheel is unplugged the game pauses and picks it up again when it returns.
+*Wheel setup > Guided setup* asks you to turn the wheel and press each pedal. It copes with inverted pedals, throttle and brake sharing one axis, and wheels that do not rest at centre. To change one control, press its *Assign* button and then the wheel button you want; if that button was in use, the two swap. The D-pad cannot be assigned. The same screen has centring, rotation range, sensitivity, dead zones and live bars. If the wheel is unplugged the game pauses and picks it up again when it returns.
 
 If the wheel is heavy to turn by hand, that is usually its own centring spring: lower it in G HUB, or try *Wheel setup > Switch spring off* (Chrome or Edge, **not yet tested on a real wheel**). If it turns by itself or feels limp, look at the centring spring and operating range in Logitech G HUB. *Wheel rotation* in the game should match G HUB's operating range (900° unless changed).
+
+**Throttle does nothing?** If the pedal reports "fully pressed" all the time, the game ignores it until it is released, so the car cannot shoot off, and tells you so. Tap the pedal a few times and check the pedal cable at the wheel. Until it is fixed, *Wheel setup > Swap throttle and clutch pedals* lets you drive an automatic with the clutch pedal.
 
 ## Force feedback (experimental, off)
 
@@ -76,6 +86,6 @@ Browsers have no standard force feedback for wheels. The setup screen can send L
 - `js/input.js` wheel and keyboard, `js/setup.js` setup screen, `js/ffb.js` force feedback
 - `js/specs.js` how each car drives, `js/racecars.js` the two circuit cars
 - `js/physics.js` car, `js/track.js` circuit and lap timer, `js/world.js` graphics, `js/audio.js` sound, `js/main.js` game loop
-- `js/town.js` streets and rules, `js/traffic.js` cars and pedestrians, `js/exam.js` the examiner and fault list, `js/free.js` free drive, `js/townview.js` town graphics, `js/looks.js` sky, reflections, textures, cars and trees, `js/voice.js` Spanish voice
+- `js/town.js` streets and rules, `js/traffic.js` cars and pedestrians, `js/exam.js` the examiner and fault list, `js/free.js` free drive, `js/townview.js` town graphics, `js/weather.js` time of day, rain, fog and lamps, `js/looks.js` sky, reflections, textures, cars and trees, `js/voice.js` Spanish voice
 - `tools/` pretend wheel, autopilot and checks (instructions inside). Run them at <http://localhost:8141/>, which has separate storage, so your own settings are never touched
 - `vendor/` Three.js r188 (MIT)

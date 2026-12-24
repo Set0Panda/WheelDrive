@@ -8,7 +8,7 @@ X.fault = function (id, w) { const n = this.faults.length; mark.call(this, id, w
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const pedal = (gas, brake) => { f.axes[2] = 1 - 2 * Math.max(0, Math.min(1, gas)); f.axes[5] = 1 - 2 * Math.max(0, Math.min(1, brake)); };
 const press = (n) => { const b = W.input.profile.buttons[n]; f.buttons[b] = { pressed: true, value: 1 }; sim.tick(2); f.buttons[b] = { pressed: false, value: 0 }; sim.tick(1); };
-const begin = (mode = 'practice', min = 4) => { W.input.settings.citySteer = 'light'; sim.rest(); sim.tick(); Object.assign(W.input.settings.test, { mode, min, voice: false }); W.input.settings.gearbox = 'auto'; W.startTest(); sim.tick(); };
+const begin = (mode = 'practice', min = 4) => { W.input.settings.citySteer = 'light'; sim.rest(); sim.tick(); Object.assign(W.input.settings.test, { mode, min, voice: false }); if (!window.keepScene) W.input.settings.scene = { time: 'day', sky: 'clear', lamps: 'auto' }; W.input.settings.gearbox = 'auto'; W.startTest(); sim.tick(); };
 
 // Follow the examiner's plan with the same lanes and rules the traffic uses.
 class Bot {
