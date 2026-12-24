@@ -24,6 +24,20 @@ window.checkRetry = (part = 0, parts = 3, secs = 200) => {
   }
   o.endTitle = $('rTitle').textContent; $('rBack').click(); o.backShows = document.querySelectorAll('#rList article').length === first && $('rBack').hidden; $('rDone').click(); return o;
 };
+// Pausing, opening Settings or Wheel setup and resuming must not move the picture at all, in any camera.
+window.checkStill = async () => {
+  const S = W.input.settings, out = {}, C = W.world.camera, b = W.input.profile.buttons.pause, press = () => { sim.fake.buttons[b] = { pressed: true, value: 1 }; sim.tick(1); sim.fake.buttons[b] = { pressed: false, value: 0 }; };
+  const see = () => { C.updateMatrixWorld(true); return [...C.matrixWorld.elements, ...C.projectionMatrix.elements]; }, gap = (a, c) => Math.max(...a.map((v, i) => Math.abs(v - c[i])));
+  S.city = 'town'; S.traffic = '0'; S.dest = 'none';
+  for (let m = 0; m < 8; m++) {
+    $('bHome').click(); await W.startFree(true); W.world.mode = m; sim.rest(); sim.fake.axes[2] = -0.2; sim.tick(150); sim.fake.axes[0] = -0.12; sim.tick(25);
+    const v = W.car.speed, a = see(); let worst = 0; const look = (n = 20) => { sim.tick(n); worst = Math.max(worst, gap(a, see())); };
+    press(); if (W.mode !== 'menu') { out[m] = 'did not pause'; continue; } look(); sim.fake.axes[0] = 0.4; look(); // turning the wheel while paused
+    $('bOpts2').click(); look(); $('oDone').click(); look(); $('bSetup2').click(); look(); $('sDone').click(); look(); $('bDrive').click(); look(60); // and the countdown
+    out[m] = v > 2 && worst < 1e-6 ? 'ok' : `moved ${worst.toFixed(4)} at ${v.toFixed(1)} m/s`;
+  }
+  sim.rest(); $('bHome').click(); return out;
+};
 window.checkComfort = async () => {
   const S = W.input.settings, r = {}, ok = (n, v) => { r[n] = v ? 'ok' : 'FAILED'; }, set = (id, v, e = 'change') => { $(id).value = v; $(id).dispatchEvent(new Event(e)); };
   S.city = 'town'; S.dest = 'none'; S.spots = {}; set('fStart', 'last'); $('bHome').click(); $('bFree').click(); ok('no choice of start before the first drive', $('fStartRow').hidden);

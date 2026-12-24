@@ -87,7 +87,7 @@ function confirmed(b, text) {
   if (game !== 'test' || exam.time < 20 || sure === b) { unsure(); return true; }
   unsure(); sure = b; b.dataset.text = b.textContent; b.textContent = text; return false;
 }
-function frameView() { world.frameForMenu(shown != null || mode === 'menu' || mode === 'settings'); }
+function frameView() { world.frameForMenu(shown != null); } // only the home screen's car makes room for the menu: shifting the view of a paused drive made the player feel sick
 // The home screen: the same car, standing in an empty avenue.
 function goHome(note = '') {
   keepSpot();
