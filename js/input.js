@@ -320,6 +320,8 @@ export class Input {
       if (Math.abs(this.pad.axes[9]) > 1.01 && this.pad.mapping !== 'standard') this.hat = true;
       const hat = isG29(this.pad.id) || this.hat ? this.pad.axes[9] : null, b = this.pad.mapping === 'standard' ? this.pad.buttons : null;
       [['navUp', -1, 12], ['navRight', -3 / 7, 15], ['navDown', 1 / 7, 13], ['navLeft', 5 / 7, 14]].forEach(([n, v, i]) => { now[n] = b ? !!b[i]?.pressed : hat != null && Math.abs(hat - v) < 0.06; });
+      // While driving, the D-pad is under the left thumb: look left and right, headlights, wipers. On a gamepad it is the indicators.
+      if (this.capture && hat != null && !b) for (const [to, from] of [['lookLeft', 'navLeft'], ['lookRight', 'navRight'], ['lights', 'navUp'], ['wipers', 'navDown']]) now[to] ||= now[from];
       // The G29's red dial: one short press per click, 21 to the right and 22 to the left, 23 in the centre. A click can bounce into the other direction.
       if (isG29(this.pad.id)) for (const [n, i] of [['dialRight', 21], ['dialLeft', 22], ['dialPress', 23]]) now[n] = !!this.pad.buttons[i]?.pressed && (i === 23 || !Object.values(p.buttons).includes(i));
       if (now.dialRight && now.dialLeft) { now.dialRight = !!this.held.dialRight; now.dialLeft = !!this.held.dialLeft; }

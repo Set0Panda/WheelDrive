@@ -37,19 +37,24 @@ The home screen starts on the mode you played last. Resuming while the car is mo
 |---|---|---|
 | Steer, throttle, brake | wheel and pedals | arrows or WASD |
 | Pause / resume | Options | Esc |
-| Shift up / down | right / left paddle | E / Q |
+| Leave P (Automatic) | hold the brake, then right paddle for D, left for R | E / Q |
+| D to R (Automatic) | stop, keep the brake on, hold the left paddle | Q |
+| R to D (Automatic) | stop, then right paddle | E |
+| Shift up / down (manual gears) | right / left paddle | E / Q |
 | Handbrake / P (press once when stopped) | Cross | Space |
 | Next / previous camera | Triangle | C / V, or 1 to 4 |
 | Back to the road | Circle | T |
 | Restart / mute | – | R / M |
-| Indicators left / right | L2 / R2 | Z / X |
-| Hazard lights | L2 + R2 together | H |
-| Headlights / wipers | Square / Share | L / K |
-| Look left / right | L3 / R3 | F / G |
+| Indicators left / right | left / right paddle in Automatic, or L2 / R2 | Z / X |
+| Hazard lights | both paddles, or L2 + R2 together | H |
+| Headlights / wipers | D-pad up / down, or Square / Share | L / K |
+| Look left / right | D-pad left / right, or L3 / R3 | F / G |
 | Repeat the examiner's or satnav's instruction | turn or press the red dial | N |
 | Volume down / up | - / + | - / = |
 
 **Gears** (Settings): *Automatic* is the default and needs only throttle and brake, no gear stick or clutch. It behaves like a real automatic: the display shows P, R or D. You start in P: **hold the brake and pull the right paddle for D, or the left for R**. The car then creeps at walking pace when you let go of the brake, so hold the brake at a red light. If you would rather it stayed still, turn creeping off in Settings. To park, stop and press the handbrake for P. In reverse the centre screen in the cockpit shows a rear camera. *Paddles* and *H-pattern shifter* are the manual options.
+
+**Paddles in Automatic** (Settings): by default they are the indicators, as they are the easiest thing to reach while steering. Choose *Drive and reverse only* to keep them for gears.
 
 **City steering** (Settings): *Light* is the default and needs little turning to park, then firms up with speed. *Medium* and *Like a real car* need more.
 
@@ -121,7 +126,7 @@ Choose *Practice* (a line under the examiner says what to do next, and each mist
 
 You fail with 1 eliminatoria, 2 deficientes, 1 deficiente and 5 leves, or 10 leves. Severities follow the DGT's *Criterios de calificación* (September 2019) and each fault in the report shows its section number. Check with your driving school for anything newer.
 
-**To park:** pass the free space, stop, pull the left paddle (Q) for reverse, back in, then press the handbrake.
+**To park:** pass the free space, stop, keep the brake on and hold the left paddle for a moment (Q) for reverse, back in, then press the handbrake.
 
 **Hazards:** cyclists and e-scooters (*patinetes*) share the lane, children run out after a ball or a dog, doors open on parked cars, parked cars pull out, delivery vans block the lane and city buses call at their stops. To pass a van or a stopped bus, indicate left and go round when nobody is coming. There is always time to stop if you react and keep to the limit. Passing a cyclist or e-scooter with less than 1.5 m to spare is a *deficiente*, dangerously close or hitting anyone is an *eliminatoria* (sections 4.3 and 15.1; the exact distances for each are this game's choice). You may cross the centre line to pass one when nothing is coming. In free drive, *Hazards* can be none, some or lots.
 

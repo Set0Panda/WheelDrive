@@ -1,4 +1,4 @@
-import { Input, buttonName, isG29 } from './input.js';
+import { Input, buttonName, defaultProfile, isG29 } from './input.js';
 import { Car } from './physics.js';
 import { World, CAMS } from './world.js';
 import { Sound, prepare } from './audio.js';
@@ -74,6 +74,7 @@ function setMode(m) {
     $(last).focus({ preventScroll: true });
   }
   if (m === 'setup') $('sDone').focus({ preventScroll: true });
+  if (m === 'settings') listKeys();
   if (m === 'settings') $('oGear').focus({ preventScroll: true });
   if (m === 'drive') document.activeElement?.blur();
 }
@@ -158,6 +159,8 @@ function place() { const R = realms[here]; traffic.grip = GRIP[scene.sky] || 1; 
 function setCam(m) { if (m != null) world.mode = m; if (world.mode !== 5) S.cams.town = world.mode; input.save(); world.snapCamera(); say(CAMS[world.mode], 1.2); }
 
 const KEYS = { shiftUp: 'E', shiftDown: 'Q', handbrake: 'Space', indLeft: 'Z', indRight: 'X', lookLeft: 'F', lookRight: 'G', lights: 'L', wipers: 'K', camera: 'C', reset: 'T', pause: 'Esc', repeat: 'N', volUp: '=', volDown: '-' }; // for anything the wheel has no button for
+let pull = 0, indWas = 0; // how long the left paddle has been held, and the indicator before that
+const stalk = () => input.pad && gears() === 'auto' && S.paddles !== 'gears';
 const leaveP = () => `You are in P. Hold the brake, then ${/paddle/.test(button('shiftUp')) ? 'pull the' : 'press'} ${button('shiftUp')} for D.`;
 function showHud() {
   const t = game === 'test';
@@ -209,9 +212,20 @@ function changeSky(k) {
   if (mode !== 'menu' || game !== 'free') return; const was = scene, on = [beams, wipers]; conditions(); scene = { ...was, [k]: scene[k] };
   const n = exam.needs = needs(scene), auto = S.scene.lamps === 'auto'; [beams, wipers] = auto ? [n.lights, n.wipers] : on; traffic.grip = GRIP[scene.sky] || 1; world.weather.set(scene);
 }
+// Every control as it is set up right now: what it does, on the wheel, on the keyboard.
+const plainG29 = { id: 'G29', mapping: '', axes: Array(10).fill(0), buttons: [] };
 function listKeys() {
-  const row = (t, k) => { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = t; b.textContent = k; return [a, b]; }, two = (a, b) => `${button(a)} / ${button(b)}`, auto = gears() === 'auto';
-  $('mKeyList').replaceChildren(...[auto ? ['Drive / reverse', two('shiftUp', 'shiftDown')] : ['Shift up / down', two('shiftUp', 'shiftDown')], [auto ? 'Park (P)' : 'Handbrake', button('handbrake')], ['Indicators', two('indLeft', 'indRight')], ['Hazard lights', input.pad ? 'both indicators together' : 'H'], ['Look left / right', two('lookLeft', 'lookRight')], ['Headlights / wipers', two('lights', 'wipers')], ['Change camera', button('camera')], ['Repeat the instruction', input.pad && isG29(input.pad.id) && input.profile.buttons.repeat === 23 ? 'turn or press the red dial' : button('repeat')], ['Volume down / up', two('volDown', 'volUp')], ['Back to the road', button('reset')]].flatMap(([t, k]) => row(t, k)));
+  const pad = input.pad || plainG29, b = (input.pad ? input.profile : defaultProfile(plainG29)).buttons, g29 = isG29(pad.id), auto = gears() === 'auto', st = auto && S.paddles !== 'gears';
+  const n = (k) => (b[k] == null ? '' : buttonName(pad, b[k]).replace(/^(Right|Left)/, (w) => w.toLowerCase())), any = (...l) => l.filter(Boolean).join(', or ') || 'not set', two = (x, y) => (n(x) && n(y) ? `${n(x)} / ${n(y)}` : ''), d = (t) => (g29 ? t : '');
+  const rows = [
+    ...(auto ? [['Leave P', `hold the brake, then ${n('shiftUp')} for D, ${n('shiftDown')} for R`, 'E for D, Q for R'], ['D to R', st ? `stop, keep the brake on, hold the ${n('shiftDown')}` : `stop, then ${n('shiftDown')}`, 'Q'], ['R to D', `stop, then ${n('shiftUp')}`, 'E']] : [['Shift down / up', any(two('shiftDown', 'shiftUp')), 'Q / E']]),
+    [auto ? 'Park (P)' : 'Handbrake', any(n('handbrake')), 'Space'], ['Indicators', any(st && two('shiftDown', 'shiftUp'), two('indLeft', 'indRight')), 'Z / X'], ['Hazard lights', st ? 'both paddles together' : 'both indicators together', 'H'],
+    ['Look left / right', any(d('D-pad left / right'), two('lookLeft', 'lookRight')), 'F / G'], ['Headlights', any(d('D-pad up'), n('lights')), 'L'], ['Wipers', any(d('D-pad down'), n('wipers')), 'K'], ['Change camera', any(n('camera')), 'C / V, or 1 to 4'],
+    ['Repeat the instruction', any(g29 && b.repeat === 23 ? 'turn or press the red dial' : n('repeat')), 'N'], ['Volume down / up', any(two('volDown', 'volUp')), '- / ='], ['Back to the road', any(n('reset')), 'T'], ['Pause', any(n('pause')), 'Esc']];
+  const el = (t, x) => { const e = document.createElement(t); e.textContent = x; return e; };
+  $('mKeyList').replaceChildren(...rows.flatMap(([t, w, k]) => [el('dt', t), el('dd', input.pad ? w : k)]));
+  $('oKeyRows').replaceChildren(...[['Steer, throttle, brake', 'wheel and pedals', 'arrows or WASD'], ...rows, ['Restart / mute', '', 'R / M']].map((r) => { const tr = document.createElement('tr'); tr.append(...r.map((x) => el('td', x))); return tr; }));
+  $('oKeyHead').textContent = g29 ? 'G29' : 'Your wheel';
 }
 const SEV = { E: 'Eliminatoria', D: 'Deficiente', L: 'Leve' };
 exam.onFault = (f) => {
@@ -257,11 +271,11 @@ function practise(b, id, text) { b.hidden = !id; if (!id) return; b.textContent 
 function showMode() { const L = LESSONS[S.test.mode], did = lessons(); for (const o of $('tLessons').children) o.textContent = `${did[o.value] ? '✓ ' : ''}${LESSONS[o.value].name}`; $('tMode').value = S.test.mode; $('tMinRow').hidden = !!L; $('tNote').hidden = !L; if (L) { const n = lessons()[S.test.mode]; $('tNote').textContent = `The examiner keeps bringing you back to the same skill until you have done ${L.goal} without a mistake. Mistakes here do not count towards your test results.${n ? ` You have finished this lesson ${n === 1 ? 'once' : `${n} times`}.` : ''}`; } }
 function history() { try { const h = JSON.parse(localStorage.getItem(HIST)); return Array.isArray(h) ? h : []; } catch { return []; } }
 function button(k) { return !input.pad ? KEYS[k] : input.profile.buttons[k] == null ? `${KEYS[k]} on the keyboard` : buttonName(input.pad, input.profile.buttons[k]).replace(/^(Right|Left)/, (w) => w.toLowerCase()); }
-const keyNames = () => ({ ...(input.pad ? { lights: button('lights'), wipers: button('wipers'), left: button('indLeft'), right: button('indRight'), hand: button('handbrake'), up: button('shiftUp'), down: button('shiftDown') } : { lights: 'L', wipers: 'K', left: 'Z', right: 'X', hand: 'Space', up: 'E key', down: 'Q key' }), on: { lights: beams, wipers } });
+const keyNames = () => ({ ...(input.pad ? { lights: button('lights'), wipers: button('wipers'), left: stalk() ? button('shiftDown') : button('indLeft'), right: stalk() ? button('shiftUp') : button('indRight'), hold: stalk() && !hold, hand: button('handbrake'), up: button('shiftUp'), down: button('shiftDown') } : { lights: 'L', wipers: 'K', left: 'Z', right: 'X', hand: 'Space', up: 'E key', down: 'Q key' }), on: { lights: beams, wipers } });
 function openTest() {
   lampKeys();
   const auto = gears() === 'auto', p = input.pad && input.profile.buttons, n = button;
-  $('tKeys').textContent = (p ? `Indicators: ${n('indLeft')} and ${n('indRight')}. Look left and right: ${n('lookLeft')} and ${n('lookRight')}. Handbrake: ${n('handbrake')}.` : 'Indicators: Z and X. Look left and right: F and G. Handbrake: Space.') + (auto ? ' To reverse, stop and use the left paddle (Q); right paddle (E) for forward.' : ' You have manual gears selected; choose Automatic in Settings if you cannot use them.');
+  $('tKeys').textContent = (p ? `Indicators: ${stalk() ? `${n('shiftDown')} and ${n('shiftUp')}` : `${n('indLeft')} and ${n('indRight')}`}. Look left and right: ${isG29(input.pad.id) ? 'D-pad' : `${n('lookLeft')} and ${n('lookRight')}`}. Handbrake: ${n('handbrake')}.` : 'Indicators: Z and X. Look left and right: F and G. Handbrake: Space.') + (auto ? stalk() ? ` To reverse, stop with the brake on and hold the ${n('shiftDown')} for a moment; pull the ${n('shiftUp')} to go forward again.` : ' To reverse, stop and use the left paddle (Q); right paddle (E) for forward.' : ' You have manual gears selected; choose Automatic in Settings if you cannot use them.');
   const h = history(), by = {}; h.forEach((x) => x.ids?.forEach((i) => { by[i] = (by[i] || 0) + 1; }));
   const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([i, c]) => `${FAULTS[i]?.[2]} (${c})`);
   $('tHist').textContent = h.length ? `Last ${h.length} sessions: ${h.filter((x) => x.pass).length} passed.${top.length ? ` Most common mistakes: ${top.join(', ')}.` : ''}` : '';
@@ -362,9 +376,10 @@ $('oText').value = S.text; const textSize = () => document.body.classList.toggle
 const SEAT = { oSeatH: 'h', oSeatD: 'd', oView: 'view' }, seats = () => { for (const [id, k] of Object.entries(SEAT)) $(id).value = S.seat[k]; }; seats();
 for (const [id, k] of Object.entries(SEAT)) $(id).oninput = (e) => { S.seat[k] = +e.target.value; world.seatMoved = true; input.save(); };
 $('oSeat0').onclick = () => { Object.assign(S.seat, { h: 0, d: 0, view: 64 }); seats(); world.seatMoved = true; input.save(); };
+S.paddles ??= 'stalks'; $('oPaddles').value = S.paddles; $('oPaddles').onchange = (e) => { S.paddles = e.target.value; input.save(); listKeys(); };
 $('oGear').value = S.gearbox; $('oUnits').value = S.units; for (const k of ['own', 'around']) if (!(S[k] >= 0 && S[k] <= 1)) S[k] = 1;
 $('oVol').value = S.volume; $('oOwn').value = S.own; $('oAround').value = S.around; $('oAids').checked = S.aids; S.creep ??= true; for (const [id, k] of [['oPark', 'sensors'], ['oChime', 'chime']]) { S[k] ??= true; $(id).checked = S[k]; $(id).onchange = (e) => { S[k] = e.target.checked; input.save(); }; } $('oCreep').checked = S.creep; $('oCreep').onchange = (e) => { S.creep = e.target.checked; input.save(); };
-$('oGear').onchange = (e) => { S.gearbox = e.target.value; input.save(); };
+$('oGear').onchange = (e) => { S.gearbox = e.target.value; input.save(); listKeys(); };
 $('oUnits').onchange = (e) => { S.units = e.target.value; input.save(); };
 // Moving a slider plays a moment of what it controls, so the two can be balanced without driving off.
 let demo = null; const soundNote = () => { $('oMute').hidden = S.volume > 0; }; soundNote();
@@ -476,9 +491,13 @@ function tick(dt, now) {
       if (!exam.exam || game !== 'test') { lostT = 0; world.snapCamera(); }
     }
     // Automatic: as in a real one, P only lets go while the brake is pressed; then the paddles choose D or R.
+    // In D the paddles are the indicators, the easiest thing to reach while steering. Holding the left one, stopped with the brake on, gives R.
     const auto = gears() === 'auto', footOn = st.brake > 0.1; let locked = false;
+    const stalks = auto && S.paddles !== 'gears', wheelL = input.held.shiftDown, wheelR = input.held.shiftUp;
+    if (stalks && !hold && car.gear > 0 && wheelL && !wheelR && footOn && car.speed < 0.3) { const was = pull; pull += dt; if (was < 0.7 && pull >= 0.7) { car.shift(-1, 'auto'); exam.ind = indWas; for (const n of ['shiftDown', 'indLeft']) input.take(n); say('Reverse (R)', 1.5); } } else pull = 0;
+    for (const [n, d, to] of [['shiftUp', 1, 'indRight'], ['shiftDown', -1, 'indLeft']]) if (input.held[n] && input.pressed.has(n) && stalks && !hold && (car.gear > 0 || d < 0 || car.speed >= 2)) { input.take(n); indWas = exam.ind; input.pressed.add(to); }
     for (const [n, d] of [['shiftUp', 1], ['shiftDown', -1]]) if (input.take(n)) { if (auto && hold) { if (footOn) { hold = false; car.shift(d, gears()); } else locked = true; } else car.shift(d, gears()); }
-    if (input.held.indLeft && input.held.indRight && (input.pressed.has('indLeft') || input.pressed.has('indRight')) || input.pressed.has('hazard')) { // both stalks together, or H
+    if ((input.held.indLeft && input.held.indRight || stalks && !hold && wheelL && wheelR) && (input.pressed.has('indLeft') || input.pressed.has('indRight')) || input.pressed.has('hazard')) { // both stalks together, or H
       for (const n of ['indLeft', 'indRight', 'hazard']) input.take(n); { hazard = !hazard; exam.ind = 0; }
     }
     if (['repeat', 'dialRight', 'dialLeft'].map((n) => input.take(n)).some(Boolean)) repeat();
@@ -545,4 +564,4 @@ ffb.restore().catch(() => {}); prepare();
 setTimeout(() => { goHome(); tick(0, 0); world.render(); $('boot').hidden = true; try { sessionStorage.removeItem('wheeldrive.retry'); } catch { /* storage blocked */ } prev = performance.now(); requestAnimationFrame(frame); }, 60); // let the title appear before the town is built; a timer, because a tab in the background draws no frames
 
 // Handy from the console, and used for testing.
-window.wheeldrive = { get hold() { return hold; }, car, input, world, sound, ffb, setup, exam, get town() { return town; }, get traffic() { return traffic; }, get free() { return free; }, get gps() { return gps; }, get crash() { return crash; }, realms, startFree, startTest, tick, pace, get game() { return game; }, get mode() { return mode; } };
+window.wheeldrive = { get hold() { return hold; }, get hazard() { return hazard; }, lamps: () => [beams, wipers], car, input, world, sound, ffb, setup, exam, get town() { return town; }, get traffic() { return traffic; }, get free() { return free; }, get gps() { return gps; }, get crash() { return crash; }, realms, startFree, startTest, tick, pace, get game() { return game; }, get mode() { return mode; } };

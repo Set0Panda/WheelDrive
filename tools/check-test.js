@@ -84,7 +84,7 @@ window.parkBot = () => {
   c.x = T.point(e, g.sense, g.s + 6.2, 1.75).x; c.z = T.point(e, g.sense, g.s + 6.2, 1.75).z; c.psi = psi0; c.vx = c.vy = c.r = 0;
   const back = (steer) => { f.axes[0] = steer; pedal(c.speed < 0.9 ? 0.22 : 0, c.speed > 1.15 ? 0.15 : 0); };
   TR.cars = TR.cars.filter((o) => Math.hypot(o.x - c.x, o.z - c.z) > 40);
-  pedal(0, 0.4); go(0.5, () => false); press('shiftDown');
+  pedal(0, 0.4); go(0.5, () => false); { const b = f.buttons[W.input.profile.buttons.shiftDown]; b.pressed = true; b.value = 1; go(0.9, () => false); b.pressed = false; b.value = 0; } // held: in D a short pull is the left indicator
   const R = 2.56 / Math.tan(Math.PI / 6), d = e.hw - 1.12 - 1.75, th = Math.acos(1 - d / (2 * R));
   go(15, () => { back(1); return Math.abs(wrap(c.psi - psi0)) > th; }); go(15, () => { back(-1); return Math.abs(wrap(c.psi - psi0)) < 0.03; });
   pedal(0, 0.6); f.axes[0] = 0; go(1, () => c.speed < 0.02); go(0.3, () => false);

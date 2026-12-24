@@ -127,7 +127,7 @@ export class Exam {
     }
     if (this.phase === 'park') {
       const past = w.s - this.gap.s;
-      if (car.gear > 0 && this.reversed < 0.5) return past < 4 ? `Free space ${past < -8 ? 'ahead' : 'beside you'}. Drive slowly past it, close to the parked cars.` : v > 0.2 ? 'Stop here, next to the car in front of the space.' : `Pull the ${k.down} for reverse (R).`;
+      if (car.gear > 0 && this.reversed < 0.5) return past < 4 ? `Free space ${past < -8 ? 'ahead' : 'beside you'}. Drive slowly past it, close to the parked cars.` : v > 0.2 ? 'Stop here, next to the car in front of the space.' : k.hold ? `Keep the brake on and hold the ${k.down} for a moment for reverse (R).` : `Pull the ${k.down} for reverse (R).`;
       return `Reverse in slowly. Straight and near the kerb? Stop and press the handbrake (${k.hand}).`;
     }
     if (car.gear < 0) return `You are in reverse. Stop, then pull the ${k.up} for D.`;
