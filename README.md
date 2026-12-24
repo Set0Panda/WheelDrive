@@ -1,6 +1,6 @@
 # WheelDrive
 
-**[Play it in your browser](https://claude.ai/artifact/7jr2QHzBXVxMoMJ9DBoSH2)** with a steering wheel or the keyboard.
+**[Play it in your browser](https://set0panda.github.io/WheelDrive/)** with a steering wheel or the keyboard.
 
 A 3D driving simulator for a steering wheel, made for a Logitech G29, with three modes:
 
