@@ -1,0 +1,328 @@
+import { Input, isG29 } from './input.js';
+import { Car } from './physics.js';
+import { RACERS, SPECS } from './specs.js';
+import { Track, LapTimer, fmt } from './track.js';
+import { World, CAMS } from './world.js';
+import { Sound } from './audio.js';
+import { ForceFeedback } from './ffb.js';
+import { Setup } from './setup.js';
+import { Town } from './town.js';
+import { Traffic, NORMAL } from './traffic.js';
+import { FreeDrive } from './free.js';
+import { TownView } from './townview.js';
+import { Exam, FAULTS, verdict } from './exam.js';
+import { speak, hush, hasSpanish } from './voice.js';
+
+const $ = (id) => document.getElementById(id);
+const track = new Track(), input = new Input(), car = new Car(track), timer = new LapTimer(track);
+const S = input.settings, sound = new Sound(), ffb = new ForceFeedback(input.settings.ffb), setup = new Setup(input, ffb);
+S.test = { mode: 'practice', min: '4', en: true, voice: true, hints: true, ...S.test };
+const town = new Town(), roads = town.asTrack(), traffic = new Traffic(town), exam = new Exam(town, traffic), free = new FreeDrive(town, traffic, exam);
+const HIST = 'wheeldrive.tests.v1';
+let game = null, faultT = 0; // game: null, 'lap', 'test' or 'free'
+const inTown = () => game === 'test' || game === 'free';
+const STEP = 1 / 240;
+let hold = false, hazard = false, blinkOn = false, hintT = 0; // parking brake latched, hazard lights on, indicator phase
+let shown = null, back = 'home', blinkT = 0, grid = 0; // grid: seconds until the start lights go out; shown: seconds on the home screen (null while a drive is on), where Done returns to, indicator clock
+let world, mode = 'boot', acc = 0, msgT = 0, muted = false, wrongT = 0;
+
+try { world = new World($('view'), track); } catch (e) {
+  $('boot').hidden = true; $('home').hidden = false; $('homeNote').textContent = 'This browser could not start 3D graphics (WebGL). Turn on hardware acceleration, or try Chrome or Edge.';
+  $('bTest').disabled = $('bFree').disabled = $('bLap').disabled = true; throw e;
+}
+
+function say(text, secs = 2.5) { $('msg').textContent = text; msgT = secs; }
+
+const PANELS = ['home', 'garage', 'menu', 'settings', 'setup', 'test', 'report'];
+function setMode(m) {
+  if ((m === 'setup' || m === 'settings') && (mode === 'home' || mode === 'menu')) back = mode;
+  mode = m; input.capture = m === 'drive'; input.pressed.clear();
+  for (const p of PANELS) $(p).hidden = m !== p;
+  $('hud').hidden = m !== 'drive';
+  frameView();
+  if (m !== 'drive') { ffb.stop(); hush(); }
+  if (m === 'setup') setup.open();
+  if (m === 'menu') {
+    $('bEnd').hidden = game !== 'test'; $('bCars').hidden = game !== 'lap'; $('bDrive').focus({ preventScroll: true });
+  }
+  if (m === 'home') {
+    const h = history(), ok = h.filter((x) => x.pass).length;
+    $('hTest').textContent = h.length ? `Passed ${ok} of your last ${h.length} session${h.length === 1 ? '' : 's'}` : 'Town traffic, an examiner and DGT marking';
+    $('hLap').textContent = 'Formula car or rally car, against the clock';
+    $('bTest').focus({ preventScroll: true });
+  }
+  if (m === 'setup') $('sDone').focus({ preventScroll: true });
+  if (m === 'settings') $('oGear').focus({ preventScroll: true });
+  if (m === 'drive') document.activeElement?.blur();
+}
+function frameView() { world.frameForMenu(shown != null || mode === 'menu' || mode === 'settings'); }
+// The home screen: the same car, standing in an empty avenue.
+function goHome(note = '') {
+  game = null; useCar('road'); hold = hazard = false; exam.ind = 0; shown = 0; place('town');
+  const e = town.edges.find((q) => q.id === 'A1B1'); putCar(town.point(e, 1, e.len * 0.45, town.laneLat(e, 0))); traffic.count = 0; traffic.reset(car);
+  $('homeNote').textContent = note; setMode('home');
+}
+function useCar(id) { car.spec = SPECS[id]; world.setCar(id === 'road' ? 'school' : id); if (id !== 'road') timer.use(id); }
+// Choosing a circuit car: moving to a card shows that car on the grid.
+S.racer = RACERS[S.racer] ? S.racer : 'f1';
+function preview(id) { S.racer = id; useCar(id); car.track = track; car.reset(track.length - 14); for (const b of $('cars').children) b.classList.toggle('primary', b.dataset.car === id); }
+function openGarage() {
+  game = null; hold = hazard = false; exam.ind = 0; shown ??= 0; place('circuit');
+  $('cars').replaceChildren(...Object.entries(RACERS).map(([id, c]) => {
+    const el = (t, x) => { const e = document.createElement(t); if (x) e.textContent = x; return e; }, b = el('button', c.name); b.className = 'big'; b.dataset.car = id;
+    timer.use(id); b.append(el('small', timer.best ? `${c.line} Best lap ${fmt(timer.best.time)}.` : c.line));
+    for (const k in c.stats) { const r = el('span'), i = el('i'); r.className = 'stat'; i.style.setProperty('--v', `${c.stats[k] * 100}%`); r.append(k, i); b.append(r); }
+    b.onpointerenter = () => b.focus({ preventScroll: true }); b.onclick = () => { S.racer = id; input.save(); startLap(); }; return b;
+  }));
+  preview(S.racer); setMode('garage'); [...$('cars').children].find((b) => b.dataset.car === S.racer).focus({ preventScroll: true });
+}
+function leave() { if (mode === 'garage') { goHome(); return; } if (mode === 'setup' && setup.job) return; if (mode === 'test' || mode === 'report') { if (shown == null) goHome(); else setMode('home'); } else if (back === 'menu' && game) setMode('menu'); else setMode('home'); }
+function resume() { sound.start(); showHud(); input.gasFree = false; $('menuNote').textContent = ''; setMode('drive'); }
+function pause(note = '') { $('menuNote').textContent = note; setMode('menu'); }
+function restart() { if (game === 'test') startTest(); else if (game === 'free') startFree(); else startLap(); }
+function place(p) { world.setPlace(p, p === 'town' && !world.town ? new TownView(town, traffic) : undefined); world.mode = S.cams[p] ?? world.mode; world.snapCamera(); if (world.town) world.town.nearT = 0; }
+function setCam(m) { if (m != null) world.mode = m; S.cams[world.place] = world.mode; input.save(); world.snapCamera(); say(CAMS[world.mode], 1.2); }
+
+function showHud() {
+  const t = game === 'test';
+  document.querySelector('.times').hidden = game !== 'lap'; $('map').hidden = t; $('exam').hidden = $('xHint').hidden = !t; $('xBar').hidden = game === 'lap'; $('xTime').hidden = $('xCount').hidden = !t; $('xLimit').hidden = false; $('xHint').textContent = ''; $('prnd').hidden = !inTown() || S.gearbox !== 'auto'; $('xFault').hidden = true;
+}
+function startLap() {
+  game = 'lap'; shown = null; exam.ind = 0; useCar(S.racer); grid = 3.8; input.roadCar = false; car.track = track; place('circuit');
+  car.reset(track.length - 14); timer.reset(); world.snapCamera(); acc = 0; showHud(); say(''); resume();
+}
+
+// ---- the driving test
+function putCar(p) { car.track = roads; car.reset(0); Object.assign(car, { x: p.x, z: p.z, psi: p.psi, y: 0, v: 0 }); car.loc = roads.locate(p.x, p.z); hold = true; }
+function startTest() {
+  game = 'test'; shown = null; useCar('road'); input.roadCar = true;
+  place('town'); traffic.count = NORMAL; // a test always has the same traffic
+  resume(); car.track = roads;
+  exam.start(car, { exam: S.test.mode === 'exam', minutes: +S.test.min });
+  putCar(exam.safe); traffic.reset(car); world.snapCamera(); acc = 0; showHud(); say('');
+}
+function startFree() {
+  game = 'free'; shown = null; useCar('road'); input.roadCar = true; place('town'); traffic.count = +S.traffic;
+  free.start(car); putCar(free.safe); traffic.reset(car); world.snapCamera(); acc = 0; showHud(); resume(); say('Drive wherever you like. The throttle releases the handbrake.', 4);
+}
+const ICON = { up: 'M27 50V12M14 25 27 11l13 14', left: 'M40 50V24H14M25 12 13 24l12 12', right: 'M14 50V24h26M29 12l12 12-12 12', ring: 'M27 52V41M27 41a14 14 0 1 1 13-9M34 34l7-3 3 8', park: 'M18 50V8h12a11 11 0 0 1 0 23H18' };
+exam.onSay = (es, en, icon) => {
+  $('xEs').textContent = es; $('xEn').textContent = S.test.en ? en : '';
+  $('xIcon').innerHTML = icon ? `<svg viewBox="0 0 54 60"><path d="${ICON[icon]}" fill="none" stroke="#f4c81d" stroke-width="7"/></svg>` : '';
+  if (S.test.voice && !muted) speak(es, S.volume);
+};
+const SEV = { E: 'Eliminatoria', D: 'Deficiente', L: 'Leve' };
+exam.onFault = (f) => {
+  if (exam.exam) return;
+  const b = document.createElement('b'); b.textContent = `${SEV[f.sev]}: ${f.en}`; $('xFault').replaceChildren(b, f.tip); $('xFault').className = f.sev; $('xFault').hidden = false; faultT = 6;
+};
+exam.onEnd = (why, v) => {
+  const test = exam.exam, done = why === 'end' || why === 'fail', el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  $('rTitle').textContent = !done ? 'Session ended early' : v.pass ? 'Apto: you would pass' : 'No apto: you would fail';
+  const seen = exam.looks[1] ? ` You used the look buttons before ${exam.looks[0]} of ${exam.looks[1]} manoeuvres; this is a tip, not a fault, because the game cannot see your eyes.` : '';
+  $('rSum').textContent = `${v.E} eliminatoria${v.E === 1 ? '' : 's'}, ${v.D} deficiente${v.D === 1 ? '' : 's'}, ${v.L} leve${v.L === 1 ? '' : 's'} in ${clock(exam.time)} and ${(exam.dist / 1000).toFixed(1)} km.${seen}`;
+  $('rList').replaceChildren(...(exam.faults.length ? exam.faults.map((f) => { const a = el('article', f.sev), d = el('div'); d.append(el('b', '', f.es), el('p', '', `${f.en}. ${f.tip}`), el('p', '', `DGT criteria ${f.ref}`)); a.append(el('span', 'sev', SEV[f.sev]), d, el('time', '', clock(f.t))); return a; }) : [el('p', '', 'No faults recorded.')]));
+  if (done) { const h = history(); h.push({ d: Date.now(), test, min: S.test.min, pass: v.pass, n: [v.E, v.D, v.L], ids: exam.faults.map((f) => f.id) }); try { localStorage.setItem(HIST, JSON.stringify(h.slice(-20))); } catch { /* private mode */ } }
+  game = null; setMode('report'); $('rDone').focus();
+  if (S.test.voice && !muted && done) speak(v.pass ? 'Enhorabuena, está usted apto.' : 'Lo siento, no apto.', S.volume);
+};
+const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+function history() { try { const h = JSON.parse(localStorage.getItem(HIST)); return Array.isArray(h) ? h : []; } catch { return []; } }
+function button(k) { const p = input.pad && input.profile.buttons; return p?.[k] == null ? 'not set' : isG29(input.pad.id) ? { 7: 'L2', 6: 'R2', 11: 'L3', 10: 'R3', 0: 'Cross', 2: 'Circle', 4: 'right paddle', 5: 'left paddle' }[p[k]] || `button ${p[k]}` : `button ${p[k]}`; }
+const keyNames = () => (input.pad ? { left: button('indLeft'), right: button('indRight'), hand: button('handbrake'), up: button('shiftUp'), down: button('shiftDown') } : { left: 'Z', right: 'X', hand: 'Space', up: 'E key', down: 'Q key' });
+function openTest() {
+  const auto = S.gearbox === 'auto', p = input.pad && input.profile.buttons, n = button;
+  $('tKeys').textContent = (p ? `Indicators: ${n('indLeft')} and ${n('indRight')}. Look left and right: ${n('lookLeft')} and ${n('lookRight')}. Handbrake: ${n('handbrake')}.` : 'Indicators: Z and X. Look left and right: F and G. Handbrake: Space.') + (auto ? ' To reverse, stop and use the left paddle (Q); right paddle (E) for forward.' : ' You have manual gears selected; choose Automatic in the menu if you cannot use them.');
+  const h = history(), by = {}; h.forEach((x) => x.ids?.forEach((i) => { by[i] = (by[i] || 0) + 1; }));
+  const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([i, c]) => `${FAULTS[i]?.[2]} (${c})`);
+  $('tHist').textContent = h.length ? `Last ${h.length} sessions: ${h.filter((x) => x.pass).length} passed.${top.length ? ` Most common mistakes: ${top.join(', ')}.` : ''}` : '';
+  setMode('test'); $('tGo').focus({ preventScroll: true });
+}
+
+function freeStep(dt, st) {
+  if (input.take('indLeft')) exam.setInd(-1);
+  if (input.take('indRight')) exam.setInd(1);
+  car.v = car.speed; traffic.update(dt);
+  if (free.update(dt, st) === 'ped') say('Careful! Let the pedestrian cross.', 2);
+}
+function testStep(dt, st) {
+  if (input.take('indLeft')) exam.setInd(-1);
+  if (input.take('indRight')) exam.setInd(1);
+  car.v = car.speed; traffic.update(dt); exam.update(dt, st);
+  if (exam.done) return;
+  if (exam.crashed) { exam.crashed = false; putCar(exam.safe); if (exam.phase === 'park') exam.phase = 'drive'; exam.edgeKey = null; exam.entry = null; for (const c of traffic.cars) if (Math.hypot(c.x - car.x, c.z - car.z) < 12) traffic.spawn(c); world.snapCamera(); }
+}
+function testHud(dt) {
+  $('xTime').textContent = clock(exam.time);
+  const v = verdict(exam.faults); $('xCount').textContent = exam.exam ? 'Exam' : `${v.E} E, ${v.D} D, ${v.L} L`;
+  $('xLimit').hidden = exam.exam; $('xLimit').textContent = exam.limit;
+  if ((hintT -= dt) <= 0) { hintT = 0.25; $('xHint').textContent = exam.exam || !S.test.hints ? '' : exam.coach(keyNames(), car); }
+  if (faultT > 0 && (faultT -= dt) <= 0) $('xFault').hidden = true;
+}
+
+$('bDrive').onclick = resume;
+$('bTest').onclick = openTest;
+$('bLap').onclick = $('bCars').onclick = openGarage; $('gBack').onclick = leave;
+$('bFree').onclick = startFree;
+$('bRestart').onclick = restart;
+$('bEnd').onclick = () => exam.finish('quit');
+$('tGo').onclick = startTest; $('tBack').onclick = $('rDone').onclick = leave; $('rAgain').onclick = openTest;
+for (const [id, k] of [['tMode', 'mode'], ['tMin', 'min']]) { $(id).value = S.test[k]; $(id).onchange = (e) => { S.test[k] = e.target.value; input.save(); }; }
+for (const [id, k] of [['tEn', 'en'], ['tVoice', 'voice'], ['tHints', 'hints']]) { $(id).checked = S.test[k]; $(id).onchange = (e) => { S.test[k] = e.target.checked; input.save(); if (k === 'voice' && e.target.checked && !hasSpanish()) $('tKeys').textContent = 'No Spanish voice was found on this PC, so instructions will appear as text only.'; }; }
+$('bSetup').onclick = $('bSetup2').onclick = () => setMode('setup');
+$('bOpts').onclick = $('bOpts2').onclick = () => setMode('settings');
+$('sDone').onclick = $('oDone').onclick = leave; $('bHome').onclick = () => goHome();
+$('bFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+S.traffic ??= '15';
+for (const [id, k] of [['oSteer', 'citySteer'], ['oTraffic', 'traffic']]) { $(id).value = S[k]; $(id).onchange = (e) => { S[k] = e.target.value; input.save(); }; }
+S.gfx ??= 'high'; $('oGfx').value = S.gfx; world.setQuality(S.gfx === 'high'); $('oGfx').onchange = (e) => { S.gfx = e.target.value; world.setQuality(S.gfx === 'high'); input.save(); };
+$('oGear').value = S.gearbox; $('oUnits').value = S.units; $('oVol').value = S.volume; $('oAids').checked = S.aids;
+$('oGear').onchange = (e) => { S.gearbox = e.target.value; input.save(); };
+$('oUnits').onchange = (e) => { S.units = e.target.value; input.save(); };
+$('oVol').oninput = (e) => { S.volume = +e.target.value; muted = false; input.save(); };
+$('oAids').onchange = (e) => { S.aids = e.target.checked; input.save(); };
+addEventListener('resize', frameView);
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'drive') pause('Paused while you were away.'); });
+
+// ---- minimap: the outline is drawn once, the car every frame
+const map = $('map').getContext('2d'), base = document.createElement('canvas'); base.width = base.height = 360;
+const xs = track.p.map((p) => p.x), zs = track.p.map((p) => p.z);
+const x0 = Math.min(...xs), z0 = Math.min(...zs), span = Math.max(Math.max(...xs) - x0, Math.max(...zs) - z0), k = 310 / span;
+const ox = (360 - (Math.max(...xs) - x0) * k) / 2, oz = (360 - (Math.max(...zs) - z0) * k) / 2;
+const mx = (x) => 360 - (ox + (x - x0) * k), mz = (z) => 360 - (oz + (z - z0) * k);
+{
+  const g = base.getContext('2d'); g.lineJoin = 'round';
+  for (const [w, c] of [[15, '#14171acc'], [7, '#f4f2ec']]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); track.p.forEach((p) => g.lineTo(mx(p.x), mz(p.z))); g.closePath(); g.stroke(); }
+  const a = track.p[0]; g.save(); g.translate(mx(a.x), mz(a.z)); g.rotate(-a.psi); g.fillStyle = '#14171a'; g.fillRect(-11, -2.5, 22, 5); g.restore();
+}
+
+function hud(st) {
+  const f = Math.min(1, car.rpm / car.spec.redline);
+  const mph = S.units === 'mph' && game !== 'test'; // Spanish limits are in km/h, so the test always is
+  $('speed').textContent = Math.round(car.speed * (mph ? 2.23694 : 3.6)); $('unit').textContent = mph ? 'mph' : 'km/h';
+  const auto = inTown() && S.gearbox === 'auto', sel = hold ? 'P' : car.gear < 0 ? 'R' : 'D';
+  $('gear').textContent = auto ? sel : car.gear < 0 ? 'R' : car.gear || 'N';
+  if (auto) for (const el of $('prnd').children) el.className = el.textContent === sel ? 'on' : '';
+  $('aL').className = (hazard || exam.ind < 0) && blinkOn ? 'on' : ''; $('aR').className = (hazard || exam.ind > 0) && blinkOn ? 'on' : '';
+  $('hud').classList.toggle('inside', world.mode === 1 && !(game === 'lap' && S.racer === 'f1')); // the dashboard already shows speed, gear and arrows
+  $('rpm').style.transform = `scaleX(${f})`; $('rpm').className = f > 0.92 ? 'hot' : '';
+  if (inTown()) $('gmode').textContent = { auto: 'Automatic', paddles: 'Paddles', h: 'H-pattern' }[S.gearbox] + (muted ? ', muted' : '');
+  else $('gmode').textContent = { auto: 'Automatic', paddles: 'Paddles', h: 'H-pattern' }[S.gearbox] + (S.aids ? '' : ', aids off') + (muted ? ', muted' : '');
+  if (game === 'lap') {
+  $('tNow').textContent = timer.running ? fmt(timer.time) : '0:00.000';
+  const d = timer.delta; $('tDelta').textContent = d == null ? '' : `${d >= 0 ? '+' : '−'}${Math.abs(d).toFixed(2)}`; $('tDelta').className = `delta ${d >= 0 ? 'up' : 'dn'}`;
+  $('tLap').textContent = timer.lap || '–'; $('tLast').textContent = timer.last ? fmt(timer.last) : '–'; $('tBest').textContent = timer.best ? fmt(timer.best.time) : '–';
+  }
+  $('iSteer').style.left = `${50 + st.steer * 48}%`;
+  for (const [id, v] of [['iThr', st.throttle], ['iBrake', st.brake], ['iClutch', st.clutch]]) $(id).style.transform = `scaleY(${v})`;
+  if (game === 'test') return;
+  if (game === 'free') { free.drawMap(map); const w = town.where(car.x, car.z, car.psi); if (w.edge) $('xLimit').textContent = town.limitAt(w.edge, w.u); return; }
+  map.clearRect(0, 0, 360, 360); map.drawImage(base, 0, 0);
+  map.fillStyle = '#d4541a'; map.strokeStyle = '#fff'; map.lineWidth = 3; map.beginPath(); map.arc(mx(car.x), mz(car.z), 9, 0, 7); map.fill(); map.stroke();
+}
+
+function menuDevice() {
+  const pad = input.pad; let html, warn = false;
+  if (pad && input.ready) html = [isG29(pad.id) ? 'Logitech G29' : pad.id, ' connected. Options pauses and resumes.'];
+  else if (pad) { html = ['Your controller', ' needs assigning first: open Wheel setup.']; warn = true; }
+  else if (input.lost) { html = ['Wheel disconnected.', ' Plug it back in and it will be picked up again.']; warn = true; }
+  else if (input.blocked) { html = ['Steering wheels are blocked here.', ' The site showing this page does not allow them. The keyboard still works.']; warn = true; }
+  else html = ['No wheel yet.', ' Press any button on it so the browser can see it, or use the keyboard.'];
+  if (pad && input.ready && input.profile.buttons.pause == null) html[1] = ' connected.';
+  const t = html.join(''), help = pad && input.ready && input.profile.buttons.handbrake != null ? `On the wheel: paddles or D-pad to move, ${button('handbrake')} to select, ${button('reset')} to go back.` : '';
+  for (const el of document.querySelectorAll('#home .device, #menu .device')) if (el.textContent !== t) { const b = document.createElement('b'); b.textContent = html[0]; el.replaceChildren(b, html[1]); el.classList.toggle('warn', warn); }
+  for (const el of document.querySelectorAll('.padhelp')) if (el.textContent !== help) el.textContent = help;
+}
+
+// Menus from the wheel: move, change a setting, select, go back.
+function menuPad() {
+  const hit = (n) => input.pressed.has(n) && input.held[n], fire = (el) => { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }; // held: presses from the keyboard do not count
+  const step = (hit('navDown') || hit('shiftUp') ? 1 : 0) - (hit('navUp') || hit('shiftDown') ? 1 : 0), side = (hit('navRight') ? 1 : 0) - (hit('navLeft') ? 1 : 0), ok = hit('handbrake');
+  if (hit('reset') && mode !== 'home') { if (mode === 'menu') resume(); else leave(); return; }
+  if (!step && !side && !ok) return;
+  document.body.classList.add('pad');
+  const list = [...$(mode).querySelectorAll('button, select, input, summary')].filter((e) => !e.disabled && e.offsetParent), at = list.indexOf(document.activeElement), el = list[at];
+  const value = el?.tagName === 'SELECT' || el?.type === 'range';
+  if (step || (side && !value)) { const n = list[at < 0 ? 0 : (at + (step || side) + list.length) % list.length]; n?.focus(); n?.scrollIntoView({ block: 'nearest' }); return; }
+  if (!el) return;
+  if (el.tagName === 'SELECT') { el.selectedIndex = (el.selectedIndex + (side || 1) + el.options.length) % el.options.length; fire(el); }
+  else if (el.type === 'range') { if (side) { if (side > 0) el.stepUp(); else el.stepDown(); fire(el); } } else if (ok) el.click();
+}
+addEventListener('pointerdown', () => document.body.classList.remove('pad'));
+
+function tick(dt, now) {
+  const hadPad = !!input.pad, st = input.poll(dt, car.speed);
+  if (hadPad && input.lost && mode === 'drive' && input.usedWheel) pause('Paused because the wheel was unplugged.');
+  if (input.take('mute')) muted = !muted;
+
+  if (mode === 'drive') {
+    if (input.take('pause')) { input.pressed.clear(); pause(); return st; }
+    if (input.take('restart')) restart();
+    if (input.take('camera')) { world.cycle(1); setCam(); }
+    if (input.take('cameraBack')) { world.cycle(-1); setCam(); }
+    for (let i = 0; i < 8; i++) if (input.take('cam' + (i + 1))) setCam([1, 2, 4, 0, 3, 5, 6, 7][i]);
+    if (game === 'free' && input.take('reset')) { putCar(free.safe); free.last = null; world.snapCamera(); }
+    if (input.take('reset') && game === 'test') { if (!exam.exam) { putCar(exam.safe); exam.edgeKey = null; exam.entry = null; world.snapCamera(); } } else if (input.take('reset')) { const s = car.s, run = { ...timer }; car.reset(s); Object.assign(timer, run); world.snapCamera(); }
+    if (input.take('shiftUp')) car.shift(1, S.gearbox);
+    if (input.take('shiftDown')) car.shift(-1, S.gearbox);
+    if (input.held.indLeft && input.held.indRight && (input.pressed.has('indLeft') || input.pressed.has('indRight')) || input.pressed.has('hazard')) { // both stalks together, or H
+      for (const n of ['indLeft', 'indRight', 'hazard']) input.take(n); { hazard = !hazard; exam.ind = 0; }
+    }
+    if (inTown()) { // the parking brake stays on when pressed at a standstill, and the throttle releases it
+      const hb = input.take('handbrake'); if (hb && car.speed < 1.5) hold = !hold;
+      if (hold && st.throttle > 0.1 && !st.gasStuck) hold = false;
+      st.handbrake = car.speed < 1.5 ? +hold : st.handbrake;
+    } else {
+      input.take('handbrake'); hold = false; // on the circuit it only works while held
+      if (input.take('indLeft')) exam.setInd(-1); if (input.take('indRight')) exam.setInd(1); exam.cancelInd(st.steer);
+    }
+    blinkT = hazard || exam.ind ? blinkT + dt : 0; const lit = (hazard || exam.ind !== 0) && blinkT % 0.75 < 0.4; if (lit !== blinkOn) { blinkOn = lit; sound.tick(lit); }
+    const kb = st.kbBrake || st.kbThrottle || !input.pad;
+    if (st.gasStuck) say('The throttle reads as pressed. Lift your foot. If that does not help, open Wheel setup and press Invert next to Throttle.', 0.3);
+    if (S.gearbox === 'auto') st.clutch = 0; // automatic needs only throttle and brake
+    if (S.gearbox === 'h' && !st.hGear && st.throttle > 0.3 && car.speed < 1) say('In neutral. Pick a gear, or choose Automatic in the menu.', 0.5);
+    const c = { ...st, keyReverse: kb ? st.kbBrake : undefined, keyForward: st.kbThrottle };
+    if (game === 'lap' && grid > 0) { // on the grid: five red lights, then they all go out
+      grid -= dt; Object.assign(c, { throttle: 0, brake: 1, keyReverse: undefined }); const n = Math.min(5, Math.floor((3.8 - grid) / 0.6)); [...$('lights').children].forEach((e, i) => { e.className = i < n ? 'on' : ''; });
+      if (grid <= 0) say('Go!', 1.5);
+    }
+    $('lights').hidden = !(game === 'lap' && grid > 0);
+    const opt = inTown() ? { ...S, aids: true, power: 0.34, calm: true } : S;
+    acc = Math.min(acc + dt, 0.1);
+    while (acc >= STEP) {
+      acc -= STEP; car.step(STEP, c, opt);
+      if (inTown()) continue;
+      const ev = timer.update(car.s, STEP);
+      if (ev === 'lap') say(`Lap ${fmt(timer.last)}`, 4); else if (ev === 'best') say(`Best lap! ${fmt(timer.last)}`, 5);
+    }
+    if (game === 'free') freeStep(dt, st);
+    if (game === 'test') { testStep(dt, st); if (mode !== 'drive') return st; testHud(dt); }
+    wrongT = game === 'lap' && car.wrongWay && car.gear > 0 ? wrongT + dt : 0;
+    if (wrongT > 1) say('Wrong way', 0.3);
+    if ((msgT -= dt) <= 0) $('msg').textContent = '';
+    const buzz = (car.kerb * 0.25 + car.grass * 0.12) * Math.min(1, car.speed / 15) * Math.sin(now * 0.12);
+    ffb.update(car.align + buzz, S.ffb, now);
+    hud(st);
+  } else {
+    if (shown != null) shown += dt;
+    if (mode === 'setup') setup.update(dt, st); else { menuDevice(); menuPad(); }
+    const pick = mode === 'garage' && document.activeElement?.dataset.car; if (pick && pick !== S.racer) preview(pick);
+    if (mode !== 'drive' && input.take('pause')) { if (mode === 'menu') resume(); else if (mode !== 'home') leave(); }
+    input.pressed.clear();
+  }
+  sound.update(car, st.throttle, muted ? 0 : S.volume, mode === 'drive');
+  world.update(car, st, mode === 'drive' ? dt : 0, { units: game === 'test' ? 'kmh' : S.units, ind: exam.ind || 0, show: shown, blink: blinkOn, waiting: game === 'lap' && grid > 0, hazard, hold, auto: S.gearbox === 'auto', keySwap: !inTown() && S.gearbox === 'auto' && (st.kbBrake || st.kbThrottle || !input.pad) });
+  return st;
+}
+
+let prev = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, Math.max(0, (now - prev) / 1000)); prev = now;
+  tick(dt, now); world.render();
+  requestAnimationFrame(frame);
+}
+ffb.restore().catch(() => {});
+requestAnimationFrame(() => setTimeout(() => { goHome(); tick(0, 0); world.render(); $('boot').hidden = true; prev = performance.now(); requestAnimationFrame(frame); })); // let the title appear before the town is built
+
+// Handy from the console, and used for testing.
+window.wheeldrive = { track, car, timer, input, world, ffb, setup, town, traffic, exam, free, startFree, startTest, startLap, tick, get game() { return game; }, get mode() { return mode; } };

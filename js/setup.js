@@ -1,0 +1,150 @@
+// The wheel setup screen: assign by moving, see it live, tune the feel.
+import { AXES, BUTTONS, Detector, clamp, defaultProfile, isG29 } from './input.js';
+
+const $ = (id) => document.getElementById(id);
+const FEEL = [
+  ['range', 'Wheel rotation', 180, 1080, 10, (v) => `${v}°`, 'How far your wheel turns from stop to stop. A G29 is 900° unless G HUB limits it.'],
+  ['lock', 'Rotation for full lock', 120, 1080, 10, (v) => `${v}°`, 'Race circuit only: lower turns the car more sharply. For the city, use City steering in the menu.'],
+  ['linearity', 'Softness near centre', 1, 2.5, 0.05, (v) => (v === 1 ? 'off' : v.toFixed(2)), 'Raise it if the car feels twitchy on straights.'],
+  ['steerDz', 'Steering dead zone', 0, 0.2, 0.005, (v) => `${(v * 100).toFixed(1)}%`, 'Ignores small movements around the centre.'],
+  ['pedalDz', 'Pedal dead zone', 0, 0.25, 0.01, (v) => `${Math.round(v * 100)}%`, 'Ignored at both ends of the pedal travel.'],
+];
+const PROMPT = {
+  steer: 'Turn the wheel about a quarter turn to the LEFT.',
+  throttle: 'Press the THROTTLE all the way down, then let go.',
+  brake: 'Press the BRAKE all the way down, then let go.',
+  clutch: 'Press the CLUTCH all the way down, then let go. No clutch? Skip.',
+  shiftUp: 'Pull the paddle (or press the button) for SHIFT UP.',
+  shiftDown: 'Pull the paddle (or press the button) for SHIFT DOWN.',
+};
+
+export class Setup {
+  constructor(input, ffb) {
+    this.in = input; this.ffb = ffb; this.job = null; this.queue = []; this.built = null; this.devKey = '';
+    $('sDevice').onchange = (e) => { this.cancel(); input.chooseDevice(e.target.value); };
+    $('gStart').onclick = () => { this.queue = ['centre', 'steer', 'throttle', 'brake', ...(input.settings.gearbox === 'auto' ? [] : ['clutch']), 'shiftUp', 'shiftDown']; this.next(); };
+    $('gSkip').onclick = () => {
+      if (this.job === 'centre') { this.straight = [...this.in.pad.axes]; this.setCentre(); }
+      this.next();
+    };
+    $('gCancel').onclick = () => this.cancel();
+    $('sCentre').onclick = () => { this.setCentre(); this.say('Centre saved.'); };
+    $('sDefault').onclick = () => { this.cancel(); input.settings.profiles[input.pad.id] = defaultProfile(input.pad); input.save(); this.build(); this.say('Defaults restored.'); };
+    const f = input.settings.ffb;
+    $('fOn').checked = f.on; $('fFlip').checked = f.flip; $('fStr').value = f.strength;
+    $('fConnect').onclick = () => { f.spring = false; input.save(); ffb.connect(); };
+    $('spOff').onclick = async () => { f.spring = false; input.save(); if (ffb.dev) await ffb.spring(false); else await ffb.connect(); };
+    $('spOn').onclick = async () => { f.on = $('fOn').checked = false; await ffb.spring(true); input.save(); };
+    $('fOn').onchange = (e) => { f.on = e.target.checked; input.save(); };
+    $('fFlip').onchange = (e) => { f.flip = e.target.checked; input.save(); };
+    $('fStr').oninput = (e) => { f.strength = +e.target.value; input.save(); };
+  }
+
+  say(t) { $('gText').textContent = t; }
+
+  setCentre() {
+    const p = this.in.profile, b = p?.axes.steer; if (!b) return;
+    b.center = clamp(this.in.pad.axes[b.i] ?? 0, -0.9, 0.9); this.in.save();
+  }
+
+  assign(name) { this.straight = null; this.queue = [name]; this.next(); }
+
+  next() {
+    this.det = null;
+    this.job = this.queue.shift() ?? null;
+    if (!this.job) { this.idle(this.in.ready ? 'All set. Check that the bars below follow your wheel and pedals.' : 'Not finished: steering, throttle and brake all need assigning.'); return; }
+    $('guide').classList.add('on');
+    $('gStart').hidden = $('sCentre').hidden = $('sDefault').hidden = true;
+    $('gSkip').hidden = $('gCancel').hidden = false;
+    $('gSkip').textContent = this.job === 'centre' ? 'It is centred' : 'Skip';
+    if (this.job === 'centre') { this.say('Hold the wheel straight, feet off the pedals.'); return; }
+    const isBtn = BUTTONS.find((b) => b[0] === this.job);
+    this.say(PROMPT[this.job] || `Press the button for “${isBtn[1]}”.`);
+    this.wait = 0.35; // let the previous movement settle before listening again
+  }
+
+  idle(t) {
+    $('guide').classList.remove('on');
+    $('gStart').hidden = $('sCentre').hidden = $('sDefault').hidden = false;
+    $('gSkip').hidden = $('gCancel').hidden = true;
+    this.say(t);
+  }
+  cancel() { this.job = null; this.straight = null; this.queue = []; this.det = null; this.idle('Guided setup walks you through every control in about a minute.'); }
+
+  open() { this.cancel(); this.built = null; this.devKey = ''; }
+
+  finish(result) {
+    const p = this.in.profile;
+    if (BUTTONS.some((b) => b[0] === this.job)) p.buttons[this.job] = result;
+    else p.axes[this.job] = this.job === 'steer' && this.straight ? { ...result, center: clamp(this.straight[result.i], -0.9, 0.9) } : result;
+    this.in.save(); this.build(); this.next();
+  }
+
+  build() {
+    const p = this.in.profile; this.built = this.in.pad.id;
+    const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+    const where = (b) => !b ? 'not set' : b.kind === 'button' ? `button ${b.i}` : `axis ${b.i}`;
+    this.live = {};
+    $('axRows').replaceChildren(...AXES.map(([n, label]) => {
+      const r = el('div', 'ax'), nm = el('div', 'nm', label), bar = el('div', `bar ${n}`), i = el('i'), num = el('span', 'num', '–');
+      bar.append(i);
+      const as = el('button', '', 'Assign'); as.onclick = () => this.assign(n); as.setAttribute('aria-label', `Assign ${label}`);
+      const inv = el('button', '', 'Invert'); inv.setAttribute('aria-label', `Invert ${label}`);
+      inv.disabled = p.axes[n]?.kind !== 'axis';
+      inv.onclick = () => { const b = p.axes[n]; if (n === 'steer') b.invert = !b.invert; else [b.rest, b.full] = [b.full, b.rest]; this.in.save(); };
+      nm.append(el('small', '', where(p.axes[n])));
+      r.append(nm, bar, num, as, inv); this.live[n] = { i, num }; return r;
+    }));
+    $('feel').replaceChildren(...FEEL.map(([k, label, min, max, step, show, help]) => {
+      const l = el('label', '', label), o = el('output', '', show(p.tuning[k])), s = el('input');
+      Object.assign(s, { type: 'range', min, max, step, value: p.tuning[k] });
+      s.oninput = () => { p.tuning[k] = +s.value; o.textContent = show(p.tuning[k]); this.in.save(); };
+      l.append(o, s, el('small', '', help)); return l;
+    }));
+    this.btnLive = {};
+    const h = this.in.settings.gearbox === 'h'; // the gear stick is only asked about when it is in use
+    $('btnRows').replaceChildren(...BUTTONS.filter(([n]) => h || !/^g[1-6R]$/.test(n)).map(([n, label]) => {
+      const r = el('div'), nm = el('span', '', label), as = el('button', '', 'Assign'); as.onclick = () => this.assign(n); as.setAttribute('aria-label', `Assign ${label}`);
+      r.append(nm, el('span', 'where', p.buttons[n] == null ? 'not set' : `button ${p.buttons[n]}`), as); this.btnLive[n] = nm; return r;
+    }));
+  }
+
+  update(dt, st) {
+    const inp = this.in, pads = inp.pads(), pad = inp.pad;
+    const key = pads.map((p) => p.id).join('|') + (pad?.id ?? '');
+    if (key !== this.devKey) {
+      this.devKey = key;
+      $('sDevice').replaceChildren(...pads.map((p) => new Option(isG29(p.id) ? 'Logitech G29' : p.id, p.id, false, p.id === pad?.id)));
+      $('sDevice').disabled = !pads.length;
+    }
+    $('sBody').hidden = !pad;
+    $('sState').textContent = pad ? 'Connected' : pads.length ? 'Your saved wheel is not connected. Plug it in or choose another controller.' : 'No wheel found yet. Plug it in, then press any button on it so the browser can see it.';
+    if (!pad) { if (this.job) this.cancel(); return; }
+    if (this.built !== pad.id) this.build();
+
+    if (this.job && this.job !== 'centre') {
+      if (this.wait > 0) this.wait -= dt;
+      else {
+        this.det ??= new Detector(pad, this.job === 'steer' ? 'steer' : AXES.some((a) => a[0] === this.job) ? 'pedal' : 'button', this.job === 'steer' ? -1 : this.in.profile.axes.steer?.i);
+        const r = this.det.update(pad, dt);
+        if (r !== null) this.finish(r);
+      }
+    }
+
+    const p = inp.profile;
+    if (this.live) {
+      const wheel = p.axes.steer ? clamp(st.wheelDeg / (p.tuning.range / 2), -1, 1) : 0;
+      this.live.steer.i.style.left = `${50 + wheel * 48}%`; this.live.steer.num.textContent = p.axes.steer ? `${Math.round(st.wheelDeg)}°` : '–';
+      for (const n of ['throttle', 'brake', 'clutch']) { const v = inp.pedal(n); this.live[n].i.style.transform = `scaleX(${v})`; this.live[n].num.textContent = p.axes[n] ? `${Math.round(v * 100)}%` : '–'; }
+      for (const n in this.btnLive) this.btnLive[n].classList.toggle('down', !!inp.held[n]);
+    }
+    $('raw').textContent = '';
+    if ($('raw').parentElement.open) {
+      pad.axes.forEach((v, i) => { const s = document.createElement('span'); s.textContent = `axis ${i}: ${v.toFixed(3)}`; $('raw').append(s); });
+      const s = document.createElement('span'); s.textContent = `buttons down: ${pad.buttons.map((b, i) => (b.pressed ? i : null)).filter((x) => x !== null).join(', ') || 'none'}`; $('raw').append(s);
+    }
+    $('fState').textContent = `Wheel motor: ${this.ffb.status}`; $('fStrV').textContent = ` ${Math.round(inp.settings.ffb.strength * 100)}%`;
+    $('spOff').disabled = !this.ffb.supported; $('spOn').disabled = !this.ffb.dev; $('spState').textContent = !this.ffb.dev ? this.ffb.status : inp.settings.ffb.spring ? 'Spring: on' : 'Spring: switched off by the game';
+    $('fConnect').disabled = !this.ffb.supported || !!this.ffb.dev;
+  }
+}

@@ -1,0 +1,274 @@
+// Reads the wheel (Gamepad API) and the keyboard, and turns both into one
+// control state. Nothing here touches the DOM apart from key listeners.
+
+const STORE = 'wheeldrive.settings.v1';
+export const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+export const BUTTONS = [
+  ['shiftUp', 'Shift up'], ['shiftDown', 'Shift down'], ['handbrake', 'Handbrake'],
+  ['indLeft', 'Left indicator'], ['indRight', 'Right indicator'], ['lookLeft', 'Look left'], ['lookRight', 'Look right'],
+  ['camera', 'Change camera'], ['reset', 'Back to track'], ['pause', 'Start / pause'],
+  ['g1', 'Gear 1'], ['g2', 'Gear 2'], ['g3', 'Gear 3'], ['g4', 'Gear 4'],
+  ['g5', 'Gear 5'], ['g6', 'Gear 6'], ['gR', 'Reverse gear'],
+];
+export const AXES = [['steer', 'Steering'], ['throttle', 'Throttle'], ['brake', 'Brake'], ['clutch', 'Clutch']];
+
+// City steering: degrees of wheel, end to end, for full lock when crawling and at speed.
+// Light needs little turning to park, and firms up so the car stays calm on fast roads.
+export const CITY = { light: [330, 620], medium: [540, 760], real: [900, 900] };
+
+const TUNING = { range: 900, lock: 540, linearity: 1, steerDz: 0, pedalDz: 0.03 };
+
+// Logitech G29 (VID 046D, PID C24F). Axis numbers follow from its HID report
+// (X, Y, Z, Rz); which pedal is which can be redone on the setup screen.
+const G29 = {
+  axes: {
+    steer: { kind: 'axis', i: 0, center: 0, invert: false },
+    throttle: { kind: 'axis', i: 2, rest: 1, full: -1 },
+    brake: { kind: 'axis', i: 5, rest: 1, full: -1 },
+    clutch: { kind: 'axis', i: 1, rest: 1, full: -1 },
+  },
+  buttons: { shiftUp: 4, shiftDown: 5, handbrake: 0, camera: 3, reset: 2, pause: 9, indLeft: 7, indRight: 6, lookLeft: 11, lookRight: 10,
+    g1: 12, g2: 13, g3: 14, g4: 15, g5: 16, g6: 17, gR: 18 },
+};
+const PAD = {
+  axes: {
+    steer: { kind: 'axis', i: 0, center: 0, invert: false },
+    throttle: { kind: 'button', i: 7 },
+    brake: { kind: 'button', i: 6 },
+  },
+  buttons: { shiftUp: 5, shiftDown: 4, handbrake: 0, camera: 3, reset: 1, pause: 9, indLeft: 14, indRight: 15, lookLeft: 10, lookRight: 11 },
+};
+
+export const isG29 = (id) => /046d/i.test(id) && /c24f/i.test(id) || /\bG29\b/i.test(id);
+const looksLikeWheel = (id) => isG29(id) || /wheel|racing|driving force|thrustmaster|fanatec|moza|simagic|cammus/i.test(id);
+
+export function defaultProfile(pad) {
+  const base = isG29(pad.id) ? G29 : pad.mapping === 'standard' ? PAD : { axes: {}, buttons: {} };
+  const p = structuredClone(base);
+  p.tuning = { ...TUNING };
+  if (base === PAD) Object.assign(p.tuning, { range: 90, lock: 90, linearity: 1.8, steerDz: 0.1 });
+  return p;
+}
+
+export function steerNorm(b, v) {
+  // Each side is scaled on its own, so an off-centre rest position still reaches full lock.
+  const n = v >= b.center ? (v - b.center) / Math.max(0.05, 1 - b.center) : (v - b.center) / Math.max(0.05, 1 + b.center);
+  return clamp(b.invert ? -n : n, -1, 1);
+}
+
+export function pedalValue(b, v, dz) {
+  const span = b.full - b.rest;
+  if (Math.abs(span) < 0.01) return 0;
+  const n = clamp((v - b.rest) / span, 0, 1);
+  return clamp((n - dz) / (1 - 2 * dz), 0, 1); // dead zone at both ends: 0 and 100% are always reachable
+}
+
+export function steerCurve(norm, t) {
+  const deg = norm * t.range / 2;
+  let s = clamp(deg / (t.lock / 2), -1, 1);
+  const m = Math.abs(s);
+  s = m <= t.steerDz ? 0 : Math.sign(s) * (m - t.steerDz) / (1 - t.steerDz);
+  return Math.sign(s) * Math.pow(Math.abs(s), t.linearity);
+}
+
+// Works out which control the player is moving during assignment.
+export class Detector {
+  // `ignore` is the steering axis: while a pedal is being assigned the player is
+  // usually still turning the wheel back to straight.
+  constructor(pad, what, ignore = -1) {
+    this.what = what; // 'steer' | 'pedal' | 'button'
+    this.ignore = ignore;
+    this.base = [...pad.axes];
+    this.prev = [...pad.axes];
+    this.btn = pad.buttons.map((b) => b.pressed);
+    this.cand = -1;
+    this.stable = 0;
+    this.phase = 'wait';
+  }
+  // Returns a finished binding, or null while still listening.
+  update(pad, dt) {
+    if (this.what !== 'steer') {
+      for (let i = 0; i < pad.buttons.length; i++) {
+        const b = pad.buttons[i];
+        if (this.what === 'button') {
+          if (b.pressed && !this.btn[i]) return i;
+          this.btn[i] = b.pressed;
+        } else if (pad.mapping === 'standard' && b.value > 0.6) return { kind: 'button', i };
+      }
+      if (this.what === 'button') return null;
+    }
+    const ax = pad.axes;
+    for (let i = 0; i < ax.length; i++) {
+      // The browser says exactly 0 until a device sends its first report. That
+      // first jump is not the player moving anything, so take it as the new rest.
+      if (this.base[i] === 0 && this.prev[i] === 0 && Math.abs(ax[i]) > 0.9) {
+        this.base[i] = ax[i];
+        this.prev[i] = ax[i];
+      }
+    }
+    let result = null;
+    if (this.phase === 'wait') {
+      let best = this.what === 'steer' ? 0.18 : 0.5, at = -1;
+      for (let i = 0; i < ax.length; i++) {
+        if (i === this.ignore || Math.abs(ax[i]) > 1.01) continue; // an idle D-pad reports values outside -1..1
+        const d = Math.abs(ax[i] - this.base[i]);
+        if (d > best) { best = d; at = i; }
+      }
+      if (at >= 0) {
+        if (this.what === 'steer') {
+          // The prompt asks for a turn to the left, so moving up means inverted.
+          result = { kind: 'axis', i: at, center: clamp(this.base[at], -0.9, 0.9), invert: ax[at] > this.base[at] };
+        } else {
+          this.cand = at; this.full = ax[at]; this.phase = 'release';
+        }
+      }
+    } else {
+      const v = ax[this.cand], b0 = this.base[this.cand];
+      if (Math.abs(v - b0) > Math.abs(this.full - b0)) this.full = v;
+      this.stable = Math.abs(v - this.prev[this.cand]) < 0.01 ? this.stable + dt : 0;
+      if (this.stable > 0.25 && Math.abs(v - b0) < 0.25 * Math.abs(this.full - b0)) {
+        result = { kind: 'axis', i: this.cand, rest: v, full: this.full };
+      }
+    }
+    this.prev = [...ax];
+    return result;
+  }
+}
+
+export class Input {
+  constructor() {
+    this.settings = { deviceId: null, profiles: {}, gearbox: 'auto', citySteer: 'light', cams: {}, aids: true, volume: 0.6, units: 'kmh', ffb: { on: false, strength: 0.3, flip: false, spring: false } };
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
+      Object.assign(this.settings, saved, { ffb: { ...this.settings.ffb, ...saved.ffb } });
+    } catch { /* damaged or blocked storage: keep defaults */ }
+    this.keys = new Set();
+    this.pressed = new Set();      // actions that went down since the last poll
+    this.held = {};
+    this.kbSteer = 0; this.kbThrottle = 0; this.kbBrake = 0;
+    this.pad = null;
+    this.lost = false;
+    this.usedWheel = false;
+    this.seen = [];
+    this.state = { steer: 0, throttle: 0, brake: 0, clutch: 0, handbrake: 0, hGear: 0, wheelDeg: 0, keyboard: true, kbBrake: false };
+    const KEYMAP = { KeyE: 'shiftUp', KeyQ: 'shiftDown', KeyC: 'camera', KeyV: 'cameraBack', KeyT: 'reset', Backspace: 'reset', Escape: 'pause', KeyP: 'pause', KeyR: 'restart', KeyM: 'mute', KeyZ: 'indLeft', KeyX: 'indRight', KeyH: 'hazard', Space: 'handbrake' };
+    const DRIVE = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
+    addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT)$/.test(e.target.tagName)) return;
+      if (this.capture && (DRIVE.includes(e.code) || e.code === 'Backspace')) e.preventDefault();
+      this.keys.add(e.code);
+      if (!e.repeat && KEYMAP[e.code]) this.pressed.add(KEYMAP[e.code]);
+      if (!e.repeat && /^Digit[1-8]$/.test(e.code)) this.pressed.add('cam' + e.code[5]);
+    });
+    addEventListener('keyup', (e) => this.keys.delete(e.code));
+    addEventListener('blur', () => this.keys.clear());
+  }
+
+  save() { try { localStorage.setItem(STORE, JSON.stringify(this.settings)); } catch { /* private mode */ } }
+
+  pads() {
+    if (!navigator.getGamepads) return [];
+    try { return [...navigator.getGamepads()].filter((p) => p && p.connected); } catch { this.blocked = true; return []; } // a site that shows the game in a frame can forbid it
+  }
+
+  get profile() {
+    if (!this.pad) return null;
+    const saved = this.settings.profiles[this.pad.id];
+    if (!saved) return (this.settings.profiles[this.pad.id] = defaultProfile(this.pad));
+    if (!('indLeft' in saved.buttons)) { // saved before indicators existed
+      const d = defaultProfile(this.pad).buttons;
+      for (const n of ['indLeft', 'indRight', 'lookLeft', 'lookRight']) saved.buttons[n] = d[n] ?? null;
+    }
+    return saved;
+  }
+  get ready() { const a = this.profile?.axes; return !!(a?.steer && a.throttle && a.brake); }
+
+  cityLock(speed, range) { const [a, b] = CITY[this.settings.citySteer] || CITY.light; return Math.min(range, a + (b - a) * clamp((speed - 4) / 15, 0, 1)); }
+
+  chooseDevice(id) { this.settings.deviceId = id; this.pad = null; this.lost = false; this.usedWheel = false; this.seen = []; this.save(); }
+
+  findPad() {
+    const pads = this.pads(), want = this.settings.deviceId;
+    let pad = want && pads.find((p) => p.id === want);
+    // Never jump to another controller because the one in use dropped out.
+    if (!pad && !this.lost && !this.pad) pad = pads.find((p) => looksLikeWheel(p.id)) || pads.find((p) => p.mapping === 'standard') || pads[0];
+    if (pad) {
+      if (!this.pad) this.seen = [];
+      if (this.settings.deviceId !== pad.id) { this.settings.deviceId = pad.id; this.save(); }
+      this.lost = false;
+    } else if (this.pad) this.lost = true;
+    this.pad = pad || null;
+  }
+
+  axis(i) {
+    const v = this.pad.axes[i] ?? 0;
+    if (v !== 0) this.seen[i] = true;
+    return v;
+  }
+
+  pedal(name) {
+    const p = this.profile, b = p.axes[name];
+    if (!b) return 0;
+    if (b.kind === 'button') return this.pad.buttons[b.i]?.value ?? 0;
+    const v = this.axis(b.i);
+    // No report yet: 0 would read as a half-pressed pedal. Combined axes really do rest at 0.
+    if (!this.seen[b.i] && Math.abs(b.rest) > 0.5) return 0;
+    return pedalValue(b, v, p.tuning.pedalDz);
+  }
+
+  poll(dt, speed = 0) {
+    this.findPad();
+    const s = this.state, k = this.keys;
+    let ws = 0, wt = 0, wb = 0, wc = 0, hand = 0;
+    s.hGear = 0;
+    const now = {};
+    if (this.pad) {
+      const p = this.profile;
+      if (p.axes.steer) {
+        const n = steerNorm(p.axes.steer, this.axis(p.axes.steer.i));
+        s.wheelDeg = n * p.tuning.range / 2;
+        ws = steerCurve(n, this.roadCar ? { ...p.tuning, lock: this.cityLock(speed, p.tuning.range) } : p.tuning);
+      }
+      wt = this.pedal('throttle'); wb = this.pedal('brake'); wc = this.pedal('clutch');
+      for (const [name] of BUTTONS) now[name] = !!this.pad.buttons[p.buttons[name]]?.pressed;
+      // The D-pad moves through menus. On a G29 it is one axis: -1 is up, then clockwise in steps of 2/7.
+      const hat = isG29(this.pad.id) ? this.pad.axes[9] : null, b = this.pad.mapping === 'standard' ? this.pad.buttons : null;
+      [['navUp', -1, 12], ['navRight', -3 / 7, 15], ['navDown', 1 / 7, 13], ['navLeft', 5 / 7, 14]].forEach(([n, v, i]) => { now[n] = b ? !!b[i]?.pressed : hat != null && Math.abs(hat - v) < 0.06; });
+      for (let g = 1; g <= 6; g++) if (now['g' + g]) s.hGear = g;
+      if (now.gR) s.hGear = -1;
+      hand = now.handbrake ? 1 : 0;
+      if (wt > 0.1 || wb > 0.1 || Math.abs(ws) > 0.1) this.usedWheel = true;
+    }
+    for (const n in now) if (now[n] && this.held[n] === false) this.pressed.add(n);
+    this.held = now; // a button already down when the device appears must not fire
+
+    const L = k.has('ArrowLeft') || k.has('KeyA'), R = k.has('ArrowRight') || k.has('KeyD');
+    const up = k.has('ArrowUp') || k.has('KeyW'), dn = k.has('ArrowDown') || k.has('KeyS');
+    // Keys are all-or-nothing, so limit lock at speed to about what the tyres can use.
+    const lim = clamp(38 / (speed * speed + 1) * 2.4 + 0.24, 0.24, 1);
+    const target = (R - L) * lim;
+    const rate = (target === 0 || Math.sign(target) !== Math.sign(this.kbSteer) ? 4.5 : 2.2) * dt;
+    this.kbSteer += clamp(target - this.kbSteer, -rate, rate);
+    this.kbThrottle += clamp(+up - this.kbThrottle, -6 * dt, 3.5 * dt);
+    this.kbBrake += clamp(+dn - this.kbBrake, -8 * dt, 4 * dt);
+
+    // A pedal that reads "pressed" before the drive starts must not launch the car.
+    if (wt < 0.15) this.gasFree = true;
+    s.gasStuck = !this.gasFree && wt > 0.15;
+    if (s.gasStuck) wt = 0;
+
+    s.keyboard = L || R || Math.abs(this.kbSteer) > 0.001 || !this.pad;
+    s.steer = s.keyboard ? this.kbSteer : ws;
+    if (s.keyboard) s.wheelDeg = this.kbSteer * 200;
+    s.throttle = Math.max(wt, this.kbThrottle);
+    s.brake = Math.max(wb, this.kbBrake);
+    s.kbBrake = dn; s.kbThrottle = up;
+    s.clutch = wc;
+    s.look = (now.lookRight || k.has('KeyG') ? 1 : 0) - (now.lookLeft || k.has('KeyF') ? 1 : 0);
+    s.handbrake = Math.max(hand, k.has('Space') ? 1 : 0);
+    return s;
+  }
+
+  take(name) { return this.pressed.delete(name); }
+}

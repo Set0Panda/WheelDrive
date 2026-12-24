@@ -1,0 +1,320 @@
+// The realistic look, all generated in code: sky, reflections, soft corner
+// shading, surface textures, car bodies and trees.
+import * as THREE from '../vendor/three.module.js';
+
+let seed = 4242; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+const lerp = (a, b, t) => a + (b - a) * t, step = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// ---- sky
+const NOISE = `float gh(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
+  float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(gh(i), gh(i+vec2(1,0)), f.x), mix(gh(i+vec2(0,1)), gh(i+vec2(1,1)), f.x), f.y); }
+  float gf(vec2 p){ return gn(p)*.5 + gn(p*2.03+7.1)*.27 + gn(p*4.1+3.7)*.15 + gn(p*8.3+1.9)*.08; }`;
+export function skyMaterial(sun) {
+  return new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: sun } },
+    vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+    fragmentShader: `uniform vec3 sun; varying vec3 d; ${NOISE}
+      void main(){ vec3 n = normalize(d); float h = clamp(n.y, 0., 1.), s = max(dot(n, sun), 0.);
+        vec3 c = mix(vec3(.66,.76,.86), vec3(.12,.27,.58), pow(h, .5)); c = mix(c, vec3(.92,.86,.76), .45 * pow(1. - h, 9.));
+        vec2 q = n.xz / (n.y + .16) * 1.5; float k = smoothstep(.47, .78, gf(q + gf(q * 1.7) * .5)) * smoothstep(.02, .2, n.y);
+        float lit = smoothstep(.8, .35, gf(q + sun.xz * .22)); c = mix(c, mix(vec3(.62,.67,.74), vec3(1.25,1.2,1.12), lit), k * .8);
+        c += vec3(1.,.82,.58) * (pow(s, 10.) * .16 + pow(s, 220.) * .7 + smoothstep(.9994, .9998, s) * 18.);
+        if (n.y < 0.) c = mix(c, vec3(.33,.32,.29), min(1., -n.y * 5.));
+        gl_FragColor = vec4(c, 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+export function environment(renderer, sun) { // what shiny things reflect
+  const s = new THREE.Scene(), m = skyMaterial(sun); m.toneMapped = false; s.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), m));
+  const g = new THREE.PMREMGenerator(renderer), t = g.fromScene(s, 0.02).texture; g.dispose(); return t;
+}
+
+// ---- final picture: soft shading where surfaces meet, then tone mapping
+export class Post {
+  constructor(renderer) {
+    this.r = renderer; this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    this.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(1, 1) });
+    this.ao = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+    const vs = 'varying vec2 uv_; void main(){ uv_ = uv; gl_Position = vec4(position.xy, 0., 1.); }', U = { tD: { value: this.rt.depthTexture }, tC: { value: this.rt.texture }, tA: { value: this.ao.texture }, P: { value: new THREE.Matrix4() }, I: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() } };
+    this.U = U;
+    const mk = (fs) => { const s = new THREE.Scene(); s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: U, vertexShader: vs, fragmentShader: fs, depthTest: false, depthWrite: false }))); return s; };
+    this.aoS = mk(`varying vec2 uv_; uniform sampler2D tD; uniform mat4 P, I; uniform vec2 px;
+      vec3 at(vec2 u){ vec4 c = I * vec4(vec3(u, textureLod(tD, u, 0.).r) * 2. - 1., 1.); return c.xyz / c.w; }
+      void main(){ vec3 p = at(uv_); float z = -p.z; if (z > 140.) { gl_FragColor = vec4(1.); return; }
+        vec3 l = p - at(uv_ - vec2(px.x, 0.)), r = at(uv_ + vec2(px.x, 0.)) - p, b = p - at(uv_ - vec2(0., px.y)), t = at(uv_ + vec2(0., px.y)) - p;
+        vec3 n = normalize(cross(abs(l.z) < abs(r.z) ? l : r, abs(b.z) < abs(t.z) ? b : t));
+        float R = .9, o = 0., a0 = 6.283 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584))));
+        for (int i = 0; i < 14; i++) { float f = (float(i) + .5) / 14., a = a0 + float(i) * 2.4; vec2 off = vec2(cos(a) * P[0][0], sin(a) * P[1][1]) * .5 * R * f / z; off = clamp(off, -.12, .12);
+          vec3 v = at(uv_ + off) - p; float d2 = dot(v, v); o += max(0., dot(v, n) - .008 - .0015 * z) / (d2 + .03) * smoothstep(R * R * 1.6, 0., d2); }
+        gl_FragColor = vec4(mix(clamp(1. - o / 14. * 1.5, .25, 1.), 1., smoothstep(70., 140., z))); }`);
+    this.outS = mk(`varying vec2 uv_; uniform sampler2D tC, tA, tD; uniform vec2 px; uniform mat4 I;
+      float dz(vec2 u){ vec4 c = I * vec4(0., 0., textureLod(tD, u, 0.).r * 2. - 1., 1.); return -c.z / c.w; }
+      void main(){ float z = dz(uv_), s = 0., w = 0.; for (int x = -2; x < 2; x++) for (int y = -2; y < 2; y++) { vec2 u = uv_ + (vec2(x, y) + .5) * px; float k = 1. / (.02 + abs(dz(u) - z) / z * 20.); s += textureLod(tA, u, 0.).r * k; w += k; }
+        vec2 q = uv_ - .5; gl_FragColor = vec4(texture2D(tC, uv_).rgb * (s / w) * (1. - dot(q, q) * .28), 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`);
+  }
+  size(w, h) { this.rt.setSize(w, h); const a = Math.max(1, w >> 1), b = Math.max(1, h >> 1); this.ao.setSize(a, b); this.U.px.value.set(1 / a, 1 / b); }
+  render(scene, camera) {
+    const R = this.r, auto = R.shadowMap.autoUpdate;
+    R.setRenderTarget(this.rt); R.render(scene, camera);
+    this.U.P.value.copy(camera.projectionMatrix); this.U.I.value.copy(camera.projectionMatrixInverse); R.shadowMap.autoUpdate = false;
+    R.setRenderTarget(this.ao); R.render(this.aoS, this.cam); R.setRenderTarget(null); R.render(this.outS, this.cam); R.shadowMap.autoUpdate = auto;
+  }
+}
+
+// ---- textures
+export function canvas(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d', { willReadFrequently: true }), w, h); return c; }
+export function texture(c, { srgb = true, repeat = true } = {}) { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; }
+export function normalFrom(c, k) { // a grey height picture becomes a bump direction picture
+  const w = c.width, h = c.height, s = c.getContext('2d').getImageData(0, 0, w, h).data, H = (x, y) => s[(((y + h) % h) * w + (x + w) % w) * 4] / 255;
+  return texture(canvas(w, h, (g) => { const o = g.createImageData(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const dx = (H(x - 1, y) - H(x + 1, y)) * k, dy = (H(x, y + 1) - H(x, y - 1)) * k, l = 1 / Math.hypot(dx, dy, 1), i = (y * w + x) * 4; o.data[i] = (dx * l * 0.5 + 0.5) * 255; o.data[i + 1] = (dy * l * 0.5 + 0.5) * 255; o.data[i + 2] = (l * 0.5 + 0.5) * 255; o.data[i + 3] = 255; } g.putImageData(o, 0, 0); }), { srgb: false });
+}
+export function speckle(g, w, h, n, a, max = 2, dark = '0,0,0', light = '255,255,255') { for (let i = 0; i < n; i++) { const s = 0.6 + rnd() * max; g.fillStyle = `rgba(${rnd() < 0.5 ? dark : light},${rnd() * a})`; g.fillRect(rnd() * w, rnd() * h, s, s); } }
+
+// Uneven wear and dirt laid over a repeating texture, so the repeat does not show.
+export function grime(m, { scale = 0.2, lo = 0.75, hi = 1.1, foot = 0 }) {
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = 'varying vec3 vGw;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      vec4 gw = vec4(transformed, 1.);
+      #ifdef USE_INSTANCING
+        gw = instanceMatrix * gw;
+      #endif
+      vGw = (modelMatrix * gw).xyz;`);
+    s.fragmentShader = `varying vec3 vGw; ${NOISE}\n` + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      { vec2 q = ${foot ? 'vec2(vGw.x + vGw.z, vGw.y * .45)' : 'vGw.xz'} * ${scale.toFixed(3)}; float k = gf(q) * .65 + gf(q * 5.3 + 9.) * .35; diffuseColor.rgb *= mix(${lo.toFixed(2)}, ${hi.toFixed(2)}, smoothstep(.25, .75, k));
+      ${foot ? 'diffuseColor.rgb *= mix(.68, 1., smoothstep(0., 1.1, vGw.y + gn(vGw.xz * 3.) * .5));' : ''} }`);
+  };
+  m.customProgramCacheKey = () => `grime${scale}${lo}${hi}${foot}`; return m;
+}
+export function asphalt() {
+  const h = canvas(512, 512, (g) => { g.fillStyle = '#777'; g.fillRect(0, 0, 512, 512); speckle(g, 512, 512, 42000, 0.6, 2.6); });
+  const c = canvas(512, 512, (g) => { g.fillStyle = '#6a6966'; g.fillRect(0, 0, 512, 512); speckle(g, 512, 512, 30000, 0.2, 2.4, '20,20,24', '225,215,200'); });
+  return grime(new THREE.MeshStandardMaterial({ map: texture(c), normalMap: normalFrom(h, 1.6), normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.93, envMapIntensity: 0.7 }), { scale: 0.16, lo: 0.7, hi: 1.12 });
+}
+export function paving() {
+  const lay = (g, tone) => { for (let x = 0; x < 8; x++) for (let y = 0; y < 8; y++) tone(g, x * 64, y * 64); };
+  const c = canvas(512, 512, (g) => { g.fillStyle = '#77726a'; g.fillRect(0, 0, 512, 512); lay(g, (k, x, y) => { const v = 168 + rnd() * 26; k.fillStyle = `rgb(${v + 6},${v},${v - 10})`; k.fillRect(x + 1.5, y + 1.5, 61, 61); k.strokeStyle = 'rgba(80,74,66,.28)'; k.lineWidth = 2; for (let i = 1; i < 4; i++) { k.beginPath(); k.moveTo(x + i * 16, y + 3); k.lineTo(x + i * 16, y + 61); k.stroke(); } }); speckle(g, 512, 512, 16000, 0.14); for (let i = 0; i < 26; i++) { g.fillStyle = 'rgba(40,36,32,.28)'; g.beginPath(); g.arc(rnd() * 512, rnd() * 512, 1.5 + rnd() * 3, 0, 7); g.fill(); } });
+  const h = canvas(512, 512, (g) => { g.fillStyle = '#333'; g.fillRect(0, 0, 512, 512); lay(g, (k, x, y) => { k.fillStyle = '#bbb'; k.fillRect(x + 2, y + 2, 60, 60); k.fillStyle = '#8a8a8a'; for (let i = 1; i < 4; i++) k.fillRect(x + i * 16 - 1, y + 3, 3, 58); }); speckle(g, 512, 512, 9000, 0.2); });
+  return grime(new THREE.MeshStandardMaterial({ map: texture(c), normalMap: normalFrom(h, 1.4), roughness: 0.88 }), { scale: 0.35, lo: 0.72, hi: 1.06 });
+}
+export function lawn() {
+  const c = canvas(512, 512, (g) => { g.fillStyle = '#75803f'; g.fillRect(0, 0, 512, 512); for (let i = 0; i < 26000; i++) { const x = rnd() * 512, y = rnd() * 512, l = 3 + rnd() * 7, t = rnd(); g.strokeStyle = t < 0.4 ? `rgba(50,66,24,${0.25 + rnd() * 0.3})` : t < 0.8 ? `rgba(136,150,72,${0.2 + rnd() * 0.3})` : `rgba(190,176,112,${rnd() * 0.35})`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 4, y - l); g.stroke(); } });
+  return grime(new THREE.MeshStandardMaterial({ map: texture(c), roughness: 1, envMapIntensity: 0.5 }), { scale: 0.07, lo: 0.66, hi: 1.16 });
+}
+export function decal(draw, w = 256, h = 256) { return new THREE.MeshStandardMaterial({ map: texture(canvas(w, h, draw), { repeat: false }), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, roughness: 0.9 }); }
+export const crack = (g) => { g.lineCap = 'round'; for (let k = 0; k < 2; k++) { let x = 30 + rnd() * 196, y = 10; g.strokeStyle = 'rgba(30,30,32,.5)'; g.beginPath(); g.moveTo(x, y); while (y < 246) { x += (rnd() - 0.5) * 34; y += 6 + rnd() * 12; g.lineWidth = 1 + rnd() * 1.8; g.lineTo(x, y); if (rnd() < 0.07) { g.lineTo(x + (rnd() - 0.5) * 40, y + 18); g.moveTo(x, y); } } g.stroke(); } };
+export const patch = (g) => { g.fillStyle = 'rgba(52,52,54,.5)'; g.fillRect(10, 10, 236, 236); g.strokeStyle = 'rgba(24,24,26,.55)'; g.lineWidth = 4; g.strokeRect(10, 10, 236, 236); g.globalCompositeOperation = 'source-atop'; speckle(g, 256, 256, 9000, 0.16, 1.4); };
+export function leather() { const h = canvas(256, 256, (g) => { g.fillStyle = '#888'; g.fillRect(0, 0, 256, 256); speckle(g, 256, 256, 9000, 0.7, 3.4); }), n = normalFrom(h, 1.1); n.repeat.set(5, 5); return n; }
+export const manhole = (g) => { g.fillStyle = '#4c4b49'; g.beginPath(); g.arc(128, 128, 122, 0, 7); g.fill(); g.strokeStyle = '#232324'; g.lineWidth = 7; g.beginPath(); g.arc(128, 128, 106, 0, 7); g.stroke(); g.fillStyle = '#2d2d2e'; for (let x = 40; x < 220; x += 22) for (let y = 40; y < 220; y += 22) if (Math.hypot(x - 122, y - 122) < 90) g.fillRect(x, y, 13, 13); };
+export const blob = (g) => { const r = g.createRadialGradient(128, 128, 30, 128, 128, 126); r.addColorStop(0, 'rgba(0,0,0,.8)'); r.addColorStop(0.62, 'rgba(0,0,0,.55)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 256, 256); };
+
+// ---- trees: a cloud of leafy cards, lit as if it were one round crown
+export function tree(kind = 'round') {
+  const pine = kind === 'pine', map = texture(canvas(256, 256, (g) => {
+    if (pine) { g.lineCap = 'round'; for (let i = 0; i < 900; i++) { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * 104, x = 128 + r * Math.cos(a), y = 128 + r * Math.sin(a), v = rnd(), b = a + (rnd() - 0.5) * 1.1; g.strokeStyle = `rgb(${70 + v * 62},${98 + v * 64},${62 + v * 40})`; g.lineWidth = 2 + rnd() * 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(b) * 20, y + Math.sin(b) * 20 + 5); g.stroke(); } return; } for (let i = 0; i < 210; i++) { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * 108, x = 128 + r * Math.cos(a), y = 128 + r * Math.sin(a), v = rnd(); g.save(); g.translate(x, y); g.rotate(rnd() * 6.28); g.fillStyle = `rgb(${120 + v * 70},${140 + v * 70},${78 + v * 46})`; g.beginPath(); g.ellipse(0, 0, 11 + rnd() * 6, 5 + rnd() * 3, 0, 0, 7); g.fill(); g.strokeStyle = 'rgba(60,72,36,.5)'; g.beginPath(); g.moveTo(-11, 0); g.lineTo(11, 0); g.stroke(); g.restore(); } }), { repeat: false });
+  const p = [], n = [], u = [], c = [], ix = [], V = THREE.Vector3;
+  for (let i = 0; i < (pine ? 74 : 58); i++) {
+    let dir = new V(rnd() - 0.5, rnd() - 0.42, rnd() - 0.5).normalize(), r = 0.55 + 0.45 * Math.cbrt(rnd()), o = new V(dir.x * 1.4 * r, 3.5 + dir.y * 1.25 * r, dir.z * 1.4 * r), s = 0.5 + rnd() * 0.32;
+    if (pine) { const t = Math.pow((i + rnd()) / 74, 1.25), a = i * 2.4, w = (1 - t) * 1.75 + 0.05; dir = new V(Math.cos(a), 0.35, Math.sin(a)).normalize(); r = 0.6 + 0.4 * rnd(); o = new V(Math.cos(a) * w * r, 1.3 + t * 6.2, Math.sin(a) * w * r); s = 0.4 + (1 - t) * 0.6; }
+    const f = dir.clone().add(new V(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5)).normalize(), a = new V(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).cross(f).normalize(), b = f.clone().cross(a), sh = 0.45 + 0.55 * r * (0.72 + 0.28 * dir.y), k = p.length / 3;
+    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const q = o.clone().addScaledVector(a, x * s).addScaledVector(b, y * s), m = q.clone().sub(new V(0, pine ? o.y - 0.6 : 3.1, 0)).normalize(); p.push(q.x, q.y, q.z); n.push(m.x, m.y, m.z); u.push((x + 1) / 2, (y + 1) / 2); c.push(sh, sh, sh); }
+    ix.push(k, k + 1, k + 2, k, k + 2, k + 3, k + 2, k + 1, k, k + 3, k + 2, k);
+  }
+  const g = new THREE.BufferGeometry(); for (const [k, v, z] of [['position', p, 3], ['normal', n, 3], ['uv', u, 2], ['color', c, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, z)); g.setIndex(ix);
+  const m = new THREE.MeshStandardMaterial({ map, alphaTest: 0.45, vertexColors: true, roughness: 0.85, envMapIntensity: 0.6 });
+  const bark = grime(new THREE.MeshStandardMaterial({ color: 0x7d6a55, roughness: 1 }), { scale: 6, lo: 0.55, hi: 1.15, foot: 1 });
+  return { crown: g, leaf: m, bark, trunk: pine ? new THREE.CylinderGeometry(0.04, 0.17, 6.8, 7).translate(0, 3.4, 0) : merge([new THREE.CylinderGeometry(0.075, 0.14, 2.7, 8).translate(0, 1.35, 0), ...[0, 2.1, 4.2].map((a) => new THREE.CylinderGeometry(0.025, 0.06, 1.3, 5).translate(0, 0.65, 0).rotateZ(0.6).rotateY(a).translate(0, 2.35, 0))]) };
+}
+export function merge(list) { // plain geometries into one
+  const out = new THREE.BufferGeometry(), ix = []; let base = 0; const A = { position: [], normal: [], uv: [] };
+  for (const g of list) { for (const k in A) A[k].push(...g.attributes[k].array); const n = g.attributes.position.count; if (g.index) for (const i of g.index.array) ix.push(i + base); else for (let i = 0; i < n; i++) ix.push(i + base); base += n; }
+  for (const k in A) out.setAttribute(k, new THREE.Float32BufferAttribute(A[k], k === 'uv' ? 2 : 3)); out.setIndex(ix); return out;
+}
+
+// ---- cars. A body is a run of cross sections from nose to tail:
+// [z, half width, underside, waistline, top, half width of the top]
+const BODY = {
+  hatch: { st: [[2.07, 0.64, 0.34, 0.45, 0.49, 0.52], [2.045, 0.75, 0.27, 0.52, 0.565, 0.64], [2.0, 0.795, 0.235, 0.6, 0.655, 0.68], [1.945, 0.82, 0.22, 0.69, 0.75, 0.69], [1.85, 0.835, 0.21, 0.755, 0.815, 0.69], [1.68, 0.85, 0.2, 0.79, 0.86, 0.7], [1.0, 0.87, 0.2, 0.87, 0.95, 0.72], [0.9, 0.87, 0.2, 0.89, 0.985, 0.71], [0.12, 0.88, 0.2, 0.92, 1.42, 0.57], [-0.5, 0.88, 0.2, 0.93, 1.475, 0.58], [-1.36, 0.87, 0.2, 0.95, 1.43, 0.56], [-1.5, 0.87, 0.2, 0.955, 1.36, 0.565], [-1.83, 0.855, 0.21, 0.945, 1.01, 0.67], [-1.89, 0.845, 0.22, 0.91, 0.975, 0.68], [-1.925, 0.84, 0.23, 0.73, 0.8, 0.71], [-1.95, 0.835, 0.24, 0.585, 0.635, 0.73], [-2.03, 0.8, 0.27, 0.55, 0.6, 0.69], [-2.065, 0.7, 0.33, 0.47, 0.525, 0.58]], ws: [0.9, 0.12], rw: [-1.44, -1.81], back: [-1.56, -1.36], y: 0 },
+  saloon: { st: [[2.09, 0.64, 0.33, 0.44, 0.48, 0.52], [2.065, 0.75, 0.26, 0.51, 0.555, 0.64], [2.02, 0.8, 0.225, 0.59, 0.645, 0.68], [1.965, 0.825, 0.21, 0.68, 0.74, 0.69], [1.86, 0.845, 0.2, 0.745, 0.805, 0.69], [1.68, 0.86, 0.19, 0.78, 0.85, 0.7], [0.92, 0.88, 0.19, 0.85, 0.93, 0.72], [0.8, 0.88, 0.19, 0.86, 0.965, 0.71], [0.0, 0.89, 0.19, 0.89, 1.36, 0.57], [-0.5, 0.89, 0.19, 0.9, 1.4, 0.57], [-0.95, 0.88, 0.19, 0.91, 1.35, 0.55], [-1.5, 0.87, 0.2, 0.93, 1.02, 0.66], [-1.9, 0.86, 0.21, 0.94, 1.005, 0.68], [-1.97, 0.85, 0.22, 0.91, 0.975, 0.68], [-2.0, 0.84, 0.23, 0.73, 0.8, 0.71], [-2.025, 0.835, 0.24, 0.585, 0.635, 0.73], [-2.1, 0.8, 0.27, 0.55, 0.6, 0.69], [-2.135, 0.7, 0.33, 0.47, 0.525, 0.58]], ws: [0.8, 0.0], rw: [-0.98, -1.5], back: [-1.32, -1.0], y: 0 },
+  suv: { st: [[2.07, 0.67, 0.4, 0.55, 0.59, 0.55], [2.045, 0.78, 0.32, 0.62, 0.665, 0.67], [2.0, 0.83, 0.28, 0.7, 0.755, 0.71], [1.95, 0.855, 0.265, 0.8, 0.86, 0.72], [1.86, 0.87, 0.255, 0.875, 0.935, 0.72], [1.7, 0.88, 0.25, 0.91, 0.98, 0.73], [1.02, 0.9, 0.25, 0.98, 1.06, 0.75], [0.92, 0.9, 0.25, 0.99, 1.09, 0.74], [0.25, 0.9, 0.25, 1.02, 1.55, 0.6], [-0.5, 0.9, 0.25, 1.03, 1.62, 0.62], [-1.5, 0.89, 0.25, 1.05, 1.58, 0.6], [-1.62, 0.89, 0.25, 1.055, 1.51, 0.605], [-1.88, 0.875, 0.27, 1.05, 1.115, 0.69], [-1.935, 0.865, 0.28, 1.01, 1.075, 0.7], [-1.97, 0.86, 0.29, 0.83, 0.9, 0.73], [-1.995, 0.855, 0.3, 0.685, 0.735, 0.75], [-2.07, 0.82, 0.33, 0.65, 0.7, 0.71], [-2.1, 0.72, 0.4, 0.57, 0.625, 0.6]], ws: [0.92, 0.25], rw: [-1.58, -1.86], back: [-1.72, -1.55], y: 0.1 },
+};
+BODY.rally = BODY.hatch;
+const WZ = 1.24, WY = 0.31;
+function pchip(st, k) { // smooth curve through the sections that never overshoots
+  const x = st.map((q) => -q[0]), y = st.map((q) => q[k]), n = x.length, d = [], m = []; for (let i = 0; i < n - 1; i++) d.push((y[i + 1] - y[i]) / (x[i + 1] - x[i]));
+  for (let i = 0; i < n; i++) m.push(i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : 2 / (1 / d[i - 1] + 1 / d[i]));
+  return (z) => { const v = -z; let i = 0; while (i < n - 2 && v > x[i + 1]) i++; const h = x[i + 1] - x[i], t = Math.max(0, Math.min(1, (v - x[i]) / h)), a = t * t, b = a * t; return (2 * b - 3 * a + 1) * y[i] + (b - 2 * a + t) * h * m[i] + (3 * a - 2 * b) * y[i + 1] + (b - a) * h * m[i + 1]; };
+}
+function shape(kind) {
+  const B = BODY[kind], F = [1, 2, 3, 4, 5].map((k) => pchip(B.st, k)), z0 = B.st[0][0], z1 = B.st.at(-1)[0];
+  const at = (z, s) => { // s: 0 at the sill, 0.5 at the waist, 4/6 at the roof edge, 1 on the centre line
+    const [w, yb, ym, yt, wt] = F.map((f) => f(z)), P = [[w * 0.9, yb], [w * 0.985, yb + 0.1], [w, (yb + ym) / 2 + 0.05], [w * 0.955, ym], [wt, yt - 0.055], [wt * 0.6, yt - 0.008], [0, yt]];
+    const q = Math.min(5.9999, Math.max(0, s * 6)), i = Math.floor(q), t = q - i, g = (k, j) => (k < 0 ? 2 * P[0][j] - P[1][j] : k > 6 ? (j ? P[5][1] : -P[5][0]) : P[k][j]);
+    const cr = (j) => { const a = g(i - 1, j), b = g(i, j), c = g(i + 1, j), d = g(i + 2, j); return i === 3 || i === 2 && t > 0.999 ? lerp(b, c, t) : b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))); };
+    return [cr(0), cr(1)];
+  };
+  return { B, at, z0, z1, F };
+}
+function dress(S) { // colour, shine and lamps, worked out from where each point is on the car
+  const W = 1024, H = 640, L = 512, { B, at, z0, z1, F } = S, out = [0, 1, 2].map(() => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; }), G = out.map((c) => c.getContext('2d')), I = G.map((g) => g.createImageData(W, H));
+  const put = (i, r, g, b, ro, me, er = 0, eg = 0, eb = 0) => { I[0].data.set([r, g, b, 255], i); I[1].data.set([ro < 0.33 ? 255 : 0, ro * 255, me * 255, 255], i); I[2].data.set([er, eg, eb, 255], i); };
+  const line = (v, a, w = 0.006) => Math.abs(v - a) < w, black = [16, 17, 19, 0.7, 0], glass = [7, 10, 12, 0.04, 0];
+  const pick = (x, y, z, s) => {
+    if (s < 0.5 && Math.abs(z) < 1.75) { const d = Math.hypot(Math.abs(z) - WZ, y - WY); if (d < 0.365) return [6, 6, 7, 1, 0]; if (d < 0.385) return black; }
+    if (y < F[1](z) + 0.055) return black;
+    if (s > 0.5 && s < 0.668) { // side windows between the pillars
+      const t = (s - 0.5) * 6, f = lerp(B.ws[0] - 0.13, B.ws[1] - 0.05, t), b = lerp(B.back[0], B.back[1], t);
+      if (z < f && z > b && t > 0.08 && t < 0.88) return line(z, -0.42, 0.035) ? black : glass; if (z < f + 0.02 && z > b - 0.02 && t > 0.03 && t < 0.92) return black;
+    }
+    if (s > 0.69) { if (z < B.ws[0] - 0.01 && z > B.ws[1] + 0.02) return s < 0.7 || z > B.ws[0] - 0.05 ? black : glass; if (z < B.rw[0] && z > B.rw[1]) return s < 0.7 || z < B.rw[1] + 0.03 ? black : glass; }
+    if (s < 0.5 && y > 0.32) { if (line(z, B.ws[0] - 0.12) || line(z, -0.42) || line(z, B.back[0] + 0.28)) return [34, 34, 36, 0.8, 0]; if (line(y, F[2](z) - 0.11, 0.013) && (line(z, -0.27, 0.09) || line(z, -1.02, 0.09))) return [150, 150, 152, 0.25, 0.5]; }
+    if (z > B.ws[0] + 0.04 && z < 1.78 && line(s, 0.62, 0.006) || s > 0.62 && line(z, 1.84, 0.006)) return [48, 48, 50, 0.8, 0];
+    return [255, 255, 255, 0.32, 0.12];
+  };
+  for (let v = 0; v < L; v++) for (let u = 0; u < W; u++) { const z = lerp(z0, z1, (u + 0.5) / W), s = (v + 0.5) / L, [x, y] = at(z, s); put((v * W + u) * 4, ...pick(Math.abs(x), y, z, s)); }
+  for (let v = L; v < H; v++) for (let u = 0; u < W; u++) { const f = u < W / 2, x = Math.abs(((u % 512) / 512 - 0.5) * 1.8), y = (v - L) / 128 * 1.2; put((v * W + u) * 4, ...pick(x, y, f ? z0 : z1, 0.4)); }
+  G.forEach((g, i) => g.putImageData(I[i], 0, 0));
+  const T = out.map((c, i) => { const t = texture(c, { srgb: i !== 1, repeat: false }); t.flipY = false; return t; });
+  return { map: T[0], roughnessMap: T[1], metalnessMap: T[1], clearcoatMap: T[1], emissiveMap: T[2] };
+}
+export function carBody(kind) {
+  const S = shape(kind), { at, z0, z1, B, F } = S, NS = 17, p = [], u = [], ix = [], row = NS * 2 + 1, zs = [z0];
+  for (let i = 1; i < B.st.length; i++) { const a = B.st[i - 1], b = B.st[i], n = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[4] - a[4], b[1] - a[1]) / (Math.abs(b[0]) > 1.55 ? 0.05 : 0.14))); for (let k = 1; k <= n; k++) zs.push(lerp(a[0], b[0], k / n)); }
+  const NZ = zs.length - 1;
+  for (const z of zs) for (let j = -NS; j <= NS; j++) { const s = 1 - Math.abs(j) / NS, [x, y] = at(z, s); p.push(j < 0 ? x : -x, y, z); u.push((z - z0) / (z1 - z0), s * 0.798); }
+  for (let i = 0; i < NZ; i++) for (let j = 0; j < row - 1; j++) { const a = i * row + j, b = a + row; ix.push(a, b, a + 1, a + 1, b, b + 1); }
+  for (const [i, z, f] of [[0, z0, 1], [NZ, z1, 0]]) { const k = p.length / 3; for (let j = -NS; j <= NS; j++) { const o = (i * row + j + NS) * 3; p.push(p[o], p[o + 1], z); u.push((p[o] / 1.8 + 0.5) / 2 + (f ? 0 : 0.5), 0.8 + p[o + 1] / 1.2 * 0.2); } const c = p.length / 3; p.push(0, (B.st[f ? 0 : B.st.length - 1][2] + B.st[f ? 0 : B.st.length - 1][3]) / 2, z); u.push(0.25 + (f ? 0 : 0.5), 0.8 + p.at(-2) / 1.2 * 0.2); for (let j = 0; j < row - 1; j++) f ? ix.push(c, k + j, k + j + 1) : ix.push(c, k + j + 1, k + j); f ? ix.push(c, k + row - 1, k) : ix.push(c, k, k + row - 1); }
+  const geo = (q, uv, id) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(q, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(id); g.computeVertexNormals(); return g; };
+  const across = (z, y) => { let lo = 0, hi = 1; if (y < at(z, 0)[1] || y > at(z, 1)[1]) return -1; for (let k = 0; k < 16; k++) { const m = (lo + hi) / 2; if (at(z, m)[1] < y) lo = m; else hi = m; } return at(z, lo)[0]; }; // half width of the car at this height
+  // The nose (e = 1) or tail (-1) as a skin seen square on, so lamps and plates can be drawn sharply and still follow the body.
+  const paint = facePaint(B.y, kind === 'rally' ? ['VRX 270', 'turbo 4x4'] : null);
+  const face = (e, x0 = -0.9, x1 = 0.9, off = 0.006, fine = true, seen = null) => { // `seen` skips the parts with nothing drawn on them
+    const NX = Math.round((x1 - x0) * (fine ? 60 : 24)), NY = fine ? 60 : 24, Z = (e > 0 ? zs : [...zs].reverse()).filter((z) => Math.abs(z - (e > 0 ? z0 : z1)) < (e > 0 ? 0.42 : 0.32)), q = [], uv = [], id = [], ok = [], y1 = 1.14 + B.y;
+    const rows = Array.from({ length: NY + 1 }, (_, j) => { const y = y1 - 0.9 * j / NY; return Z.map((z) => across(z, y)); });
+    for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) {
+      const x = lerp(x0, x1, i / NX), y = y1 - 0.9 * j / NY, R = rows[j], a = Math.abs(x); let k = 0; while (k < Z.length && R[k] < a) k++;
+      let z = Z[Math.min(k, Z.length - 1)]; if (k > 0 && k < Z.length) { if (R[k - 1] >= 0) z = lerp(Z[k - 1], Z[k], (a - R[k - 1]) / (R[k] - R[k - 1])); else { let lo = Z[k - 1], hi = Z[k]; for (let n = 0; n < 12; n++) { const m = (lo + hi) / 2; if (across(m, y) < a) lo = m; else hi = m; } z = hi; } }
+      // Past the end of the wrap: finish on a clean edge there, and draw nothing beyond it.
+      const last = R[Z.length - 1], edge = k >= Z.length && last > 0 && a - last < (x1 - x0) / NX; ok.push(k < Z.length || edge); q.push(edge ? Math.sign(x) * last : x, y, z); uv.push(e > 0 ? (x + 0.9) / 1.8 : (0.9 - x) / 1.8, 1 - j / NY);
+    }
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1, d = c + 1; if (ok[a] && ok[b] && ok[c] && ok[d] && (!seen || seen(uv[a * 2], uv[d * 2], j / NY, (j + 1) / NY))) e > 0 ? id.push(a, c, b, b, c, d) : id.push(a, b, c, b, d, c); }
+    const g = geo(q, uv, id), P = g.attributes.position, N = g.attributes.normal; for (let i = 0; i < P.count; i++) P.setXYZ(i, P.getX(i) + N.getX(i) * off, P.getY(i) + N.getY(i) * off, P.getZ(i) + N.getZ(i) * off); return g;
+  };
+  const flank = (k, za, zb, ya, yb) => { const q = [], uv = [], id = [], N = 14; for (let a = 0; a <= N; a++) for (let b = 0; b <= N; b++) { const z = lerp(za, zb, a / N), y = lerp(ya, yb, b / N); q.push(k * (across(z, y) + 0.004), y, z); uv.push(k > 0 ? 1 - a / N : a / N, b / N); } for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) { const m = a * (N + 1) + b, c = m + 1, d = m + N + 1; k > 0 ? id.push(m, c, d, c, d + 1, d) : id.push(m, d, c, c, d, d + 1); } return geo(q, uv, id); };
+  const soft = (g) => { const P = g.attributes.position, f = (v) => Math.sign(v) * Math.abs(v) ** 0.62; for (let i = 0; i < P.count; i++) P.setXYZ(i, f(P.getX(i)), f(P.getY(i)), f(P.getZ(i))); g.computeVertexNormals(); return g; };
+  const mir = [1, -1].flatMap((k) => { const y = F[2](0.6) + 0.07, z = B.ws[0] - 0.3; return [soft(new THREE.SphereGeometry(1, 20, 14)).scale(0.105, 0.07, 0.055).translate(k * 0.98, y, z), new THREE.BoxGeometry(0.12, 0.03, 0.05).translate(k * 0.88, y - 0.05, z)]; });
+  const roofZ = B.rw[0] + 0.02, roofY = F[3](roofZ), bar = (w, h, d, x, y, z, rx = 0) => new THREE.BoxGeometry(w, h, d).rotateX(rx).translate(x, y, z), hatch = kind !== 'saloon';
+  const handles = [1, -1].flatMap((k) => [-0.27, -1.02].map((z) => { const y = F[2](z) - 0.11; return bar(0.022, 0.02, 0.17, k * (across(z, y) + 0.012), y, z); }));
+  const black = [new THREE.ConeGeometry(0.05, 0.075, 8).scale(0.4, 1, 1.5).translate(0, F[3](-1.1) + 0.03, -1.1)]; // aerial
+  if (hatch) { const wz = lerp(B.rw[0], B.rw[1], 0.86), wy = F[3](wz); black.push(bar(0.34, 0.012, 0.018, 0.1, wy + 0.014, wz - 0.006, 0.2), new THREE.CylinderGeometry(0.022, 0.022, 0.03, 10).rotateX(-0.9).translate(-0.06, wy + 0.008, wz - 0.008)); }
+  // A patch of bonnet or roof seen from above, for stripes and numbers.
+  const lid = (za, zb, hw) => { const q = [], uv = [], id = [], N = 16; for (let a = 0; a <= N; a++) for (let b = 0; b <= N; b++) { const z = lerp(za, zb, a / N), x = lerp(-hw, hw, b / N); let lo = 0.6, hi = 1; for (let k = 0; k < 16; k++) { const m = (lo + hi) / 2; if (at(z, m)[0] > Math.abs(x)) lo = m; else hi = m; } q.push(x, at(z, lo)[1] + 0.008, z); uv.push(1 - b / N, 1 - a / N); } for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) { const m = a * (N + 1) + b, d = m + N + 1; id.push(m, m + 1, d, m + 1, d + 1, d); } return geo(q, uv, id); };
+  return (carBody.last ??= {})[kind] = { body: geo(p, u, ix), tex: dress(S), lid, mirrors: merge(mir), handles: merge(handles), black: merge(black), spoiler: hatch ? bar(0.84, 0.026, 0.17, 0, roofY + 0.004, roofZ - 0.05, -0.1) : null, stopBar: bar(0.34, 0.013, 0.012, 0, roofY - (hatch ? 0.004 : 0.012), roofZ - (hatch ? 0.136 : 0.03), -0.1),
+    tail: face(-1, -0.9, 0.9, 0.012, false, paint.tail.seen), nose: face(1, -0.9, 0.9, 0.012, false, paint.nose.seen), sharp: () => [face(-1, -0.9, 0.9, 0.01, true, paint.tail.seen), face(1, -0.9, 0.9, 0.01, true, paint.nose.seen)], glow: { tail: face(-1, -0.9, 0.9, 0.014, false, (a, b, c, d) => d > 0.18 && c < 0.42 && Math.abs((a + b) / 2 - 0.5) > 0.2), ind: [1, -1].map((k) => [face(-1, k > 0 ? 0.4 : -0.9, k > 0 ? 0.9 : -0.4, 0.014, false, (a, b, c, d) => d > 0.18 && c < 0.55), face(1, k > 0 ? 0.4 : -0.9, k > 0 ? 0.9 : -0.4, 0.014, false, (a, b, c, d) => d > 0.42 && c < 0.8)]) }, flanks: [1, -1].map((k) => flank(k, -1.0, 0.72, 0.42, 0.74)), top: F[3](-0.45), paint };
+}
+
+// Draws the tail and the nose. Units are metres on the car: x outwards from the middle, y up.
+function facePaint(dy, own) {
+  const W = 1536, H = 768, k = W / 1.8, top = 1.14 + dy, PLATE = own?.[0] || ['4827 LKD', '7315 MBR', '9046 KZT'][Math.round(dy * 10) % 3];
+  const layer = (w = W) => { const c = document.createElement('canvas'); c.width = w; c.height = w / 2; const g = c.getContext('2d'); g.scale(w / W, w / W); return [c, g]; };
+  const both = (g, fn) => { for (const m of [1, -1]) { g.save(); g.translate(W / 2, (top) * k); g.scale(m * k, -k); fn(g, m); g.restore(); } };
+  const poly = (g, raw, r = 0.012) => { const pts = raw.map(([x, y]) => [x === 0 ? -0.06 : x, y]); g.beginPath(); // halves overlap in the middle
+    const n = pts.length; for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; if (!i) g.moveTo((pts[n - 1][0] + a[0]) / 2, (pts[n - 1][1] + a[1]) / 2); g.arcTo(a[0], a[1], b[0], b[1], r); } g.closePath(); };
+  const Y = (pts) => pts.map(([x, y]) => [x, y + dy]);
+  const make = (draw) => {
+    const [c, g] = layer(), [mc, m] = layer(768), [ec, e] = layer(768); e.fillStyle = '#000'; e.fillRect(0, 0, W, H); m.fillStyle = 'rgb(0,90,0)'; m.fillRect(0, 0, W, H);
+    // one shape on all three layers: colour, shine (roughness, metal) and light
+    const put = (pts, col, { r = 0.012, ro = 0.35, me = 0, em } = {}) => { both(g, (q) => { poly(q, Y(pts), r); q.fillStyle = typeof col === 'function' ? col(q) : col; q.fill(); }); both(m, (q) => { poly(q, Y(pts), r); q.fillStyle = `rgb(0,${ro * 255 | 0},${me * 255 | 0})`; q.fill(); }); if (em) both(e, (q) => { poly(q, Y(pts), r); q.fillStyle = em; q.fill(); }); };
+    const line = (pts, col, w, em, ro = 0.35, me = 0) => { const go = (q, cl) => { q.beginPath(); Y(pts).forEach((a) => q.lineTo(...a)); q.strokeStyle = cl; q.lineWidth = w; q.lineJoin = q.lineCap = 'round'; q.stroke(); }; both(g, (q) => go(q, col)); both(m, (q) => go(q, `rgb(0,${ro * 255 | 0},${me * 255 | 0})`)); if (em) both(e, (q) => go(q, em)); };
+    const plate = (y) => { const px = W / 2, py = (top - y - dy) * k; g.fillStyle = '#17181a'; g.fillRect(px - 0.275 * k, py - 0.068 * k, 0.55 * k, 0.136 * k); g.fillStyle = '#f3f3ee'; g.fillRect(px - 0.262 * k, py - 0.056 * k, 0.524 * k, 0.112 * k); g.strokeStyle = '#222'; g.lineWidth = 2; g.strokeRect(px - 0.257 * k, py - 0.051 * k, 0.514 * k, 0.102 * k);
+      g.fillStyle = '#1d4fa3'; g.fillRect(px - 0.262 * k, py - 0.056 * k, 0.045 * k, 0.112 * k); g.fillStyle = '#f7d417'; for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; g.beginPath(); g.arc(px - 0.2395 * k + 12 * Math.cos(a), py - 17 + 12 * Math.sin(a), 2, 0, 7); g.fill(); } g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = 'bold 27px Bahnschrift, sans-serif'; g.fillText('E', px - 0.2395 * k, py + 36); g.fillStyle = '#16171a'; g.font = 'bold 82px Bahnschrift, sans-serif'; g.fillText(PLATE, px + 0.022 * k, py + 29, 0.42 * k); };
+    const badge = (y) => { const px = W / 2, py = (top - y - dy) * k; for (const [r, cl] of [[0.043, '#e2e5e7'], [0.036, '#20242a'], [0.03, '#d6dadd'], [0.025, '#20242a']]) { g.fillStyle = cl; g.beginPath(); g.arc(px, py, r * k, 0, 7); g.fill(); } g.strokeStyle = '#eef0f1'; g.lineWidth = 6; g.lineJoin = 'round'; g.beginPath(); g.moveTo(px - 13, py + 9); g.lineTo(px - 5, py - 9); g.lineTo(px + 2, py + 3); g.lineTo(px + 7, py - 4); g.lineTo(px + 14, py + 9); g.stroke(); };
+    draw({ g, m, e, put, line, plate, badge }); const t = [c, mc, ec].map((q, i) => { const o = texture(q, { srgb: i !== 1, repeat: false }); o.anisotropy = 16; return o; });
+    const D = g.getImageData(0, 0, W, H).data, seen = (u0, u1, v0, v1) => { const a = Math.max(0, Math.min(u0, u1) * W | 0), b = Math.min(W - 1, Math.max(u0, u1) * W | 0), c = v0 * H | 0, d = Math.min(H - 1, v1 * H | 0); for (let y = c; y <= d; y += 2) for (let x = a; x <= b; x += 2) if (D[(y * W + x) * 4 + 3]) return true; return false; };
+    const mat = new THREE.MeshPhysicalMaterial({ map: t[0], roughnessMap: t[1], metalnessMap: t[1], emissiveMap: t[2], emissive: 0xffffff, emissiveIntensity: 1, roughness: 1, metalness: 1, clearcoat: 0.6, clearcoatRoughness: 0.08, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); mat.seen = seen; return mat;
+  };
+  const RL = [[0.5, 0.79], [0.485, 0.925], [0.66, 0.94], [0.9, 0.935], [0.9, 0.735], [0.7, 0.735], [0.6, 0.76]], BR = [[0.6, 0.866], [0.6, 0.905], [0.795, 0.91], [0.795, 0.866]], RI = [[0.62, 0.815], [0.61, 0.848], [0.795, 0.848], [0.795, 0.8], [0.7, 0.8]], RV = [[0.525, 0.81], [0.52, 0.9], [0.578, 0.902], [0.59, 0.815]];
+  const HL = [[0.45, 0.6], [0.44, 0.665], [0.6, 0.72], [0.9, 0.765], [0.9, 0.63], [0.72, 0.592]], FI = [[0.5, 0.602], [0.72, 0.604], [0.88, 0.642], [0.88, 0.626], [0.72, 0.588], [0.5, 0.588]];
+  const tail = make(({ g, put, line, plate, badge }) => {
+    line([[0, 0.985], [0.6, 0.98], [0.6, 0.7], [0.56, 0.655], [0, 0.65]], 'rgba(10,10,12,.85)', 0.007, null, 0.9); // tailgate gap
+    line([[0.6, 0.655], [0.9, 0.665]], 'rgba(10,10,12,.8)', 0.007, null, 0.9);
+    put([[0, 0.24], [0, 0.43], [0.52, 0.43], [0.6, 0.4], [0.9, 0.4], [0.9, 0.24]], '#1b1c1e', { ro: 0.75, r: 0.02 }); line([[0, 0.425], [0.515, 0.425]], '#55585b', 0.004); // lower bumper
+    put([[0.6, 0.44], [0.6, 0.475], [0.8, 0.485], [0.8, 0.45]], '#8c1410', { ro: 0.15, em: '#160201' }); // reflectors
+    put([[0.36, 0.3], [0.36, 0.345], [0.5, 0.345], [0.5, 0.3]], '#aeb2b5', { ro: 0.22, me: 0.9 }); put([[0.373, 0.31], [0.373, 0.335], [0.487, 0.335], [0.487, 0.31]], '#060606', { ro: 0.9 }); // exhaust trims
+    put(RL.map(([x, y]) => [x + (x < 0.6 ? -0.007 : 0), y + (y > 0.85 ? 0.007 : -0.007)]), '#0b0b0d', { ro: 0.8, r: 0.02 });
+    put(RL, (q) => { const f = q.createLinearGradient(0.5, 0, 0.88, 0); f.addColorStop(0, '#35070a'); f.addColorStop(0.5, '#6e0b0c'); f.addColorStop(1, '#8d0f0f'); return f; }, { r: 0.018, ro: 0.08, em: '#150101' });
+    put(BR, '#b3140f', { ro: 0.1, r: 0.008, em: '#2a0302' }); for (let x = 0.612; x < 0.79; x += 0.0125) line([[x, 0.87], [x, 0.903]], 'rgba(60,0,0,.55)', 0.0025);
+    put(RI, '#c4771f', { ro: 0.1, r: 0.008, em: '#120700' }); for (let x = 0.63; x < 0.79; x += 0.0125) line([[x, 0.812], [x, 0.845]], 'rgba(90,40,0,.45)', 0.0025);
+    put(RV, '#d9dde0', { ro: 0.06, r: 0.008, me: 0.3, em: '#101112' }); for (let y = 0.826; y < 0.9; y += 0.012) line([[0.53, y], [0.578, y]], 'rgba(90,96,102,.5)', 0.0025);
+    line([[0.507, 0.8], [0.5, 0.92], [0.66, 0.927], [0.812, 0.923], [0.812, 0.776], [0.7, 0.772], [0.615, 0.786]], '#ff4534', 0.0095, '#ff2a18', 0.1); // tail light tube, always on
+    line([[0.52, 0.93], [0.8, 0.935]], 'rgba(255,255,255,.22)', 0.004);
+    line([[0, 0.805], [0.26, 0.805]], '#c9cdd0', 0.012, null, 0.2, 0.95); plate(0.725); badge(0.895);
+    g.fillStyle = '#878d92'; g.font = 'bold 30px Bahnschrift, sans-serif'; g.textAlign = 'left'; g.fillText('V I L L A R', W / 2 - 0.45 * k, (top - 0.865 - dy) * k); g.textAlign = 'right'; g.fillText(own?.[1] || '1.2 auto', W / 2 + 0.45 * k, (top - 0.865 - dy) * k);
+  });
+  const nose = make(({ put, line, plate, badge }) => {
+    put([[0, 0.24], [0, 0.415], [0.5, 0.415], [0.56, 0.36], [0.9, 0.33], [0.9, 0.24]], '#141517', { ro: 0.75, r: 0.025 }); for (let y = 0.32; y < 0.4; y += 0.022) line([[0, y], [0.47, y]], '#34373a', 0.005);
+    put([[0.6, 0.38], [0.6, 0.47], [0.78, 0.5], [0.8, 0.39]], '#17181a', { ro: 0.7, r: 0.02 }); put([[0.655, 0.405], [0.655, 0.455], [0.725, 0.46], [0.725, 0.405]], '#cfd6db', { r: 0.02, ro: 0.05, me: 0.4 }); // fog lamps
+    put([[0, 0.565], [0, 0.66], [0.43, 0.65], [0.44, 0.61], [0.4, 0.565]], '#101113', { ro: 0.5, r: 0.014 }); for (const y of [0.588, 0.61, 0.632]) line([[0, y], [0.41, y]], '#5d6266', 0.005, null, 0.3, 0.8); line([[0, 0.66], [0.435, 0.653], [0.445, 0.612]], '#d3d7da', 0.008, null, 0.15, 0.95);
+    put(HL.map(([x, y]) => [x + (x < 0.5 ? -0.006 : 0), y + (y > 0.65 ? 0.007 : -0.007)]), '#0b0c0e', { ro: 0.7, r: 0.018 });
+    put(HL, (q) => { const f = q.createLinearGradient(0.45, 0, 0.88, 0); f.addColorStop(0, '#23272b'); f.addColorStop(0.6, '#4b5258'); f.addColorStop(1, '#2b3034'); return f; }, { r: 0.016, ro: 0.05 });
+    for (const [x, y] of [[0.575, 0.652], [0.695, 0.672]]) { const ring = (r, c, em, ro, me) => put(Array.from({ length: 16 }, (_, i) => [x + r * Math.cos(i * Math.PI / 8), y + r * Math.sin(i * Math.PI / 8)]), c, { r: r * 0.2, em, ro, me }); ring(0.036, '#c2c7cb', null, 0.12, 0.9); ring(0.029, '#17191c', null, 0.1, 0); ring(0.021, '#dfe8ee', '#a9b2b8', 0.03, 0.2); }
+    line([[0.462, 0.655], [0.6, 0.703], [0.82, 0.738], [0.82, 0.655]], '#f4f8fb', 0.0085, '#eaf2ff', 0.1); // daytime lights
+    put(FI, '#a86a24', { r: 0.004, ro: 0.1, em: '#0d0500' });
+    plate(0.487); badge(0.7);
+  });
+  // What each lamp adds when it is lit: the lens itself and a soft glow round it.
+  const glow = (list) => { const [c, g] = layer(768); g.fillStyle = '#000'; g.fillRect(0, 0, W, H); for (const [pts, core, halo] of list) { both(g, (q) => { q.globalCompositeOperation = 'lighter'; const xs = pts.map((a) => a[0]), ys = pts.map((a) => a[1] + dy), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2, R = 0.17, f = q.createRadialGradient(cx, cy, 0, cx, cy, R); f.addColorStop(0, halo); f.addColorStop(1, 'rgba(0,0,0,0)'); q.fillStyle = f; q.fillRect(cx - R, cy - R, 2 * R, 2 * R); }); both(g, (q) => { poly(q, Y(pts), 0.008); q.fillStyle = core; q.fill(); }); }
+    const map = texture(c, { srgb: true, repeat: false }); map.anisotropy = 16; return new THREE.MeshBasicMaterial({ map, color: new THREE.Color(2.6, 2.6, 2.6), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); };
+  return { tail, nose, brake: glow([[BR, '#ff0d05', 'rgba(150,4,2,.55)']]), reverse: glow([[RV, '#ffffff', 'rgba(150,155,165,.5)']]), rearInd: glow([[RI, '#ff9a1c', 'rgba(150,70,4,.55)']]), frontInd: glow([[FI, '#ff9a1c', 'rgba(150,70,4,.5)']]) };
+}
+export function wheel() {
+  const face = texture(canvas(256, 256, (g) => { g.translate(128, 128); const disc = (r, c) => { g.fillStyle = c; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); }; disc(128, '#1b1b1d'); disc(108, '#232325'); disc(86, '#9fa3a7'); disc(79, '#141416'); for (let i = 0; i < 10; i++) { g.save(); g.rotate(i * Math.PI / 5); g.fillStyle = i % 2 ? '#a9adb1' : '#c3c6c9'; g.beginPath(); g.moveTo(-7, -12); g.lineTo(-10, -82); g.lineTo(6, -82); g.lineTo(5, -12); g.fill(); g.restore(); } disc(20, '#b4b7ba'); disc(9, '#54575a'); }), { repeat: false });
+  const g = new THREE.CylinderGeometry(0.31, 0.31, 0.2, 26).rotateZ(Math.PI / 2), rubber = new THREE.MeshStandardMaterial({ color: 0x1c1c1e, roughness: 0.95 }), rim = new THREE.MeshStandardMaterial({ map: face, roughness: 0.45, metalness: 0.35 });
+  return { g, m: [rubber, rim, rim] };
+}
+
+// ---- house fronts
+export function facade() { // four by four window bays; walls stay white so each house can tint them
+  const N = 1024, B = 256, col = canvas(N, N, () => {}), hei = canvas(N, N, () => {}), orm = canvas(N, N, () => {}), [c, h, o] = [col, hei, orm].map((k) => k.getContext('2d'));
+  c.fillStyle = '#fbfaf6'; c.fillRect(0, 0, N, N); h.fillStyle = '#a0a0a0'; h.fillRect(0, 0, N, N); o.fillStyle = 'rgb(255,235,0)'; o.fillRect(0, 0, N, N); speckle(c, N, N, 30000, 0.055, 3); speckle(h, N, N, 40000, 0.12, 3);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+    const x = i * B, y = j * B, sh = rnd(), blind = [0.12, 0.3, 0.55, 1][Math.floor(rnd() * 4)], tint = ['#5b6f5c', '#e6e1d4', '#7b5a41', '#d9d5c8'][Math.floor(rnd() * 4)], R = (k, s, a, b, w, d) => { k.fillStyle = s; k.fillRect(x + a, y + b, w, d); };
+    R(c, 'rgba(120,112,98,.2)', 0, 250, 256, 6); R(h, '#c4c4c4', 0, 248, 256, 8); // floor band
+    R(c, '#e2ddd0', 62, 26, 132, 222); R(h, '#d8d8d8', 62, 26, 132, 222); R(c, 'rgba(60,54,46,.35)', 62, 26, 132, 3); // stone surround
+    R(h, '#101010', 76, 40, 104, 208); R(c, '#3a332b', 76, 40, 104, 208);
+    const g = c.createLinearGradient(0, y + 40, 0, y + 246); g.addColorStop(0, '#0f1519'); g.addColorStop(1, sh < 0.25 ? '#5b4a33' : '#2a363c'); R(c, g, 82, 46, 92, 200); R(o, 'rgb(255,22,0)', 82, 46, 92, 200);
+    if (sh > 0.35) { R(c, 'rgba(226,220,206,.5)', 82, 46, 24, 200); R(c, 'rgba(226,220,206,.5)', 150, 46, 24, 200); }
+    for (const a of [80, 125, 170]) { R(c, '#e9e5da', a, 44, 6, 204); R(h, '#4a4a4a', a, 44, 6, 204); R(o, 'rgb(255,130,0)', a, 44, 6, 204); } R(c, '#e9e5da', 80, 186, 96, 5); R(c, '#e9e5da', 80, 240, 96, 6);
+    const bh = 200 * blind; R(c, tint, 82, 44, 92, bh); R(o, 'rgb(255,170,0)', 82, 44, 92, bh); R(h, '#505050', 82, 44, 92, bh); for (let q = 0; q < bh; q += 6) { R(c, 'rgba(0,0,0,.3)', 82, 44 + q, 92, 2); R(h, '#2c2c2c', 82, 44 + q, 92, 2); }
+    R(c, 'rgba(10,10,14,.42)', 76, 40, 104, 12); R(c, 'rgba(10,10,14,.22)', 76, 52, 104, 8); R(c, 'rgba(10,10,14,.3)', 76, 40, 6, 208); // shade from the reveal
+    for (let q = 0; q < 5; q++) R(c, `rgba(96,84,66,${0.03 + rnd() * 0.07})`, 60 + rnd() * 136, 0, 2 + rnd() * 6, 22);
+  }
+  const m = grime(new THREE.MeshStandardMaterial({ map: texture(col), normalMap: normalFrom(hei, 2.4), roughnessMap: texture(orm, { srgb: false }), metalness: 0, roughness: 1 }), { scale: 0.12, lo: 0.8, hi: 1.05, foot: 1 }); return m;
+}
+export const SHOPS = [['PANADERÍA', '#7d2a22'], ['FARMACIA', '#1d6242'], ['CAFÉ BAR', '#27405e'], ['FRUTERÍA', '#75561f'], ['LIBRERÍA', '#3c3a4c'], ['PELUQUERÍA', '#7a3d56'], ['FERRETERÍA', '#4b4e50'], ['ÓPTICA', '#1f5c66']];
+export function shopfront() {
+  const N = 8, W = 4096, H = 512, B = 512, col = canvas(W, H, () => {}), orm = canvas(W, H, () => {}), glow = canvas(W, H, () => {}), hei = canvas(W, H, () => {}), [c, o, e, h] = [col, orm, glow, hei].map((k) => k.getContext('2d'));
+  c.fillStyle = '#d8d2c4'; c.fillRect(0, 0, W, H); o.fillStyle = 'rgb(255,225,0)'; o.fillRect(0, 0, W, H); e.fillStyle = '#000'; e.fillRect(0, 0, W, H); h.fillStyle = '#bbb'; h.fillRect(0, 0, W, H); speckle(c, W, H, 40000, 0.1, 3);
+  for (let i = 0; i < N; i++) {
+    const X = i * B, [name, t] = SHOPS[i], R = (k, s, a, b, w, d) => { k.fillStyle = s; k.fillRect(X + a, b, w, d); };
+    R(c, '#aaa395', 0, 440, B, 72); R(c, 'rgba(0,0,0,.25)', 0, 438, B, 3); R(c, '#cfc8b8', 0, 0, B, 26); R(c, 'rgba(0,0,0,.3)', 0, 26, B, 4);
+    // house door
+    R(h, '#222', 26, 120, 84, 392); R(c, '#4b3626', 26, 120, 84, 392); for (const y of [140, 270, 400]) { R(c, '#5d4431', 38, y, 60, 104); R(c, 'rgba(0,0,0,.35)', 38, y, 60, 4); R(h, '#555', 38, y, 60, 104); } R(c, '#c9a45a', 98, 330, 6, 18);
+    // shop window with things in it
+    R(h, '#111', 142, 136, 346, 330); R(c, t, 134, 128, 362, 346); const g = c.createLinearGradient(0, 146, 0, 456); g.addColorStop(0, '#191612'); g.addColorStop(1, '#4a3b28'); R(c, g, 150, 146, 330, 312); R(o, 'rgb(255,16,0)', 150, 146, 330, 312); const l = e.createLinearGradient(0, 146, 0, 456); l.addColorStop(0, '#5a4525'); l.addColorStop(1, '#15100a'); R(e, l, 150, 146, 200, 312);
+    if ([1, 2, 5, 7].includes(i)) { // a lit room instead of shelves: counter, lamps, a poster
+      R(c, '#6b5a45', 150, 392, 200, 66); R(c, 'rgba(255,240,210,.22)', 150, 392, 200, 5); R(c, `hsl(${rnd() * 360},25%,62%)`, 172, 214, 56, 84); R(c, 'rgba(255,255,255,.35)', 180, 224, 40, 26);
+      for (const x of [196, 262, 326]) { R(c, '#1b1713', x, 146, 2, 40); c.fillStyle = '#ffe2a8'; c.beginPath(); c.arc(X + x + 1, 192, 8, 0, 7); c.fill(); e.fillStyle = '#ffcf80'; e.beginPath(); e.arc(X + x + 1, 192, 9, 0, 7); e.fill(); }
+    } else for (const y of [262, 338, 414]) { R(c, '#7a6040', 150, y, 200, 6); for (let x = 154; x < 338; x += 13 + rnd() * 12) { const z = 16 + rnd() * 40, q = `hsl(${rnd() * 360},${22 + rnd() * 30}%,${30 + rnd() * 34}%)`; R(c, q, x, y - z, 10, z); } }
+    R(c, '#25211d', 362, 146, 118, 312); R(c, 'rgba(90,74,50,.5)', 374, 160, 94, 284); R(c, '#c8c8c6', 384, 280, 5, 70); for (const a of [150, 350, 476]) { R(c, t, a, 140, 8, 324); R(o, 'rgb(255,120,0)', a, 140, 8, 324); }
+    R(c, 'rgba(220,232,240,.09)', 190, 146, 60, 312); R(c, 'rgba(0,0,0,.45)', 150, 146, 330, 14);
+    // sign
+    R(c, t, 128, 58, 374, 62); R(h, '#fff', 128, 58, 374, 62); R(c, 'rgba(255,255,255,.14)', 128, 58, 374, 3); R(c, 'rgba(0,0,0,.4)', 128, 118, 374, 6); c.fillStyle = '#f5efe0'; c.font = 'bold 44px Bahnschrift, sans-serif'; c.textAlign = 'center'; c.fillText(name, X + 315, 105);
+  }
+  const f = (k, s) => texture(k, { srgb: s }), m = grime(new THREE.MeshStandardMaterial({ map: f(col, true), roughnessMap: f(orm, false), normalMap: normalFrom(hei, 1.5), emissiveMap: f(glow, true), emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 1, metalness: 0 }), { scale: 0.3, lo: 0.82, hi: 1.04, foot: 1 }); return m;
+}
+export const bars = (g) => { g.clearRect(0, 0, 256, 128); g.fillStyle = '#1d1f21'; g.fillRect(0, 2, 256, 8); g.fillRect(0, 112, 256, 7); for (let x = 2; x < 256; x += 14) g.fillRect(x, 4, 4, 112); };

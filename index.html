@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WheelDrive</title>
+<meta name="claude:search" content="A 3D driving game for a steering wheel or keyboard, set in a Spanish town and on a race circuit. Practise a Spanish driving test with an examiner and marking, drive freely in the city, or race a formula car or rally car against the clock. A driving simulator with realistic cars, a cockpit view and lap times.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" aria-label="Driving view"></canvas>
+
+<div id="hud" hidden>
+  <div class="times">
+    <div class="now" id="tNow">0:00.000</div>
+    <div class="delta" id="tDelta"></div>
+    <dl><dt>Lap</dt><dd id="tLap">–</dd><dt>Last</dt><dd id="tLast">–</dd><dt>Best</dt><dd id="tBest">–</dd></dl>
+  </div>
+  <canvas id="map" width="360" height="360" aria-hidden="true"></canvas>
+  <div id="lights" hidden aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+  <div id="msg" role="status"></div>
+  <div id="exam" hidden><div id="xIcon" aria-hidden="true"></div><div><b id="xEs"></b><span id="xEn"></span></div></div>
+  <div id="xHint" hidden></div>
+  <div id="xFault" role="status" hidden></div>
+  <div id="xBar" hidden><span id="xTime"></span><span id="xCount"></span><i id="xLimit"></i></div>
+  <div class="inputs" aria-hidden="true">
+    <div class="steerbar"><i id="iSteer"></i></div>
+    <div class="peds"><span><i id="iClutch" class="c"></i></span><span><i id="iBrake" class="b"></i></span><span><i id="iThr" class="t"></i></span></div>
+  </div>
+  <div class="cluster">
+    <div class="rpm"><i id="rpm"></i></div>
+    <div class="arrows"><i id="aL">◀</i><i id="aR">▶</i></div>
+    <div class="row"><b id="gear">1</b><span id="speed">0</span><small id="unit">km/h</small></div>
+    <div id="prnd" hidden><i>P</i><i>R</i><i>D</i></div>
+    <div class="mode" id="gmode">Automatic</div>
+  </div>
+</div>
+
+<div id="boot"><b>WheelDrive</b><span>Loading the town…</span></div>
+
+<main id="home" hidden>
+  <h1>WheelDrive</h1>
+  <p class="note" id="homeNote"></p>
+  <div class="device"></div>
+  <div class="modes">
+    <button class="big primary" id="bTest">Driving test in Spain<small id="hTest"></small></button>
+    <button class="big" id="bFree">Free drive in the city<small>Same town, no examiner, no marks</small></button>
+    <button class="big" id="bLap">Race circuit<small id="hLap"></small></button>
+  </div>
+  <div class="btns"><button id="bOpts">Settings</button><button id="bSetup">Wheel setup</button><button id="bFull">Full screen</button></div>
+  <p class="padhelp"></p>
+</main>
+
+<main id="garage" hidden>
+  <h1>Pick your car</h1>
+  <div class="modes" id="cars"></div>
+  <div class="btns"><button id="gBack">Back</button></div>
+  <p class="padhelp"></p>
+</main>
+
+<main id="menu" class="panel" hidden>
+  <h1>Paused</h1>
+  <p class="note" id="menuNote"></p>
+  <div class="device"></div>
+  <div class="btns">
+    <button class="primary" id="bDrive">Resume</button>
+    <button id="bRestart">Restart</button>
+    <button id="bCars" hidden>Change car</button>
+    <button id="bEnd" hidden>End and see report</button>
+    <button id="bOpts2">Settings</button>
+    <button id="bSetup2">Wheel setup</button>
+    <button id="bHome">Quit to home screen</button>
+  </div>
+  <p class="padhelp"></p>
+</main>
+
+<main id="settings" class="panel" hidden>
+  <h1>Settings</h1>
+  <div class="opts">
+    <label>Gears <select id="oGear"><option value="auto">Automatic (no gear stick)</option><option value="paddles">Paddles</option><option value="h">H-pattern shifter</option></select></label>
+    <label>City steering <select id="oSteer"><option value="light">Light (least turning)</option><option value="medium">Medium</option><option value="real">Like a real car (heavy turning)</option></select></label>
+    <label>City traffic <select id="oTraffic"><option value="0">Empty (free drive only)</option><option value="8">Quiet (free drive only)</option><option value="15">Normal</option><option value="22">Busy (free drive only)</option></select></label>
+    <label>Speed in <select id="oUnits"><option value="kmh">km/h</option><option value="mph">mph</option></select></label>
+    <label>Graphics <select id="oGfx"><option value="high">High</option><option value="fast">Fast (if it stutters)</option></select></label>
+    <label>Volume <input type="range" id="oVol" min="0" max="1" step="0.05"></label>
+    <label class="chk"><input type="checkbox" id="oAids"> Driving aids (traction, stability, ABS)</label>
+  </div>
+  <details><summary>All controls</summary>
+    <table><thead><tr><th></th><th>G29</th><th>Keyboard</th></tr></thead><tbody>
+      <tr><td>Steer, throttle, brake</td><td>Wheel, pedals</td><td>Arrows or WASD</td></tr>
+      <tr><td>Drive (D) / reverse (R)</td><td>Right / left paddle</td><td>E / Q</td></tr>
+      <tr><td>Handbrake</td><td>Cross</td><td>Space</td></tr>
+      <tr><td>Indicators</td><td>L2 / R2</td><td>Z / X</td></tr>
+      <tr><td>Hazard lights</td><td>L2 + R2</td><td>H</td></tr>
+      <tr><td>Look left / right</td><td>L3 / R3</td><td>F / G</td></tr>
+      <tr><td>Next / last camera</td><td>Triangle</td><td>C / V, or 1 to 8</td></tr>
+      <tr><td>Back to the road</td><td>Circle</td><td>T</td></tr>
+      <tr><td>Pause</td><td>Options</td><td>Esc</td></tr>
+      <tr><td>Restart / mute</td><td></td><td>R / M</td></tr>
+    </tbody></table>
+  </details>
+  <div class="btns"><button class="primary" id="oDone">Done</button></div>
+</main>
+
+<main id="test" class="panel" hidden>
+  <h1>Driving test</h1>
+  <p>You drive an automatic through a Spanish town. The examiner tells you where to go; everything else is up to you, as on the real test.</p>
+  <div class="opts">
+    <label>Session <select id="tMode"><option value="practice">Practice: tells you each mistake</option><option value="exam">Exam: no help, report at the end</option></select></label>
+    <label>Length <select id="tMin"><option value="4">Short, about 5 minutes</option><option value="10">Medium, about 11 minutes</option><option value="25">Full, 25 minutes like the real one</option></select></label>
+    <label class="chk"><input type="checkbox" id="tEn"> Show English under the Spanish</label>
+    <label class="chk"><input type="checkbox" id="tVoice"> Examiner speaks Spanish</label>
+    <label class="chk"><input type="checkbox" id="tHints"> Show what to do next (practice only)</label>
+  </div>
+  <p id="tKeys"></p>
+  <div class="btns"><button class="primary" id="tGo">Start</button><button id="tBack">Back</button></div>
+  <details><summary>How it is marked</summary>
+    <p>You fail with one eliminatoria, two deficientes, one deficiente and five leves, or ten leves. Severities follow the DGT marking criteria of September 2019. This is practice, not official training: your driving school and the current DGT rules come first.</p>
+    <p>Not simulated: the vehicle-check questions before the drive, motorways, overtaking, cyclists, clutch stalls and where your eyes are looking.</p>
+  </details>
+  <div id="tHist"></div>
+</main>
+
+<main id="report" class="panel wide" hidden>
+  <header><h1 id="rTitle"></h1><button id="rDone" class="primary">Done</button></header>
+  <p id="rSum"></p><div id="rList"></div><div class="btns"><button id="rAgain">Try again</button></div>
+</main>
+
+<main id="setup" class="panel wide" hidden>
+  <header><h1>Wheel setup</h1><button id="sDone" class="primary">Done</button></header>
+  <div class="device"><label>Controller <select id="sDevice"></select></label><span id="sState"></span></div>
+  <section id="sBody">
+    <div class="guide" id="guide">
+      <p id="gText"></p>
+      <div class="btns"><button id="gStart" class="primary">Guided setup</button><button id="gSkip" hidden>Skip</button><button id="gCancel" hidden>Cancel</button><button id="sCentre">Set centre here</button><button id="sDefault">Reset to defaults</button></div>
+    </div>
+    <h2>Wheel and pedals</h2>
+    <div id="axRows"></div>
+    <h2>Feel</h2>
+    <div class="feel" id="feel"></div>
+    <h2>Wheel heavy to turn by hand?</h2>
+    <p>That is usually the wheel's own centring spring, not the game. Lower the centring spring strength in G HUB, or let the game ask the wheel to switch it off (Chrome or Edge, G29 only, not yet proven on your wheel).</p>
+    <div class="btns"><button id="spOff">Switch spring off</button><button id="spOn">Switch spring on</button></div>
+    <p id="spState"></p>
+    <h2>Buttons</h2>
+    <p>In Automatic, the shift paddles choose forward or reverse once you have stopped. On this screen the wheel's buttons only light up here; Pause (Options on a G29) takes you back.</p>
+    <div id="btnRows"></div>
+    <h2>Force feedback <em>experimental</em></h2>
+    <div id="ffb">
+      <p>Works only with a G29 in Chrome or Edge, and has not been proven on your wheel yet. Keep both hands on the wheel, start low, and tick “Flip direction” if it pulls into the bend instead of straightening up.</p>
+      <div class="opts">
+        <button id="fConnect">Connect wheel motor</button>
+        <label class="chk"><input type="checkbox" id="fOn"> Turn on</label>
+        <label class="chk"><input type="checkbox" id="fFlip"> Flip direction</label>
+        <label>Strength <input type="range" id="fStr" min="0.05" max="1" step="0.05"><output id="fStrV"></output></label>
+      </div>
+      <p id="fState"></p>
+    </div>
+    <details><summary>Raw signals from the controller</summary><div id="raw"></div></details>
+  </section>
+</main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
