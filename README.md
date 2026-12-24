@@ -42,7 +42,7 @@ The home screen starts on the mode you played last. Resuming while the car is mo
 | R to D (Automatic) | stop, then right paddle | E |
 | Shift up / down (manual gears) | right / left paddle | E / Q |
 | Handbrake / P (press once when stopped) | Cross | Space |
-| Next / previous camera | Triangle | C / V, or 1 to 4 |
+| Next / previous camera | Triangle | C / V, or 1 to 5 |
 | Back to the road | Circle | T |
 | Restart / mute | – | R / M |
 | Indicators left / right | left / right paddle in Automatic, or L2 / R2 | Z / X |
@@ -60,7 +60,7 @@ The home screen starts on the mode you played last. Resuming while the car is mo
 
 **Cars on the street:** seven models (hatchback, SUV, saloon, electric, city car, estate, van), each with its own lamps, grille and wheels. The four you can drive also differ inside, in the finish across the dashboard.
 
-**Cameras:** cockpit, bonnet and chase, plus a parking view from above that is offered below 10 km/h and goes back to your driving view when you speed up. The game remembers your choice. The outside cameras move closer to the car instead of going into a building or a balcony.
+**Cameras:** cockpit, bonnet, chase and far chase, plus a parking view from above that is offered below 10 km/h and goes back to your driving view when you speed up. The game remembers your choice. The outside cameras move closer to the car instead of going into a building or a balcony.
 
 **Graphics** (Settings): *Automatic* starts high and turns the detail down by itself if it stutters for several seconds. You can also fix it at *High* or *Fast*.
 

@@ -155,7 +155,7 @@ function awaitWheel(dt) {
   if (drop.back > 2.5 && drop.calm > 1.2) { resume(); wait = 3; }
 }
 function restart() { if (game === 'test') startTest(exam.lesson?.spot); else startFree(true); }
-function place() { const R = realms[here]; traffic.grip = GRIP[scene.sky] || 1; if (!R.view) { R.view = new TownView(town, traffic); crash.posts(R.view.solid); } world.setPlace(R.view, inTown() ? scene : undefined); world.mode = [0, 1, 2].includes(S.cams.town) ? S.cams.town : { 3: 0, 4: 2 }[S.cams.town] ?? 1; world.snapCamera(); if (world.town) world.town.nearT = 0; }
+function place() { const R = realms[here]; traffic.grip = GRIP[scene.sky] || 1; if (!R.view) { R.view = new TownView(town, traffic); crash.posts(R.view.solid); } world.setPlace(R.view, inTown() ? scene : undefined); world.mode = [0, 1, 2, 3].includes(S.cams.town) ? S.cams.town : S.cams.town === 4 ? 2 : 1; world.snapCamera(); if (world.town) world.town.nearT = 0; }
 function setCam(m) { if (m != null) world.mode = m; if (world.mode !== 5) S.cams.town = world.mode; input.save(); world.snapCamera(); say(CAMS[world.mode], 1.2); }
 
 const KEYS = { shiftUp: 'E', shiftDown: 'Q', handbrake: 'Space', indLeft: 'Z', indRight: 'X', lookLeft: 'F', lookRight: 'G', lights: 'L', wipers: 'K', camera: 'C', reset: 'T', pause: 'Esc', repeat: 'N', volUp: '=', volDown: '-' }; // for anything the wheel has no button for
@@ -220,7 +220,7 @@ function listKeys() {
   const rows = [
     ...(auto ? [['Leave P', `hold the brake, then ${n('shiftUp')} for D, ${n('shiftDown')} for R`, 'E for D, Q for R'], ['D to R', st ? `stop, keep the brake on, hold the ${n('shiftDown')}` : `stop, then ${n('shiftDown')}`, 'Q'], ['R to D', `stop, then ${n('shiftUp')}`, 'E']] : [['Shift down / up', any(two('shiftDown', 'shiftUp')), 'Q / E']]),
     [auto ? 'Park (P)' : 'Handbrake', any(n('handbrake')), 'Space'], ['Indicators', any(st && two('shiftDown', 'shiftUp'), two('indLeft', 'indRight')), 'Z / X'], ['Hazard lights', st ? 'both paddles together' : 'both indicators together', 'H'],
-    ['Look left / right', any(d('D-pad left / right'), two('lookLeft', 'lookRight')), 'F / G'], ['Headlights', any(d('D-pad up'), n('lights')), 'L'], ['Wipers', any(d('D-pad down'), n('wipers')), 'K'], ['Change camera', any(n('camera')), 'C / V, or 1 to 4'],
+    ['Look left / right', any(d('D-pad left / right'), two('lookLeft', 'lookRight')), 'F / G'], ['Headlights', any(d('D-pad up'), n('lights')), 'L'], ['Wipers', any(d('D-pad down'), n('wipers')), 'K'], ['Change camera', any(n('camera')), 'C / V, or 1 to 5'],
     ['Repeat the instruction', any(g29 && b.repeat === 23 ? 'turn or press the red dial' : n('repeat')), 'N'], ['Volume down / up', any(two('volDown', 'volUp')), '- / ='], ['Back to the road', any(n('reset')), 'T'], ['Pause', any(n('pause')), 'Esc']];
   const el = (t, x) => { const e = document.createElement(t); e.textContent = x; return e; };
   $('mKeyList').replaceChildren(...rows.flatMap(([t, w, k]) => [el('dt', t), el('dd', input.pad ? w : k)]));
@@ -483,7 +483,7 @@ function tick(dt, now) {
     }
     if (input.take('camera')) { world.cycle(1, car.speed < 3); setCam(); }
     if (input.take('cameraBack')) { world.cycle(-1, car.speed < 3); setCam(); }
-    for (let i = 0; i < 8; i++) if (input.take('cam' + (i + 1)) && i < 4) { if (i === 3 && car.speed >= 3) say('The parking camera works below 10 km/h.', 2); else setCam([1, 2, 0, 5][i]); }
+    for (let i = 0; i < 8; i++) if (input.take('cam' + (i + 1)) && i < 5) { if (i === 4 && car.speed >= 3) say('The parking camera works below 10 km/h.', 2); else setCam([1, 2, 0, 3, 5][i]); }
     if (world.mode === 5 && car.speed > 7) { world.mode = S.cams.town; world.snapCamera(); } // driving off: back to the view you drive with
     if (input.take('reset')) { // back on the road
       if (game === 'free') { mend(); putCar(free.safe); }

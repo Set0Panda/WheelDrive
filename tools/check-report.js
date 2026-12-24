@@ -29,7 +29,7 @@ window.checkStill = async () => {
   const S = W.input.settings, out = {}, C = W.world.camera, b = W.input.profile.buttons.pause, press = () => { sim.fake.buttons[b] = { pressed: true, value: 1 }; sim.tick(1); sim.fake.buttons[b] = { pressed: false, value: 0 }; };
   const see = () => { C.updateMatrixWorld(true); return [...C.matrixWorld.elements, ...C.projectionMatrix.elements]; }, gap = (a, c) => Math.max(...a.map((v, i) => Math.abs(v - c[i])));
   S.city = 'town'; S.traffic = '0'; S.dest = 'none';
-  for (const m of [0, 1, 2, 5]) {
+  for (const m of [0, 1, 2, 3, 5]) {
     $('bHome').click(); await W.startFree(true); W.world.mode = m; sim.rest(); sim.fake.axes[2] = -0.2; sim.tick(150); sim.fake.axes[0] = -0.12; sim.tick(25);
     const v = W.car.speed, a = see(); let worst = 0; const look = (n = 20) => { sim.tick(n); worst = Math.max(worst, gap(a, see())); };
     press(); if (W.mode !== 'menu') { out[m] = 'did not pause'; continue; } look(); sim.fake.axes[0] = 0.4; look(); // turning the wheel while paused

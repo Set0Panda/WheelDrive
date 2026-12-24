@@ -28,7 +28,7 @@ const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness
 function box(w, h, d, m, x = 0, y = 0, z = 0) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); return b; }
 
 // Three views for driving, and one from above that is only offered while parking or crawling.
-export const CAMS = { 1: 'Cockpit camera', 2: 'Bonnet camera', 0: 'Chase camera', 5: 'Parking camera' }, VIEWS = [1, 2, 0], PARKING = 5;
+export const CAMS = { 1: 'Cockpit camera', 2: 'Bonnet camera', 0: 'Chase camera', 3: 'Far chase camera', 5: 'Parking camera' }, VIEWS = [1, 2, 0, 3], PARKING = 5;
 export class World {
   cycle(step, slow) { const l = slow ? [...VIEWS, PARKING] : VIEWS, i = l.indexOf(this.mode); this.mode = l[i < 0 ? 0 : (i + step + l.length) % l.length]; }
 
@@ -231,16 +231,16 @@ export class World {
     if (mode < 0) { // home screen: drift slowly along the car, from its nose to its tail
       const a = 0.85, R = 6.4, x = Math.sin(a) * R, z = Math.cos(a) * R;
       cam.position.set(car.x + cs * x + sn * z, car.y + 1.45, car.z - sn * x + cs * z); cam.lookAt(car.x, car.y + 0.78, car.z); this.fov = 44;
-    } else if (this.mode === 0) {
+    } else if (this.mode === 0 || this.mode === 3) {
       // Look partly where the car is going, so slides read clearly.
       const drift = car.speed > 4 ? clamp(Math.atan2(car.vy, Math.abs(car.vx)), -0.5, 0.5) * 0.6 : 0;
       const want = car.psi + drift;
       if (this.camPsi === null) { this.camPsi = want; this.camY = car.y; }
       this.camPsi += Math.atan2(Math.sin(want - this.camPsi), Math.cos(want - this.camPsi)) * Math.min(1, dt * 6.5);
       this.camY += (car.y - this.camY) * Math.min(1, dt * 10);
-      const d = 5.6 + Math.min(car.speed, 45) * 0.022 + clamp(car.ax, -14, 12) * 0.05, view = this.camPsi - this.glance * 1.3, a = Math.sin(view), b = Math.cos(view);
+      const far = this.mode === 3, d = (far ? 10.5 : 5.6) + Math.min(car.speed, 45) * 0.022 + clamp(car.ax, -14, 12) * 0.05, view = this.camPsi - this.glance * 1.3, a = Math.sin(view), b = Math.cos(view);
       const D = reach(-a, -b, d, 1.75), up = Math.max(0, 1 - D / Math.min(d, 4.6)) * 2.2; // no room behind: look down from higher up instead of from inside the car
-      const X = car.x - a * D, Z = car.z - b * D; cam.position.set(X + jx, this.camY + Math.min(2.15 + up, opt.crash ? opt.crash.lid(X, Z) : 99) + jy, Z);
+      const X = car.x - a * D, Z = car.z - b * D; cam.position.set(X + jx, this.camY + Math.min((far ? 4.6 : 2.15) + up, opt.crash ? opt.crash.lid(X, Z) : 99) + jy, Z);
       cam.lookAt(car.x + a * 5, car.y + 0.95 + loc.grade * 5, car.z + b * 5);
       this.fov = 58 + Math.min(car.speed, 70) * 0.24;
     } else if (this.mode === 5) { // straight down, nose up: shows the kerb and the gaps when parking

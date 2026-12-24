@@ -19,7 +19,7 @@ window.checkCamera = ({ secs = 32, sweep = false, seed = 1, off = false } = {}) 
   const edges = T.edges.filter((e) => e.len > 12 && e.ok !== false);
   while (performance.now() - t0 < secs * 1000) {
     const e = edges[Math.floor(rnd() * edges.length)], s = rnd() < 0.5 || e.oneway > 0 ? 1 : -1, p = T.point(e, e.oneway < 0 ? -1 : s, 5 + rnd() * (e.len - 10), T.real ? T.laneLat(e, 0) : 1.6 + rnd() * 1.4); out.spots++;
-    for (const m of [0, 5, 1, 2]) for (const l of [-1, 0, 1]) {
+    for (const m of [0, 3, 5, 1, 2]) for (const l of [-1, 0, 1]) {
       Object.assign(c, { x: p.x, z: p.z, psi: p.psi + (rnd() - 0.5) * 0.3, vx: 0, vy: 0, r: 0 }); w.mode = m; w.camPsi = null; w.arm = null; w.glance = sweep ? 0 : l;
       f.buttons[11] = { pressed: l < 0, value: +(l < 0) }; f.buttons[10] = { pressed: l > 0, value: +(l > 0) };
       for (let i = 0; i < (sweep ? 24 : 2); i++) {
