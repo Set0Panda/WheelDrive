@@ -101,6 +101,7 @@ export class CityView extends TownView {
 
   furniture() {
     const T = this.town, posts = this.posts = [], heads = []; this.poles = []; this.near = []; this.still = []; const free = (x, z) => !T.isRoad(x, z, 0.25) && T.clear(x, z, 1.5);
+    for (const h of this.traffic.halts) this.sign('bus', h.e, h.sense, h.s, h.lat, 2.5, 0.6);
     for (const e of T.edges) {
       for (const s of [1, -1]) {
         const w = side(e, s), room = e.room[s > 0 ? 0 : 1], lat = Math.min(w + 0.5, Math.max(w + 0.3, room - 0.3)), st = e.trim[s > 0 ? 0 : 1], flow = !e.oneway || s > 0;

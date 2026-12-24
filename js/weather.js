@@ -141,8 +141,8 @@ export class Weather {
     const cars = this.view.traffic.cars, G = this.carGlow.geometry.attributes, M = new THREE.Matrix4(); let n = 0;
     cars.forEach((c, i) => {
       const s = Math.sin(c.psi), k = Math.cos(c.psi), dx = cam.x - c.x, dz = cam.z - c.z, d = Math.hypot(dx, dz) || 1, front = (dx * s + dz * k) / d; // which end faces us
-      this.beams.setMatrixAt(i, M.makeRotationY(c.psi).setPosition(c.x + s * 2, 0.03, c.z + k * 2));
-      for (const x of [0.62, -0.62]) { const e = front > 0 ? 2.12 : -2.15, q = Math.abs(front) ** 1.5; G.position.setXYZ(n, c.x + k * x + s * e, front > 0 ? 0.68 : 0.82, c.z - s * x + k * e); front > 0 ? G.color.setXYZ(n, q, q * 0.95, q * 0.84) : G.color.setXYZ(n, q * 0.4, q * 0.02, 0); n++; }
+      this.beams.setMatrixAt(i, M.makeRotationY(c.psi).setPosition(c.x + s * (c.hl ? c.hl : 2), 0.03, c.z + k * (c.hl ? c.hl : 2)));
+      for (const x of [0.62, -0.62]) { const e = (front > 0 ? 2.12 : -2.15) * (c.hl || 2.13) / 2.13, q = Math.abs(front) ** 1.5; G.position.setXYZ(n, c.x + k * x + s * e, front > 0 ? 0.68 : 0.82, c.z - s * x + k * e); front > 0 ? G.color.setXYZ(n, q, q * 0.95, q * 0.84) : G.color.setXYZ(n, q * 0.4, q * 0.02, 0); n++; }
     });
     this.beams.count = Math.min(40, cars.length); this.beams.instanceMatrix.needsUpdate = true; this.carGlow.geometry.setDrawRange(0, n); G.position.needsUpdate = G.color.needsUpdate = true;
   }

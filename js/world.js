@@ -27,10 +27,10 @@ function speckle(g, w, h, n, a, dark = '0,0,0', light = '255,255,255') {
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
 function box(w, h, d, m, x = 0, y = 0, z = 0) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); return b; }
 
-export const CAMS = ['Chase camera', 'Cockpit camera', 'Bonnet camera', 'Far chase camera', 'Bumper camera', 'Top-down camera', 'Side camera', 'Rear camera'];
-const CYCLE = [1, 2, 4, 0, 3, 5, 6, 7];
+// Three views for driving, and one from above that is only offered while parking or crawling.
+export const CAMS = { 1: 'Cockpit camera', 2: 'Bonnet camera', 0: 'Chase camera', 5: 'Parking camera' }, VIEWS = [1, 2, 0], PARKING = 5;
 export class World {
-  cycle(step) { this.mode = CYCLE[(CYCLE.indexOf(this.mode) + step + 8) % 8]; }
+  cycle(step, slow) { const l = slow ? [...VIEWS, PARKING] : VIEWS, i = l.indexOf(this.mode); this.mode = l[i < 0 ? 0 : (i + step + l.length) % l.length]; }
 
   constructor(canvas) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -56,7 +56,7 @@ export class World {
 
   // A blow from js/crash.js: dents, bits on the road, and sound left to the caller.
   crash(car, e) {
-    const n = e.v > 2.2 ? Math.min(26, Math.round(e.v * 2.6)) : 0; if (n) this.debris.burst(e.x, e.z, e.nx, e.nz, e.v, n);
+    const n = e.v > 2.2 && !e.soft ? Math.min(26, Math.round(e.v * 2.6)) : 0; if (n) this.debris.burst(e.x, e.z, e.nx, e.nz, e.v, n);
     for (const [who, k] of [[e.a, 1], [e.b, -1]]) {
       if (!who) continue; const nx = -e.nx * k, nz = -e.nz * k; if (who !== car) { this.town.damage(who, e, nx, nz); continue; }
       const dx = e.x - car.x, dz = e.z - car.z, s = Math.sin(car.psi), c = Math.cos(car.psi); dent(this.hatch.userData.shell, dx * c - dz * s, dx * s + dz * c, -(nx * c - nz * s), -(nx * s + nz * c), Math.min(0.26, (e.v - 1.2) * 0.03));
@@ -227,35 +227,32 @@ export class World {
     const jx = Math.sin(this.t * 61) * this.shake * 0.02, jy = Math.sin(this.t * 73 + 1) * this.shake * 0.025;
     cam.up.set(0, 1, 0);
     // Cameras outside the car stay out of buildings: closer at once when there is a wall, back out gently.
-    const reach = (dx, dz, want, pad, low) => { const r = opt.crash ? Math.max(0.3, opt.crash.sight(car.x, car.z, dx, dz, want, pad, low)) : want; return (this.arm = Math.min(r, this.arm == null ? r : this.arm + Math.max(0, r - this.arm) * Math.min(1, dt * 2.5))); };
+    const reach = (dx, dz, want, pad) => { const r = opt.crash ? Math.max(0.3, opt.crash.sight(car.x, car.z, dx, dz, want, pad)) : want; return (this.arm = Math.min(r, this.arm == null ? r : this.arm + Math.max(0, r - this.arm) * Math.min(1, dt * 2.5))); };
     if (mode < 0) { // home screen: drift slowly along the car, from its nose to its tail
       const a = 0.85, R = 6.4, x = Math.sin(a) * R, z = Math.cos(a) * R;
       cam.position.set(car.x + cs * x + sn * z, car.y + 1.45, car.z - sn * x + cs * z); cam.lookAt(car.x, car.y + 0.78, car.z); this.fov = 44;
-    } else if (this.mode === 0 || this.mode === 3) {
+    } else if (this.mode === 0) {
       // Look partly where the car is going, so slides read clearly.
       const drift = car.speed > 4 ? clamp(Math.atan2(car.vy, Math.abs(car.vx)), -0.5, 0.5) * 0.6 : 0;
       const want = car.psi + drift;
       if (this.camPsi === null) { this.camPsi = want; this.camY = car.y; }
       this.camPsi += Math.atan2(Math.sin(want - this.camPsi), Math.cos(want - this.camPsi)) * Math.min(1, dt * 6.5);
       this.camY += (car.y - this.camY) * Math.min(1, dt * 10);
-      const far = this.mode === 3, d = (far ? 10.5 : 5.6) + Math.min(car.speed, 45) * 0.022 + clamp(car.ax, -14, 12) * 0.05, view = this.camPsi - this.glance * 1.3, a = Math.sin(view), b = Math.cos(view);
+      const d = 5.6 + Math.min(car.speed, 45) * 0.022 + clamp(car.ax, -14, 12) * 0.05, view = this.camPsi - this.glance * 1.3, a = Math.sin(view), b = Math.cos(view);
       const D = reach(-a, -b, d, 1.75), up = Math.max(0, 1 - D / Math.min(d, 4.6)) * 2.2; // no room behind: look down from higher up instead of from inside the car
-      const X = car.x - a * D, Z = car.z - b * D; cam.position.set(X + jx, this.camY + Math.min((far ? 4.6 : 2.15) + up, opt.crash ? opt.crash.lid(X, Z) : 99) + jy, Z);
+      const X = car.x - a * D, Z = car.z - b * D; cam.position.set(X + jx, this.camY + Math.min(2.15 + up, opt.crash ? opt.crash.lid(X, Z) : 99) + jy, Z);
       cam.lookAt(car.x + a * 5, car.y + 0.95 + loc.grade * 5, car.z + b * 5);
       this.fov = 58 + Math.min(car.speed, 70) * 0.24;
     } else if (this.mode === 5) { // straight down, nose up: shows the kerb and the gaps when parking
       cam.position.set(car.x + sn * 1.5, car.y + 17 + car.speed * 0.5, car.z + cs * 1.5); cam.up.set(sn, 0, cs);
       cam.lookAt(car.x + sn * 1.5, car.y, car.z + cs * 1.5); this.fov = 50;
-    } else if (this.mode === 6) { // beside the driver's door; looking right swaps sides
-      const k = (ctl.look || 0) > 0 ? -1 : 1, l = reach(cs * k, -sn * k, 4.7, 1.75, true) * k, up = Math.max(0, 1 - Math.abs(l) / 4) * 3; const X = car.x + cs * l + sn * 0.6, Z = car.z - sn * l + cs * 0.6; cam.position.set(X, car.y + Math.min(1.5 + up, opt.crash ? opt.crash.lid(X, Z) : 99), Z);
-      cam.lookAt(car.x + sn * 0.6, car.y + 0.6, car.z + cs * 0.6); this.fov = 62;
     } else {
-      const seat = opt.seat || { h: 0, d: 0, view: 64 }, off = { 1: [0.36, 1.14 + seat.h, -0.22 + seat.d], 2: [0, U.hood[0] + 0.13, U.hood[1] - 0.02], 4: [0, 0.55, 2.3], 7: [0, 0.95, -2.35] }[this.mode], back = this.mode === 7 ? Math.PI : 0;
+      const seat = opt.seat || { h: 0, d: 0, view: 64 }, off = { 1: [0.36, 1.14 + seat.h, -0.22 + seat.d], 2: [0, U.hood[0] + 0.13, U.hood[1] - 0.02] }[this.mode];
       const pos = new THREE.Vector3(off[0] + clamp(car.ay, -16, 16) * 0.0016 + jx * 0.6, off[1] + jy * 0.6, off[2] - clamp(car.ax, -14, 12) * 0.0025);
       c.updateMatrixWorld(true);
       cam.position.copy(this.body.localToWorld(pos));
       const look = clamp(-car.steer * 0.25 + car.r * -0.05, -0.2, 0.2); // glance into the bend
-      cam.quaternion.setFromRotationMatrix(c.matrixWorld).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(this.mode === 1 ? -0.045 : -0.03, Math.PI + back - (back ? 0 : look) - this.glance * 1.15, 0, 'YXZ')));
+      cam.quaternion.setFromRotationMatrix(c.matrixWorld).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(this.mode === 1 ? -0.045 : -0.03, Math.PI - look - this.glance * 1.15, 0, 'YXZ')));
       this.fov = (this.mode === 1 ? seat.view : 66) + car.speed * 0.1; if (this.seatMoved) { this.seatMoved = false; cam.fov = this.fov; cam.updateProjectionMatrix(); } // seen at once while paused
       if (this.mode === 1) this.drawGauge(car, opt);
     }

@@ -19,7 +19,7 @@ function overlap(a, b) {
 
 export class Crash {
   constructor(town, traffic) {
-    this.town = town; this.traffic = traffic; traffic.crash = this; this.events = []; this.solids = new Map(); this.shoved = new Set();
+    this.town = town; this.traffic = traffic; traffic.crash = this; this.events = []; this.struck = null; this.solids = new Map(); this.shoved = new Set();
     this.walls = town.buildings.map((b) => ({ x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2, psi: 0, hl: (b.z1 - b.z0) / 2, hw: (b.x1 - b.x0) / 2, im: 0, ii: 0, vX: 0, vZ: 0, r: 0 }));
   }
   wall(x, z, psi, hl, hw) { const k = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`; if (!this.solids.has(k)) this.solids.set(k, []); this.solids.get(k).push({ x, z, psi, hl, hw, im: 0, ii: 0, vX: 0, vZ: 0, r: 0 }); }
@@ -27,14 +27,14 @@ export class Crash {
 
   reset() { // everything back where it was
     for (const q of this.shoved) { Object.assign(q, q.home); q.body = null; } this.shoved.clear(); this.events.length = 0;
+    const H = this.traffic.hz; if (H.out) { H.goHome(); if (H.now?.type === 'out') H.end(); } if (H.now?.torn) H.end();
     for (const c of this.traffic.cars) if (c.loose) { c.loose = null; c.hazard = false; this.traffic.spawn(c); }
   }
 
   around(x, z) { const out = [], i = Math.floor(x / CELL), j = Math.floor(z / CELL); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const l = this.solids.get(`${i + a},${j + b}`); if (l) out.push(...l); } return out; }
 
   // How far a camera can go from (x, z) towards (dx, dz), a unit vector, before it is `pad` metres from a wall.
-  // `low` cameras also stop at parked and moving cars.
-  sight(x, z, dx, dz, far, pad, low = false) {
+  sight(x, z, dx, dz, far, pad) {
     if (!Number.isFinite(x + z + dx + dz + far)) return 0; let best = far; const seen = new Set();
     const test = (o) => {
       if (seen.has(o)) return; seen.add(o); const sn = Math.sin(o.psi), cs = Math.cos(o.psi), ex = x - o.x, ez = z - o.z, p = [ex * sn + ez * cs, ex * cs - ez * sn], v = [dx * sn + dz * cs, dx * cs - dz * sn], h = [o.hl, o.hw];
@@ -44,7 +44,6 @@ export class Crash {
     };
     for (const w of this.walls) if (Math.abs(w.x - x) < w.hw + far + pad && Math.abs(w.z - z) < w.hl + far + pad) test(w);
     for (let s = 0; s <= far + CELL / 2; s += CELL / 2) for (const o of this.around(x + dx * s, z + dz * s)) if (o.hl > 0.6 || o.hw > 0.6) test(o); // posts and trunks are too thin to matter
-    if (low) for (const c of [...this.town.parked, ...this.traffic.cars]) if (Math.abs(c.x - x) < far + 4 && Math.abs(c.z - z) < far + 4) test({ x: c.x, z: c.z, psi: c.psi, hl: HL, hw: HW });
     return best;
   }
 
@@ -73,18 +72,19 @@ export class Crash {
   step(dt, car) {
     const T = this.town, TR = this.traffic, M = car.spec.mass || MASS, speed = car.speed; this.events.length = 0;
     const sn = Math.sin(car.psi), cs = Math.cos(car.psi), me = { who: car, x: car.x, z: car.z, psi: car.psi, hl: HL, hw: HW, im: 1 / M, ii: 1 / (M * 1.7), vX: sn * car.vx + cs * car.vy, vZ: cs * car.vx - sn * car.vy, r: car.r };
-    const wrapCar = (c, v) => ({ who: c, x: c.x, z: c.z, psi: c.psi, hl: HL, hw: HW, im: IM, ii: II, vX: 0, vZ: 0, r: 0, ...v });
-    const loose = TR.cars.filter((c) => c.loose), movers = [me, ...loose.map((c) => wrapCar(c, c.loose)), ...[...this.shoved].map((q) => wrapCar(q, q.body))], out = new Map(movers.map((m) => [m.who, m]));
-    let worst = 0;
+    const wrapCar = (c, v) => ({ who: c, x: c.x, z: c.z, psi: c.psi, hl: c.hl || HL, hw: c.hw || HW, im: c.bus ? IM / 7 : c.van ? IM / 1.7 : IM, ii: c.bus ? II / 40 : c.van ? II / 2 : II, vX: 0, vZ: 0, r: 0, ...v });
+    const autos = TR.hz.out ? [...TR.cars, TR.hz.out] : TR.cars, loose = autos.filter((c) => c.loose), movers = [me, ...loose.map((c) => wrapCar(c, c.loose)), ...[...this.shoved].map((q) => wrapCar(q, q.body))], out = new Map(movers.map((m) => [m.who, m]));
+    let worst = 0; this.struck = null; const D = TR.hz.doors[0];
+    if (D && speed > 1.5 && Math.hypot(D.x - me.x, D.z - me.z) < 5) { const o = overlap(me, D); if (o) { TR.hz.tear(D, car); this.events.push({ a: car, b: null, x: o.x, z: o.z, nx: o.nx, nz: o.nz, v: speed }); me.vX *= 0.82; me.vZ *= 0.82; worst = speed; this.struck = { kind: 'door', v: speed }; } }
     movers.forEach((m, i) => {
       if (m !== me && !(Math.abs(m.vX) + Math.abs(m.vZ) + Math.abs(m.r) > 0.02)) return;
       const close = (o, d) => Math.abs(o.x - m.x) < d && Math.abs(o.z - m.z) < d, list = [];
       for (const w of this.walls) if (Math.abs(w.x - m.x) < w.hw + 3 && Math.abs(w.z - m.z) < w.hl + 3) list.push(w);
       list.push(...this.around(m.x, m.z).filter((o) => close(o, 3 + o.hl)));
-      for (const o of movers) if (o !== m && (o.im && close(o, 5)) && (m === me || movers.indexOf(o) > i || !(Math.abs(o.vX) + Math.abs(o.vZ) > 0.02))) list.push(o);
+      for (const o of movers) if (o !== m && (o.im && close(o, 3 + o.hl)) && (m === me || movers.indexOf(o) > i || !(Math.abs(o.vX) + Math.abs(o.vZ) > 0.02))) list.push(o);
       if (m === me) list.push(...TR.hz.doors);
-      for (const q of T.parked) if (!q.body && close(q, 5)) list.push(wrapCar(q));
-      for (const c of TR.cars) if (!c.loose && close(c, 5)) list.push(wrapCar(c, { vX: Math.sin(c.psi) * c.v, vZ: Math.cos(c.psi) * c.v }));
+      for (const q of T.parked) if (!q.body && !q.out && close(q, 5)) list.push(wrapCar(q)); for (const q of TR.hz.vans) if (!q.body && close(q, 6)) list.push(wrapCar(q));
+      for (const c of autos) if (!c.loose && close(c, c.hl ? 8 : 5)) list.push(wrapCar(c, { vX: Math.sin(c.psi) * c.v, vZ: Math.cos(c.psi) * c.v }));
       for (let pass = 0; pass < 2; pass++) for (const o of list) { const v = this.hit(m, o); if (!v) continue; if (m === me || o === me) worst = Math.max(worst, v); if (o.im) out.set(o.who, o); }
     });
     if (worst) { // hand the result back to the driving model
@@ -100,17 +100,24 @@ export class Crash {
     }
     // the edge of the world
     const [X0, X1, Z0, Z1] = T.bounds, ex = Math.max(X0, Math.min(X1, car.x)), ez = Math.max(Z0, Math.min(Z1, car.z)); if (ex !== car.x || ez !== car.z) { car.x = ex; car.z = ez; car.vx *= 0.8; }
-    if (speed > 0.4 && this.person(car)) { car.vx = car.vy = car.r = 0; return 'ped'; }
-    if (speed > 0.4 && this.rider(car)) { car.vx = car.vy = car.r = 0; return 'rider'; }
+    if (speed > 0.4 && this.person(car)) { return 'ped'; }
+    if (speed > 0.4 && this.rider(car)) { return 'rider'; }
     return worst > 0.12 && speed > 0.25 ? 'crash' : null;
   }
 
   rider(c) { // only while the car is moving into them
-    const t = this.traffic.time, me = { x: c.x, z: c.z, psi: c.psi, hl: HL, hw: HW }, r = this.traffic.hz.riders.find((q) => !(q.hurt > t) && Math.hypot(q.x - c.x, q.z - c.z) < 4 && ((q.x - c.x) * (Math.sin(c.psi) * c.vx - Math.sin(q.psi) * q.v) + (q.z - c.z) * (Math.cos(c.psi) * c.vx - Math.cos(q.psi) * q.v)) > 0 && overlap(me, { x: q.x, z: q.z, psi: q.psi, hl: 0.8, hw: 0.24 }));
-    if (r) { r.hurt = t + 4; r.near = null; } return !!r;
+    const t = this.traffic.time, me = { x: c.x, z: c.z, psi: c.psi, hl: HL, hw: HW }, r = this.traffic.hz.riders.find((q) => !(q.hurt > t) && !q.fall && Math.hypot(q.x - c.x, q.z - c.z) < 4 && ((q.x - c.x) * (Math.sin(c.psi) * c.vx - Math.sin(q.psi) * q.v) + (q.z - c.z) * (Math.cos(c.psi) * c.vx - Math.cos(q.psi) * q.v)) > 0 && overlap(me, { x: q.x, z: q.z, psi: q.psi, hl: 0.8, hw: 0.24 }));
+    if (r) { r.hurt = t + 4; r.near = null; this.floor(r, r.kind === 'scooter' ? 'scooter' : 'cyclist', c); } return !!r;
+  }
+  // At more than a crawl the car knocks them down and slows; js/main.js then stops everything. Slower, they step away.
+  floor(who, kind, c) {
+    const v = c.speed; if (v < 1.4) { c.vx = c.vy = c.r = 0; if (!who.rider && !who.dog) who.speed = 2.6; return; }
+    this.struck = { kind, v, who }; const s = Math.sin(c.psi), k = Math.cos(c.psi); this.events.push({ a: c, b: null, x: c.x + s * 2.1, z: c.z + k * 2.1, nx: -s, nz: -k, v: Math.min(v, 5), soft: true }); if (!who.dog) this.traffic.hz.knock(who, c, v); else this.traffic.hz.knock(who, c, v * 0.7); c.vx *= 0.85; c.vy *= 0.5;
   }
   person(c) {
-    const s = Math.sin(c.psi), k = Math.cos(c.psi), p = this.traffic.peds.find((q) => { if (!q.on) return false; const dx = q.x - c.x, dz = q.z - c.z, f = dx * s + dz * k, r = Math.abs(dx * k - dz * s); return f < 2.3 && f > -2 && r < 1.05; });
-    if (p) p.speed = 2.6; return !!p; // they hurry out of the way
+    const s = Math.sin(c.psi), k = Math.cos(c.psi), l = this.traffic.hz.now?.lead, under = (q) => { const dx = q.x - c.x, dz = q.z - c.z, f = dx * s + dz * k; return f < 2.3 && f > -1.9 && Math.abs(dx * k - dz * s) < 0.95; };
+    if (l && !l.fall && !l.burst && !l.carried && this.town.isRoad(l.x, l.z) && under(l)) { if (l.kind === 'ball') { l.burst = true; this.events.push({ a: null, b: null, x: l.x, z: l.z, nx: s, nz: k, v: 2.3 }); } else if (c.speed > 1.4) { l.dog = true; this.floor(l, 'dog', c); return true; } }
+    const p = this.traffic.peds.find((q) => { if (!q.on || q.fall) return false; const dx = q.x - c.x, dz = q.z - c.z, f = dx * s + dz * k, r = Math.abs(dx * k - dz * s); return f < 2.3 && f > -2 && r < 1.05; });
+    if (p) this.floor(p, p.kid ? 'child' : 'person', c); return !!p;
   }
 }

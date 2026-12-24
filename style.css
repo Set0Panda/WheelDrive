@@ -114,3 +114,7 @@ button.listening { background: #f4c81d; color: #14171a; border-color: #f4c81d; }
 /* large text: the sizes given in screen units are divided by the same factor, so that everything still fits */
 .bigtext #top, .bigtext #xBar, .bigtext .panel, .bigtext #home > * { zoom: 1.25; }
 .bigtext #top { width: min(44vw, 700px); } .bigtext .panel { max-height: calc((100vh - 24px) / 1.25); width: min(430px, calc((100vw - 24px) / 1.25)); } .bigtext .panel.wide { width: min(900px, calc((100vw - 24px) / 1.25)); } .bigtext #home h1 { zoom: 1; }
+/* After hitting someone: the car has stopped, the picture dims, and it says what happened. */
+#accident { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 3vh; background: linear-gradient(#0a050600 35%, #0a0506b0 80%); transition: background .45s, opacity .45s; animation: hush .5s .9s backwards; text-align: center; z-index: 5; } #accident[hidden] { display: none; } #accident.dark { background: #000; } #accident.clear { opacity: 0; }
+#accident div { max-width: min(760px, 80vw); padding: 16px 36px 20px; background: #14171af0; border-top: 6px solid var(--red); border-radius: 10px; } #accident b { font-size: 42px; letter-spacing: 2px; color: var(--red); } #accident p { margin: 2px 0 8px; font-size: 30px; font-weight: 700; } #accident span { font-size: 21px; color: var(--soft); line-height: 1.4; }
+@keyframes hush { from { opacity: 0; } }

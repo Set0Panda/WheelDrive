@@ -19,11 +19,11 @@ window.checkCamera = ({ secs = 32, sweep = false, seed = 1, off = false } = {}) 
   const edges = T.edges.filter((e) => e.len > 12 && e.ok !== false);
   while (performance.now() - t0 < secs * 1000) {
     const e = edges[Math.floor(rnd() * edges.length)], s = rnd() < 0.5 || e.oneway > 0 ? 1 : -1, p = T.point(e, e.oneway < 0 ? -1 : s, 5 + rnd() * (e.len - 10), T.real ? T.laneLat(e, 0) : 1.6 + rnd() * 1.4); out.spots++;
-    for (const m of [0, 3, 6, 5, 1, 2, 4, 7]) for (const l of [-1, 0, 1]) {
+    for (const m of [0, 5, 1, 2]) for (const l of [-1, 0, 1]) {
       Object.assign(c, { x: p.x, z: p.z, psi: p.psi + (rnd() - 0.5) * 0.3, vx: 0, vy: 0, r: 0 }); w.mode = m; w.camPsi = null; w.arm = null; w.glance = sweep ? 0 : l;
       f.buttons[11] = { pressed: l < 0, value: +(l < 0) }; f.buttons[10] = { pressed: l > 0, value: +(l > 0) };
       for (let i = 0; i < (sweep ? 24 : 2); i++) {
-        sim.tick(); const q = w.camera.position, g = close(q.x, q.z), at = close(c.x, c.z); out.views++; if (at < 1.1) { out.carInside++; continue; } if ((m === 0 || m === 3) && Math.hypot(q.x - c.x, q.z - c.z) < 3) out.short++;
+        sim.tick(); const q = w.camera.position, g = close(q.x, q.z), at = close(c.x, c.z); out.views++; if (at < 1.1) { out.carInside++; continue; } if (m === 0 && Math.hypot(q.x - c.x, q.z - c.z) < 3) out.short++;
         const [jut, leaf] = near(q), kk = `cam ${m} look ${l}`; if (m !== 5) { out.worst = Math.min(out.worst, +jut.toFixed(2)); if (jut < 0.4) out.balcony[kk] = (out.balcony[kk] || 0) + 1; if (leaf < 1) out.leaves[kk] = (out.leaves[kk] || 0) + 1; }
         if (m !== 5 && g < NEAR) { const k = `cam ${m} look ${l}`; out.bad[k] = (out.bad[k] || 0) + 1; if (out.where.length < 6) out.where.push([k, +c.x.toFixed(1), +c.z.toFixed(1), +c.psi.toFixed(2), +g.toFixed(2), +at.toFixed(1), w.arm && +w.arm.toFixed(1)]); }
       }

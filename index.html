@@ -14,6 +14,7 @@
 <canvas id="view" aria-label="Driving view"></canvas>
 
 <div id="hud" hidden>
+  <div id="accident" hidden role="alert"><div><b id="aTitle" lang="es"></b><p id="aWhat"></p><span id="aTip"></span></div></div>
   <div id="corner">
     <div id="mapBox"><canvas id="map" width="640" height="640" aria-hidden="true"></canvas><div id="osm" hidden>© OpenStreetMap contributors</div></div>
     <div id="xBar" hidden><i id="xLimit"></i><span id="xMph"></span><span id="xTime"></span><span id="xCount"></span></div>
@@ -76,7 +77,7 @@
     <label>Gears <select id="oGear"><option value="auto">Automatic (no gear stick)</option><option value="paddles">Paddles</option><option value="h">H-pattern shifter</option></select></label>
     <label>City steering <select id="oSteer"><option value="light">Light (least turning)</option><option value="medium">Medium</option><option value="real">Like a real car (heavy turning)</option></select></label>
     <label>City traffic <select id="oTraffic"><option value="0">Empty (free drive only)</option><option value="8">Quiet (free drive only)</option><option value="15">Normal</option><option value="22">Busy (free drive only)</option></select></label>
-    <label>Hazards <select id="oRisk"><option value="0">None (free drive only)</option><option value="1">Some: cyclists, e-scooters, children, car doors</option><option value="2">Lots (free drive only)</option></select></label>
+    <label>Hazards <select id="oRisk"><option value="0">None (free drive only)</option><option value="1">Some: cyclists, children, vans, car doors</option><option value="2">Lots (free drive only)</option></select></label>
     <label>Speed in <select id="oUnits"><option value="kmh">km/h</option><option value="mph">mph</option></select></label>
     <label>Graphics <select id="oGfx"><option value="auto">Automatic</option><option value="high">High</option><option value="fast">Fast</option></select></label>
     <label>Text size <select id="oText"><option value="normal">Normal</option><option value="large">Large</option></select></label>
@@ -105,7 +106,7 @@
       <tr><td>Hazard lights</td><td>L2 + R2</td><td>H</td></tr>
       <tr><td>Headlights / wipers</td><td>Square / Share</td><td>L / K</td></tr>
       <tr><td>Look left / right</td><td>L3 / R3</td><td>F / G</td></tr>
-      <tr><td>Next / last camera</td><td>Triangle</td><td>C / V, or 1 to 8</td></tr>
+      <tr><td>Next / last camera</td><td>Triangle</td><td>C / V, or 1 to 4</td></tr>
       <tr><td>Back to the road</td><td>Circle</td><td>T</td></tr>
       <tr><td>Pause</td><td>Options</td><td>Esc</td></tr>
       <tr><td>Restart / mute</td><td></td><td>R / M</td></tr>

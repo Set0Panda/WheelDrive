@@ -29,7 +29,7 @@ window.checkStill = async () => {
   const S = W.input.settings, out = {}, C = W.world.camera, b = W.input.profile.buttons.pause, press = () => { sim.fake.buttons[b] = { pressed: true, value: 1 }; sim.tick(1); sim.fake.buttons[b] = { pressed: false, value: 0 }; };
   const see = () => { C.updateMatrixWorld(true); return [...C.matrixWorld.elements, ...C.projectionMatrix.elements]; }, gap = (a, c) => Math.max(...a.map((v, i) => Math.abs(v - c[i])));
   S.city = 'town'; S.traffic = '0'; S.dest = 'none';
-  for (let m = 0; m < 8; m++) {
+  for (const m of [0, 1, 2, 5]) {
     $('bHome').click(); await W.startFree(true); W.world.mode = m; sim.rest(); sim.fake.axes[2] = -0.2; sim.tick(150); sim.fake.axes[0] = -0.12; sim.tick(25);
     const v = W.car.speed, a = see(); let worst = 0; const look = (n = 20) => { sim.tick(n); worst = Math.max(worst, gap(a, see())); };
     press(); if (W.mode !== 'menu') { out[m] = 'did not pause'; continue; } look(); sim.fake.axes[0] = 0.4; look(); // turning the wheel while paused
@@ -45,7 +45,7 @@ window.checkComfort = async () => {
   $('bHome').click(); $('bFree').click(); ok('offers to carry on', !$('fStartRow').hidden); await W.startFree(); const near = (q) => Math.hypot(W.car.x - q.x, W.car.z - q.z) < 1; ok('carries on where it stopped', near(p));
   $('bRestart').click(); ok('restart goes to the usual place', near(a)); W.free.safe = { ...p }; $('bHome').click(); $('bFree').click(); set('fStart', 'usual'); await W.startFree(); ok('the usual place can be chosen', near(a));
   S.spots.town = { x: 9999, z: 9999, psi: 0 }; set('fStart', 'last'); await W.startFree(); ok('a place off the map is ignored', near(a)); S.spots.town = { x: 'a' }; await W.startFree(); ok('a damaged place is ignored', near(a));
-  W.world.mode = 1; sim.tick(30); const cam = () => W.world.camera, y = cam().position.y, f = cam().fov; W.input.pressed.add('pause'); sim.fake.buttons[W.input.profile.buttons.pause] = { pressed: true, value: 1 }; sim.tick(2); sim.fake.buttons[W.input.profile.buttons.pause] = { pressed: false, value: 0 }; sim.tick(2); ok('paused', W.mode === 'menu');
+  W.world.mode = 1; sim.tick(120); const cam = () => W.world.camera, y = cam().position.y, f = cam().fov; W.input.pressed.add('pause'); sim.fake.buttons[W.input.profile.buttons.pause] = { pressed: true, value: 1 }; sim.tick(2); sim.fake.buttons[W.input.profile.buttons.pause] = { pressed: false, value: 0 }; sim.tick(2); ok('paused', W.mode === 'menu');
   const y0 = cam().position.y, f0 = cam().fov; sim.tick(60); ok('the camera stays still in the menu', cam().position.y === y0 && cam().fov === f0);
   set('oSeatH', 0.05, 'input'); set('oView', 75, 'input'); sim.tick(1); ok('the seat moves at once while paused', Math.abs(cam().position.y - y - 0.05) < 0.02 && Math.abs(cam().fov - f - 11) < 1.5); $('oSeat0').click(); sim.tick(1); ok('the seat resets', Math.abs(cam().fov - f) < 1 && +$('oView').value === 64);
   set('oText', 'large'); ok('large text', document.body.classList.contains('bigtext')); const fits = {}; for (const m of ['home', 'test', 'ride', 'settings', 'setup', 'report', 'menu']) { const p = $(m), h = p.hidden; p.hidden = false; const b = p.getBoundingClientRect(); fits[m] = b.left >= -1 && b.right <= innerWidth + 1 && b.top >= -1 && b.bottom <= innerHeight + 1; p.hidden = h; } ok('large text fits: ' + Object.keys(fits).filter((k) => !fits[k]).join(), Object.values(fits).every(Boolean)); set('oText', 'normal');

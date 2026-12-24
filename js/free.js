@@ -11,6 +11,6 @@ export class FreeDrive {
 
   update(dt, ctl) { // remembers the last good place on the road
     const c = this.car, T = this.town, w = T.where(c.x, c.z, c.psi, this.w?.edge); this.w = w; this.exam.cancelInd(ctl.steer);
-    if (w.edge && c.vx > 1 && w.rem > 0 && Math.abs(wrap(c.psi - (w.psi ?? PSI[w.dir]))) < 0.3) this.safe = T.point(w.edge, w.sense, w.s, T.laneLat(w.edge, w.lane));
+    if (w.edge && c.vx > 1 && w.rem > 0 && !this.traffic.hz.block(w, 12, 12) && Math.abs(wrap(c.psi - (w.psi ?? PSI[w.dir]))) < 0.3) this.safe = T.point(w.edge, w.sense, w.s, T.laneLat(w.edge, w.lane));
   }
 }

@@ -78,7 +78,7 @@ export class Sound {
     for (let i = 0; i < 3; i++) {
       const q = near[i]; if (!q) { if (this.others[i]) set(this.others[i].g.gain, 0, 0.1); continue; } const { o, d } = q, V = this.other(i), dx = o.x - car.x, dz = o.z - car.z, side = -(dx * cs - dz * sn) / Math.max(d, 2);
       const closing = -((Math.sin(o.psi) * o.v - sn * car.vx) * dx + (Math.cos(o.psi) * o.v - cs * car.vx) * dz) / Math.max(d, 1), dop = 1 + clamp(closing, -30, 30) / 340; set(V.p.pan, clamp(side, -1, 1) * 0.8); set(V.g.gain, (inside ? 0.3 : 0.6) * clamp(5 / (d + 2), 0, 1) * clamp((45 - d) / 10, 0, 1), 0.08); set(V.f.frequency, inside ? 700 : 2200);
-      const gear = 1 + Math.floor(o.v / 4.2), rpm = 850 + (o.v / 4.2 % 1) * 900 + Math.min(gear, 4) * 130 * (o.v > 0.3) + Math.max(0, o.a || 0) * 260; V.v.forEach((e, j) => { set(e.m.gain, o.fuel === j ? 0.8 : 0, 0.1); set(e.s.playbackRate, rpm / e.r * dop, 0.12); }); set(V.ng.gain, clamp(o.v / 14, 0, 1.3) * 0.5);
+      const gear = 1 + Math.floor(o.v / 4.2), rpm = (o.bus ? 0.62 : 1) * 850 + (o.v / 4.2 % 1) * 900 + Math.min(gear, 4) * 130 * (o.v > 0.3) + Math.max(0, o.a || 0) * 260; V.v.forEach((e, j) => { set(e.m.gain, o.fuel === j ? 0.8 : 0, 0.1); set(e.s.playbackRate, rpm / e.r * dop, 0.12); }); set(V.ng.gain, clamp(o.v / 14, 0, 1.3) * 0.5);
     }
   }
 }

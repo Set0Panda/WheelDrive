@@ -3,6 +3,7 @@
 // (DGT, September 2019): E = eliminatoria, D = deficiente, L = leve. `ref` is the
 // section of that document.
 import { PSI, mod4, wrap } from './town.js';
+import { extra } from './traffic.js';
 
 export const FAULTS = {
   crash: ['E', 'Colisión o pérdida de control', 'Collision', '15.1', 'Slow down earlier and leave more space.'],
@@ -57,7 +58,7 @@ export const LESSONS = {
   rounds: { name: 'Roundabouts', one: 'roundabout', goal: 4, at: (n) => n.type === 'round', faults: ['ringWrong', 'ringSignal'] },
   giveway: { name: 'STOP and giving way', one: 'junction', goal: 5, at: (n, dir) => n.type === 'right' || (n.type === 'stop' || n.type === 'yield') && n.minor.includes(dir), faults: ['stop', 'giveWay', 'evasive', 'idle'] },
   lights: { name: 'Traffic lights, lanes and turns', one: 'junction', goal: 5, at: (n) => n.type === 'lights', faults: ['red', 'amber', 'overshoot', 'position', 'rightLane', 'cutIn', 'noSignal', 'wrongSignal', 'lateSignal'] },
-  hazards: { name: 'Children, cyclists and e-scooters', one: 'hazard', goal: 5, at: () => false, faults: ['pedHit', 'pedE', 'pedD', 'riderHit', 'riderE', 'riderD', 'crash', 'harsh'] },
+  hazards: { name: 'Hazards: children, cyclists, vans, buses', one: 'hazard', goal: 5, at: () => false, faults: ['pedHit', 'pedE', 'pedD', 'riderHit', 'riderE', 'riderD', 'crash', 'harsh'] },
   park: { name: 'Parallel parking', one: 'parking', goal: 2, at: () => false, faults: ['parkOut', 'parkPart', 'parkAngle', 'parkFar', 'parkTime', 'reverse'] },
 };
 // The lesson that helps most with these mistakes, or null.
@@ -137,7 +138,8 @@ export class Exam {
       const out = w.node.arms[p.outDir], q = T.point(out, p.outDir < 2 ? 1 : -1, 17, 1.6);
       return Math.hypot(q.x - car.x, q.z - car.z) < 17 ? `Your exit: indicate right (${k.right}).` : 'Keep the island on your left.';
     }
-    const H = TR.hz, n0 = H.busy ? H.now : null; if (n0?.type === 'kid') return n0.step < 2 ? `${n0.lead.kind === 'dog' ? 'Dog' : 'Ball'} in the road: a child may follow. Brake.` : 'Wait until the child is back on the pavement.'; if (n0) return 'Car door opening: slow down and leave it room.';
+    const H = TR.hz, n0 = H.busy ? H.now : null; if (n0?.type === 'kid') return n0.step < 2 ? `${n0.lead.kind === 'dog' ? 'Dog' : 'Ball'} in the road: a child may follow. Brake.` : 'Wait until the child is back on the pavement.'; if (n0?.type === 'out') return 'A parked car is pulling out: slow down and let it go.'; if (n0) return 'Car door opening: slow down and leave it room.';
+    { const b = H.block(w, 34), e = w.edge; if (b) { const bus = b.q.bus, what = bus ? 'Bus at its stop' : 'Van blocking the lane', free = b.q.across === false || e.lanes === 2, busy = !free && TR.movers.some((o) => o.w?.edge === e && o.w.sense !== w.sense && o.v > 0.5 && e.len - o.w.s > w.s && e.len - o.w.s < w.s + b.d + 60); return busy ? `${what}: wait behind it, a car is coming.` : `${what}: ${bus ? 'wait, or ' : ''}indicate left (${k.left}) and go round when it is clear.`; } }
     if (this.pedAhead(w)) return v < 0.3 ? 'Wait until the pedestrian has crossed.' : 'Pedestrian: stop before the crossing.';
     const n = w.dest, minor = n.minor.includes(w.dir), rel = p?.node === n ? p.rel : 0, near = w.rem < 45, wait = near && n.type !== 'bend' && n.type !== 'lights' && TR.conflicts(n, w.dir, rel, car, n.type === 'round' ? 2.4 : 5).length;
     const turn = n.type === 'round' || !p || p.node !== n || p.only || p.rel === 0 ? 0 : p.rel === 1 ? 1 : -1;
@@ -271,9 +273,17 @@ export class Exam {
     if (front || rear) this.fault(parking || !front ? 'kerbL' : 'kerbE', 10);
   }
 
+  // Going round something that blocks a single lane: indicate, and only when nobody is coming.
+  passing(w, van, left) {
+    if (!van) { this.round = null; return; } if (w.edge.lanes === 2) return;
+    if (left < -0.1 && this.round !== van.q && van.d > -3) { this.round = van.q; this.checkSignal(-1); this.looked(); this.ind = 0; }
+    if (left < -0.1 && this.traffic.movers.some((o) => o.w?.edge === w.edge && o.w.sense !== w.sense && (o.blockedBy === this.car || this.traffic.time - (o.yield ?? -9) < 0.2) && o.a < -3.2 && o.v > 3)) this.fault('giveWay', 12);
+  }
+
   leadGap(w) {
     let g = Infinity; if (!w.edge) return g;
-    for (const o of this.traffic.movers) if (o.w?.edge === w.edge && o.w.sense === w.sense && Math.abs(o.w.lat - w.lat) < 1.7 && o.w.s > w.s) g = Math.min(g, o.w.s - w.s - 4.2);
+    for (const o of this.traffic.movers) if (o.w?.edge === w.edge && o.w.sense === w.sense && Math.abs(o.w.lat - w.lat) < 1.7 && o.w.s > w.s) g = Math.min(g, o.w.s - w.s - 4.2 - extra(o));
+    for (const V of this.traffic.hz.vans) if (V.e === w.edge && V.sense === w.sense && V.s > w.s && w.lat > this.town.laneLat(w.edge, 0) - 1.2) g = Math.min(g, V.s - w.s - 4.6);
     return g;
   }
 
@@ -299,7 +309,7 @@ export class Exam {
     if (this.phase === 'out') return;
     const p = this.plan;
     if (this.phase === 'drive') {
-      if ((this.lesson ? this.lesson.id === 'park' && !this.lesson.end : this.time > this.goal) && e.park && !e.oneway) this.startPark(w);
+      if ((this.lesson ? this.lesson.id === 'park' && !this.lesson.end : this.time > this.goal) && e.park && !e.oneway && !this.traffic.hz.vans.some((V) => V.e === e)) this.startPark(w);
       else if (p && !p.said && (w.rem < 150 || w.s < 0) && this.edgeT > 0.7) this.tell();
     }
     if (this.phase === 'park') return;
@@ -311,7 +321,8 @@ export class Exam {
     const gap = this.leadGap(w), z = this.pedAhead(w) || this.traffic.hz.busy; this.hazard = !!z;
     if (this.held('slow', kmh < limit * 0.5 && v > 0.5 && w.rem > 22 && w.s > 25 && gap > 30 && !z && this.edgeT > 4, 5, dt)) { this.fault('slow', 25); this.timers.slow = 0; }
     const sig = w.dest.type === 'lights' && w.rem < 25 ? T.signal(w.dest, w.dir, this.traffic.time) : 'g';
-    const wait = sig !== 'g' || gap < 10 || z || (w.rem < 14 && w.dest.type !== 'lights' && w.dest.type !== 'bend' && this.traffic.conflicts(w.dest, w.dir, p?.rel ?? 0, this.car, 5).length) || (sig === 'g' && p?.rel === 3 && this.traffic.conflicts(w.dest, w.dir, 3, this.car, 6).length);
+    const block = this.traffic.hz.block(w, 32), queue = block && (block.q.bus || !this.traffic.clearPast(this.car, block.q, block.d)); // waiting to go round something while others come
+    const wait = sig !== 'g' || gap < 10 || z || queue || (w.rem < 14 && w.dest.type !== 'lights' && w.dest.type !== 'bend' && this.traffic.conflicts(w.dest, w.dir, p?.rel ?? 0, this.car, 5).length) || (sig === 'g' && p?.rel === 3 && this.traffic.conflicts(w.dest, w.dir, 3, this.car, 6).length);
     if (this.held('idle', v < 0.3 && !wait && !(this.lesson?.spot && !p), 7, dt)) { this.fault('idle', 25); this.timers.idle = 0; if (p) { p.said = false; } }
     if (this.held('close', v > 6 && gap < v * 0.6, 2.5, dt)) this.fault('close', 20);
 
@@ -322,7 +333,8 @@ export class Exam {
       this.lane = w.lane;
     }
     else if (!e.oneway && w.rem > 2) {
-      const left = w.lat - 0.86, by = this.traffic.hz.ahead(w, 24, 14); // you may move over to pass a cyclist
+      const left = w.lat - 0.86, van = this.traffic.hz.block(w, 34, 18), by = this.traffic.hz.ahead(w, 24, 14) || van; // you may move over to pass a cyclist, a van or a stopped bus
+      this.passing(w, van, left);
       if (this.held('onc', !by && w.lat < 0 && v > 1, 1, dt)) this.fault('oncoming', 12);
       else if (e.solid && this.held('solid', !by && left < -0.3 && v > 1, 0.7, dt)) this.fault('solid', 12);
       else if (!e.solid && this.held('line', !by && left < -0.15 && w.lat > 0 && v > 1, 2.5, dt)) this.fault('line', 15);
@@ -333,11 +345,11 @@ export class Exam {
           if (this.traffic.movers.some((o) => o.w?.edge === e && o.w.sense === w.sense && o.w.lane === lane && o.w.s < w.s + 4 && w.s - o.w.s < 4.5 + Math.max(0, o.v - v) * 2)) this.fault('cutIn');
           this.lane = lane; this.ind = 0; this.leftT = 0;
         } else if (this.held('straddle', Math.abs(w.lat - e.lw) < 0.55 && v > 2, 3.5, dt)) this.fault('line', 15);
-        this.leftT = lane === 1 && p?.rel !== 3 && gap > 25 ? (this.leftT || 0) + dt : 0; if (this.leftT > 14) { this.leftT = 0; this.fault('rightLane', 20); }
+        this.leftT = lane === 1 && p?.rel !== 3 && gap > 25 && !this.traffic.hz.vans.some((V) => V.e === e && V.sense === w.sense && Math.abs(V.s - w.s) < 45) ? (this.leftT || 0) + dt : 0; if (this.leftT > 14) { this.leftT = 0; this.fault('rightLane', 20); }
       }
     }
     if (this.ind && this.indS > 170 && this.indT > 12) { this.fault('leftOn', 20); this.ind = 0; }
-    if (v > 1 && this.car.vx > 0 && Math.abs(wrap(this.car.psi - PSI[w.dir])) < 0.3 && w.rem > 0) { const q = T.point(e, w.sense, w.s, T.laneLat(e, w.lane)); this.safe = { x: q.x, z: q.z, psi: q.psi }; }
+    if (v > 1 && this.car.vx > 0 && Math.abs(wrap(this.car.psi - PSI[w.dir])) < 0.3 && w.rem > 0 && !this.traffic.hz.block(w, 12, 12)) { const q = T.point(e, w.sense, w.s, T.laneLat(e, w.lane)); this.safe = { x: q.x, z: q.z, psi: q.psi }; }
   }
 
   pedAhead(w) { return this.town.zebras.some((z) => z.edge === w.edge && z.peds.some((p) => p.on || p.wait) && (() => { const d = w.sense > 0 ? z.s - w.u : w.u - z.s; return d > 0 && d < 45; })()); }

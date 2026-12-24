@@ -4,7 +4,7 @@
 //
 // Headings replace the town's four directions: `dir` here is an angle, psi.
 import { Town, wrap } from './town.js';
-import { Traffic } from './traffic.js';
+import { Traffic, extra, spots } from './traffic.js';
 import { Gps } from './gps.js';
 import { clamp } from './input.js';
 
@@ -133,12 +133,13 @@ export class CityTraffic extends Traffic {
   get wanted() { return this.count ? Math.min(40, Math.round(this.count * 1.5)) : 0; }
 
   spawn(c) {
+    if (c.src) { c.gone = true; return; }
     const T = this.town, P = this.player, now = performance.now();
     if (!this.pool || now - this.poolT > 1500) { this.poolT = now; this.pool = T.edges.filter((e) => e.ok && e.len > 18 && Math.hypot(clamp(P.x, e.x0, e.x1) - P.x, clamp(P.z, e.z0, e.z1) - P.z) < 210); }
     for (let tries = 0; tries < 50; tries++) {
-      const e = pick(this.pool.length ? this.pool : T.edges), sense = e.oneway || pick([1, -1]); if (e.c < 1 && Math.random() < 0.7 || !e.ok) continue; const path = T.lanePath(e, sense, c.rider ? 0 : Math.floor(Math.random() * T.count(e, sense))), s = Math.random() * Math.max(0, path.len - 8);
-      Object.assign(c, { loose: null, hazard: false, ease: 0, repaired: true, path, s, v: 4, a: 0, stuck: 0, waited: 0, ind: 0, next: null }); this.place(c); c.psi = this.sample(path, s)[2];
-      const d = Math.hypot(c.x - P.x, c.z - P.z); if (d > (P.v > 0 || tries > 30 ? 85 : 45) && d < (c.rider ? 190 : 260) && this.movers.every((o) => o === c || Math.hypot(o.x - c.x, o.z - c.z) > 13)) break;
+      const e = pick(this.pool.length ? this.pool : T.edges), sense = e.oneway || pick([1, -1]); if (e.c < 1 && (c.bus || Math.random() < 0.7) || !e.ok) continue; const path = T.lanePath(e, sense, c.rider || c.bus ? 0 : Math.floor(Math.random() * T.count(e, sense))), s = Math.random() * Math.max(0, path.len - 8);
+      Object.assign(c, { loose: null, hazard: false, ease: 0, repaired: true, path, s, v: 4, a: 0, stuck: 0, waited: 0, ind: 0, next: null, q: null, pass: null, back: null, served: null, dwell: 0 }); this.place(c); if (!c.bus) c.psi = this.sample(path, s)[2];
+      const d = Math.hypot(c.x - P.x, c.z - P.z); if (d > (P.v > 0 || tries > 30 ? 85 : 45) && d < (c.rider ? 190 : 260) && this.movers.every((o) => o === c || Math.hypot(o.x - c.x, o.z - c.z) > 13 + extra(o) + extra(c)) && !this.hz.vans.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 26 + extra(c))) break;
     }
     this.plan(c); c.w = this.on(c);
   }
@@ -147,14 +148,15 @@ export class CityTraffic extends Traffic {
   // Junctions here are often chains of very short streets, so cars know their way for the next 45 m.
   plan(c) {
     if (c.next === null) c.q = []; else if (c.q[0] === c.path) c.q.shift(); let len = c.q.reduce((s, p) => s + p.len, 0);
-    while (len < 45 && c.q.length < 16) { const p = this.follow(c.q.at(-1) || c.path); if (!p) break; c.q.push(p); len += p.len; }
+    while (len < 45 && c.q.length < 16) { const p = this.follow(c.q.at(-1) || c.path, c.bus); if (!p) break; c.q.push(p); len += p.len; }
     c.next = c.q[0] || null; c.rel = c.next?.turn ? c.next.rel : 0; // to the left is positive
   }
-  follow(p) {
+  follow(p, bus) {
     const T = this.town; if (p.turn) return p.to;
     const n = T.dest(p.edge, p.sense), all = T.exits(n, 0, p.edge); if (!all.length) return null;
     const N = T.count(p.edge, p.sense), rel = (o) => wrap(o[0] - p.psi1), fit = all.filter((o) => { const r = rel(o); return N === 1 || !(r < -0.6 && p.lane === N - 1 && all.some((q) => rel(q) > -0.6)) && !(r > 0.6 && p.lane === 0 && all.some((q) => rel(q) < 0.6)); });
-    const weigh = (fit.length ? fit : all).flatMap((o) => Array(1 + o[1].c * 2 + (Math.abs(rel(o)) < 0.5 ? 3 : 0)).fill(o)), [, e, s] = pick(weigh), r = rel([wrap(T.leave(e, s))]), M = T.count(e, s), lane = r > 0.6 ? M - 1 : r < -0.6 ? 0 : Math.min(p.lane, M - 1);
+    const wide = bus ? (fit.length ? fit : all).filter((o) => o[1].c >= 1 && Math.abs(rel(o)) < 1.9) : [];
+    const weigh = (wide.length ? wide : fit.length ? fit : all).flatMap((o) => Array(1 + o[1].c * 2 + (Math.abs(rel(o)) < 0.5 ? (bus ? 20 : 3) : 0)).fill(o)), [, e, s] = pick(weigh), r = rel([wrap(T.leave(e, s))]), M = T.count(e, s), lane = r > 0.6 ? M - 1 : r < -0.6 ? 0 : Math.min(p.lane, M - 1);
     return T.turnPath(p, T.lanePath(e, s, lane));
   }
 
@@ -170,7 +172,7 @@ export class CityTraffic extends Traffic {
       const prior = lit ? Math.abs(side) > 2.4 && c.rel > 0.6 : theirs > mine || theirs === mine && (side > 0.5 && side < 2.6 || Math.abs(side) >= 2.6 && c.rel > 0.6); // from the right, or straight on when we turn left
       if (prior && (b.w.rem + 3) / b.v < 3.6 && !(b.next?.turn && !cross(b.next, 0))) return false;
     }
-    const [x, z] = t.pts.at(-1), h = t.to.psi0; for (const b of this.bodies()) { if (b === c || b.v > 2) continue; const dx = b.x - x, dz = b.z - z, f = dx * Math.sin(h) + dz * Math.cos(h); if (f > -2 && f < 5.5 && Math.abs(dx * Math.cos(h) - dz * Math.sin(h)) < 1.5) return false; } // do not block the junction
+    const [x, z] = t.pts.at(-1), h = t.to.psi0; for (const b of this.bodies()) { if (b === c || b.v > 2) continue; const dx = b.x - x, dz = b.z - z, f = dx * Math.sin(h) + dz * Math.cos(h); if (f > -2 && f < 5.5 + extra(b) + extra(c) * 2 && Math.abs(dx * Math.cos(h) - dz * Math.sin(h)) < 1.5) return false; } // do not block the junction
     return true;
   }
 
@@ -179,37 +181,38 @@ export class CityTraffic extends Traffic {
   drive(c, dt) {
     if (c.loose) { this.knocked(c, dt); return; }
     const T = this.town, P = this.player, away = Math.hypot(c.x - P.x, c.z - P.z); if (away > 310 || !c.next || (c.stuck > 40 && away > 70) || !Number.isFinite(c.x)) { if (away > 60 || !c.next && away > 40) { this.spawn(c); return; } }
-    const turnV = (t) => { const a = Math.abs(t.rel); return a < 0.35 ? 11 : a < 0.8 ? 7 : 4.6; }; let vt = 14, stop = Infinity;
+    const turnV = (t) => { const a = Math.abs(t.rel); return a < 0.35 ? 11 : a < 0.8 ? 7 : 4.6; }; const x0 = extra(c); let vt = c.bus && c.path.turn ? 4.2 : 14, stop = Math.min(this.round(c), this.halt(c, dt));
     // Go through the streets and turns ahead: d is how far off each one starts.
     let d = -c.s; const seen = 9 + c.v * c.v / 3.2; for (const p of [c.path, ...c.q]) {
       if (d > seen) break; const to = Math.max(0, d), slow = (v) => { vt = Math.min(vt, Math.sqrt(v * v + 3.2 * to)); };
       if (p.turn) slow(turnV(p)); else {
         const e = p.edge, k = p.sense; slow(e.ring ? 6.5 : e.limit / 3.6 * (0.84 + (c.id % 4) * 0.03));
         for (const q of e.stops[k]) {
-          const far = q.s - p.s0 + d - 2.4; if (far < -1.2 || c.stopped === q) continue; if (q.kind === 3) { const l = T.light(q, this.time); if (l === 'r' || l === 'a' && far > c.v * c.v / 6) stop = Math.min(stop, far - 0.4); }
+          const far = q.s - p.s0 + d - 2.4 - x0; if (far < -1.2 || c.stopped === q) continue; if (q.kind === 3) { const l = T.light(q, this.time); if (l === 'r' || l === 'a' && far > c.v * c.v / 6) stop = Math.min(stop, far - 0.4); }
           else if (q.kind === 1) { stop = Math.min(stop, far - 0.2); if (far < 1.2 && c.v < 0.3 && (c.waited += dt) > 0.8) { c.stopped = q; c.waited = 0; } }
         }
-        for (const z of e.zebras) if (z.peds.some((q) => q.on || q.wait && z.mid)) { const far = (k > 0 ? z.s : e.len - z.s) - p.s0 + d - 4.8; if (far > -1.5) stop = Math.min(stop, far); }
+        for (const z of e.zebras) if (z.peds.some((q) => q.on || q.wait && z.mid)) { const far = (k > 0 ? z.s : e.len - z.s) - p.s0 + d - 4.8 - x0; if (far > -1.5) stop = Math.min(stop, far); }
       }
       d += p.len;
     }
-    if (!c.path.turn) { const left = c.path.len - c.s; if (!c.next) stop = Math.min(stop, left - 3); else if (left < c.v * c.v / 4 + 7 && left > 0.4 && !this.mayEnter(c)) stop = Math.min(stop, left - 2.6); }
+    if (!c.path.turn) { const left = c.path.len - c.s - x0; if (!c.next) stop = Math.min(stop, left - 3); else if (left < c.v * c.v / 4 + 7 && left > 0.4 && !this.mayEnter(c)) stop = Math.min(stop, left - 2.6); }
     if (c.top) vt = Math.min(vt, c.top);
-    const look = 7 + c.v * 2.2; let gap = Infinity, lead = 0, who = null; const near = this.bodies().filter((b) => b !== c && Math.hypot(b.x - c.x, b.z - c.z) < look + 5), peds = this.peds.filter((p) => p.on && Math.hypot(p.x - c.x, p.z - c.z) < look + 3);
-    if ((near.length || peds.length) && c.next) for (let d = 2.6; d < look && gap === Infinity; d += 1.3) {
-      const [x, z] = this.reach(c, d);
-      for (const b of near) for (const o of [-1.4, 0, 1.4]) if (gap === Infinity && Math.hypot(b.x + Math.sin(b.psi) * o - x, b.z + Math.cos(b.psi) * o - z) < 1.8) { gap = d; lead = Math.max(0, b.v * Math.cos(b.psi - c.psi)); who = b; }
+    const look = 7 + c.v * 2.2 + x0; let gap = Infinity, lead = 0, who = null; const near = this.bodies().filter((b) => b !== c && Math.hypot(b.x - c.x, b.z - c.z) < look + 5 + extra(b)), peds = this.peds.filter((p) => p.on && Math.hypot(p.x - c.x, p.z - c.z) < look + 3);
+    if ((near.length || peds.length) && c.next) for (let d = 2.6 + x0; d < look && gap === Infinity; d += 1.3) {
+      const [x, z] = this.see(c, d);
+      for (const b of near) for (const o of spots(b)) if (gap === Infinity && Math.hypot(b.x + Math.sin(b.psi) * o - x, b.z + Math.cos(b.psi) * o - z) < 1.8) { gap = d; lead = Math.max(0, b.v * Math.cos(b.psi - c.psi)); who = b; }
       for (const p of peds) if (Math.hypot(p.x - x, p.z - z) < 1.9) { gap = d; lead = 0; who = p; }
     }
     if (c.stuck > 12 && who && who !== P && who.path) gap = Infinity;
-    if (gap < Infinity) vt = Math.min(vt, Math.sqrt(lead * lead + 5.2 * Math.max(0, gap - 4.4 - lead * 0.5)));
+    if (gap < Infinity) vt = Math.min(vt, Math.sqrt(lead * lead + 5.2 * Math.max(0, gap - 4.4 - x0 - lead * 0.5)));
     if (stop < Infinity) vt = Math.min(vt, Math.sqrt(4 * Math.max(0, stop)));
     c.a = clamp((vt - c.v) * 2.2, -8, 1.9); c.v = Math.max(0, c.v + c.a * dt); if (c.v < 0.05 && vt < 0.05) c.v = 0; c.stuck = c.v < 0.2 && !(stop < 3 && c.path.edge?.stops[c.path.sense]?.some((q) => q.kind === 3)) ? c.stuck + dt : 0;
     c.s += c.v * dt; if (c.ease) c.ease = Math.max(0, c.ease - c.v * dt / 9);
-    for (let i = 0; i < 3 && c.s >= c.path.len && c.next; i++) { c.s -= c.path.len; c.path = c.next; c.waited = 0; this.plan(c); }
-    this.place(c); const t = c.path.turn ? c.path : c.next, off = c.path.turn ? 0 : c.path.len - c.s; c.ind = t?.turn && off < 32 && t.node.ends.length > 2 && Math.abs(t.rel) > 0.6 ? (t.rel > 0 ? -1 : 1) : 0; c.w = this.on(c);
+    for (let i = 0; i < 3 && c.s >= c.path.len && c.next; i++) { c.s -= c.path.len; c.back = c.path; c.path = c.next; c.waited = 0; this.plan(c); }
+    this.place(c); const t = c.path.turn ? c.path : c.next, off = c.path.turn ? 0 : c.path.len - c.s; c.ind = t?.turn && off < 32 && t.node.ends.length > 2 && Math.abs(t.rel) > 0.6 ? (t.rel > 0 ? -1 : 1) : 0; this.arrows(c); c.w = this.on(c);
   }
-  reach(c, d) { let s = c.s + d, p = c.path; for (const n of c.q) { if (s <= p.len) break; s -= p.len; p = n; } return this.sample(p, Math.min(s, p.len)); }
+  ahead(c, d) { return this.reach(c, d); }
+  reach(c, d) { let s = c.s + d, p = c.path; for (const n of c.q || []) { if (s <= p.len) break; s -= p.len; p = n; } return this.sample(p, Math.min(s, p.len)); }
 
   addPed(z, side) { const e = z.edge, half = (side > 0) ? e.wl : e.wr, p = { zebra: z, side, q: -(half + 0.9), wait: true, on: false, t: 0, speed: 1.15 + Math.random() * 0.4, off: (Math.random() - 0.5) * 1.6, end: side > 0 ? e.wr : e.wl }; z.peds.push(p); this.placePed(p); return p; }
   placePed(p) { const { x, z, psi } = p.zebra, l = p.q * p.side, s = Math.sin(psi), c = Math.cos(psi); p.x = x - c * l + s * p.off; p.z = z + s * l + c * p.off; p.psi = Math.atan2(-c * p.side, s * p.side); }
@@ -221,7 +224,7 @@ export class CityTraffic extends Traffic {
       const e = z.edge, ahead = P.w?.edge === e ? (P.w.sense > 0 ? z.s - P.w.u : P.w.u - z.s) : (z.x - P.x) * Math.sin(P.psi) + (z.z - P.z) * Math.cos(P.psi);
       if (!z.peds.length && n < 11 && ahead > 26 && ahead < 95 && z.cool < this.time) { z.cool = this.time + 14; if (Math.random() < 0.4) { this.arrive(z, pick([1, -1])); n++; } }
       for (const p of z.peds) {
-        p.t += dt;
+        p.t += dt; if (p.fall) continue;
         if (p.wait && p.t > 0.8) { const eta = (b) => { if (b.w?.edge !== e) return 99; const d = b.w.sense > 0 ? z.s - b.w.u : b.w.u - z.s; return d < -3 ? 99 : d < 3 ? 0 : b.v < 1.2 ? 99 : d / b.v; }, c = z.signal && (this.time + z.signal.group * 13.7 + z.signal.phase * CYCLE / 2) % CYCLE; if (z.signal ? c > 21.5 && c < 34 && this.lookFirst(z) : this.bodies().every((b) => eta(b) > 3)) { p.wait = false; p.on = true; } }
         if (p.on || p.done) { p.q += p.speed * dt; if (p.q > p.end + 0.4) { p.on = false; p.done = true; } } this.placePed(p);
       }

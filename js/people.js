@@ -81,11 +81,15 @@ export class Person {
     if (Math.random() < (kid ? 0.45 : 0.2)) add('pack', mat(pick(kid ? BRIGHT : TOP))); else if (F && !kid && !ride && Math.random() < 0.45) add('bag', mat(pick(SHOE), { roughness: 0.5 }));
     for (const m of [top, legs]) m.map = cloth('plain'); this.tall = (F ? 0.945 : 1.02) * (0.95 + Math.random() * 0.1) * (old ? 0.97 : 1) * (kid ? 0.68 : 1); const w = (kid ? 1 : 0.94) + Math.random() * 0.17; body.scale.set(this.tall * w, this.tall, this.tall * (w + 1) / 2); { const k = kid ? 1.3 : 1; this.head.scale.set(k / w, k, 2 * k / (w + 1)); } this.stoop = old ? 0.09 : 0.02; this.seed = Math.random() * 100; this.free();
   }
-  free() { this.who = null; this.g.visible = false; this.pace = 0; }
+  lie(f) { // knocked over backwards, away from the car, then still
+    const g = this.g, u = Math.min(1, f.t / 0.5), e = u * u * (3 - 2 * u); g.rotation.order = 'YXZ'; g.rotation.set(-e * Math.PI / 2, f.psi + Math.PI + f.side * 0.35 * e, 0); g.position.y = 0.13 * e + 0.32 * Math.sin(Math.PI * u);
+    this.body.position.set(0, 0, 0); this.body.rotation.set(0, 0, 0); this.head.rotation.set(0, f.side * 0.6 * e, 0); this.arms.forEach(([a, b], i) => { a.rotation.x = -0.25 * e; a.rotation.z = (i ? 1 : -1) * (0.11 + 0.8 * e); b.rotation.x = -0.5 * e; }); this.legs.forEach(([a, b, q], i) => { a.rotation.x = i ? -0.35 * e : 0; b.rotation.x = i ? 0.8 * e : 0.1 * e; q.rotation.x = 0; });
+  }
+  free() { this.arms.forEach(([a], i) => { a.rotation.z = (i ? 1 : -1) * 0.11; }); this.who = null; this.g.visible = false; this.pace = 0; }
   // Feet follow the distance really walked, so they do not skate over the road.
   pose(p, floor, dt) {
     if (this.who !== p) { this.who = p; this.y = floor; this.was = p.q; this.pace = 0; this.ph = Math.random() * TAU; }
-    const g = this.g, step = Math.max(0, p.q - this.was); this.was = p.q; g.visible = true; this.y += (floor - this.y) * Math.min(1, dt * 10); g.position.set(p.x, this.y, p.z); g.rotation.y = p.psi;
+    const g = this.g, step = Math.max(0, p.q - this.was); this.was = p.q; g.visible = true; this.y += (floor - this.y) * Math.min(1, dt * 10); g.position.set(p.x, this.y, p.z); g.rotation.set(0, p.psi, 0); if (p.fall) { this.lie(p.fall); return; }
     const going = dt > 0 ? Math.min(1, step / dt) : this.pace > 0.5 ? 1 : 0; this.pace += (going - this.pace) * Math.min(1, dt * 7); this.ph += step / (1.32 * this.tall) * TAU; const k = this.pace, leg = HIP - ANKLE, A = (p.run ? 0.62 : 0.38) * k, T = p.t + this.seed;
     let drop = 1; this.legs.forEach(([a, b, f], i) => { const q = this.ph + i * Math.PI, th = A * Math.sin(q), kn = k * (0.06 + 0.95 * Math.max(0, Math.cos(q + 0.35)) ** 1.6); a.rotation.x = -th; b.rotation.x = kn; f.rotation.x = Math.max(-0.35, Math.min(0.55, th - kn * 0.75)); const reach = (HIP - KNEE) * Math.cos(th) + (KNEE - ANKLE) * Math.cos(th - kn); drop = Math.min(drop, leg - reach); });
     this.arms.forEach(([a, b], i) => { const s = Math.sin(this.ph + (1 - i) * Math.PI); a.rotation.x = -s * 0.42 * k - 0.02; b.rotation.x = -(0.16 + k * (0.18 + 0.22 * Math.max(0, s))); });

@@ -4,6 +4,7 @@ import * as L from './looks.js';
 import { Surprises } from './riders.js';
 import { dent, repair } from './damage.js';
 import { Crowd } from './people.js';
+import { busLamps, makeBus } from './bus.js';
 import { DIR, PSI, RING, mod4 } from './town.js';
 
 let seed = 99; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -69,6 +70,10 @@ function taxi(car) { // a Spanish town taxi: white, with a lit sign on the roof
   const to = car.userData.shell, m = made.taxi ??= (() => { const t = tex(256, 80, (c) => { c.fillStyle = '#f4f4ef'; c.fillRect(0, 0, 256, 80); c.fillStyle = '#15171a'; c.font = 'bold 58px Bahnschrift, sans-serif'; c.textAlign = 'center'; c.fillText('TAXI', 104, 61); c.fillStyle = '#1fd06a'; c.fillRect(196, 14, 46, 52); }); return new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.35, roughness: 0.5 }); })(), side = made.taxiSide ??= new THREE.MeshStandardMaterial({ color: 0xf4f4ef, roughness: 0.5 });
   const o = new THREE.Mesh(made.taxiG ??= new THREE.BoxGeometry(0.42, 0.14, 0.12), [side, side, side, side, m, m]); o.position.set(0, bodyOf('saloon').top + 0.075, -0.3); o.castShadow = true; to.add(o); return car;
 }
+function courier(car) { // a delivery van: a little bigger than the family one, with a name on its sides
+  car.scale.set(1.08, 1.15, 1.15); const m = made.courier ??= new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, map: tex(1024, 192, (c) => { c.fillStyle = '#0a5f9e'; c.fillRect(0, 128, 1024, 22); c.font = 'bold italic 104px Bahnschrift, sans-serif'; c.textAlign = 'center'; c.fillText('ENVÍOS YA', 512, 106); }) });
+  for (const f of bodyOf('van').flanks) car.userData.shell.add(new THREE.Mesh(f, m)); return car;
+}
 function school(to, B, dark) {
   const T = (w, h, draw) => tex(w, h, draw), L_ = (c, x, y, s) => { c.fillStyle = '#0a7a3b'; c.fillRect(x, y, s, s); c.strokeStyle = '#fff'; c.lineWidth = s * 0.04; c.strokeRect(x + s * 0.05, y + s * 0.05, s * 0.9, s * 0.9); c.fillStyle = '#fff'; c.font = `bold ${s * 0.82}px Bahnschrift, sans-serif`; c.textAlign = 'center'; c.fillText('L', x + s * 0.5, y + s * 0.8); };
   const sign = new THREE.MeshStandardMaterial({ roughness: 0.4, map: T(1024, 256, (c) => { c.fillStyle = '#f6f6f2'; c.fillRect(0, 0, 1024, 256); c.fillStyle = '#0a7a3b'; c.fillRect(0, 214, 1024, 42); L_(c, 26, 22, 176); c.fillStyle = '#14171a'; c.textAlign = 'left'; c.font = 'bold 116px Bahnschrift, sans-serif'; c.fillText('AUTOESCUELA', 232, 152, 760); }) }), side = new THREE.MeshStandardMaterial({ color: 0xf6f6f2, roughness: 0.4 });
@@ -85,6 +90,7 @@ export const SIGN = {
   noentry: (g) => { disc(g, 126, '#fff'); disc(g, 120, '#c1121f'); g.fillStyle = '#fff'; g.fillRect(40, 106, 176, 44); },
   oneway: (g) => { g.fillStyle = '#0b4ea2'; g.fillRect(4, 4, 248, 248); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(128, 34); g.lineTo(196, 112); g.lineTo(150, 112); g.lineTo(150, 222); g.lineTo(106, 222); g.lineTo(106, 112); g.lineTo(60, 112); g.fill(); },
   zebra: (g) => { g.fillStyle = '#0b4ea2'; g.fillRect(4, 4, 248, 248); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(128, 26); g.lineTo(228, 212); g.lineTo(28, 212); g.fill(); g.fillStyle = '#111'; g.beginPath(); g.arc(128, 88, 13, 0, 7); g.fill(); g.lineWidth = 13; g.lineCap = 'round'; g.beginPath(); g.moveTo(128, 104); g.lineTo(126, 146); g.lineTo(104, 184); g.moveTo(126, 146); g.lineTo(150, 184); g.moveTo(104, 132); g.lineTo(128, 112); g.lineTo(152, 134); g.stroke(); g.fillRect(56, 192, 144, 10); },
+  bus: (g) => { g.fillStyle = '#0b4ea2'; g.fillRect(4, 4, 248, 248); g.fillStyle = '#fff'; g.beginPath(); g.roundRect(62, 44, 132, 146, 18); g.fill(); g.fillStyle = '#0b4ea2'; g.fillRect(76, 66, 104, 58); g.beginPath(); g.arc(88, 158, 11, 0, 7); g.arc(168, 158, 11, 0, 7); g.fill(); g.fillStyle = '#fff'; g.fillRect(74, 184, 24, 24); g.fillRect(158, 184, 24, 24); },
   round: (g) => { disc(g, 126, '#fff'); disc(g, 120, '#0b4ea2'); g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = 22; for (let k = 0; k < 3; k++) { const a = k * 2.094; g.beginPath(); g.arc(128, 128, 62, a, a + 1.35); g.stroke(); const e = a; g.save(); g.translate(128 + 62 * Math.cos(e), 128 + 62 * Math.sin(e)); g.rotate(e); g.beginPath(); g.moveTo(-28, 4); g.lineTo(28, 4); g.lineTo(0, -34); g.fill(); g.restore(); } },
   town: (g) => { g.fillStyle = '#fff'; g.fillRect(0, 40, 256, 176); g.strokeStyle = '#c1121f'; g.lineWidth = 12; g.strokeRect(8, 48, 240, 160); g.fillStyle = '#111'; g.font = 'bold 44px Bahnschrift, sans-serif'; g.fillText('VILLAR', 128, 120); g.fillText('DEL TORO', 128, 172); },
 };
@@ -226,6 +232,7 @@ export class TownView {
       this.sign(lim, e, sense, st + 12, lat, 2.4, 0.8);
       if (e.rural && e.a.id[0] === 'D') { if (sense > 0) this.sign(90, e, sense, 70, lat, 2.4, 0.9); else { this.sign('town', e, sense, e.len - 70, lat + 0.5, 2.4, 1.5); this.sign(50, e, sense, e.len - 71, lat, 1.5, 0.8); } }
     }
+    for (const h of this.traffic.halts) this.sign('bus', h.e, h.sense, h.s, h.lat, 2.5, 0.6);
     for (const z of T.zebras) if (z.mid) for (const sense of z.edge.oneway ? [1] : [1, -1]) this.sign('zebra', z.edge, sense, (sense > 0 ? z.s : z.edge.len - z.s) - 2.3, z.edge.hw + 0.5, 2.4, 0.75);
     const M = new THREE.Matrix4(), QQ = new THREE.Quaternion(), V = new THREE.Vector3(), C = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
     const inst = (geo, m, list, put, shadow = true) => { const o = new THREE.InstancedMesh(geo, m, list.length); list.forEach((q, i) => put(q, i, o)); o.castShadow = shadow; G.add(o); return o; };
@@ -273,7 +280,7 @@ export class TownView {
   parking(big = false) { // the parked cars; in a big city only those nearby are drawn at all
     const T = this.town, G = this.group, M = new THREE.Matrix4(), QQ = new THREE.Quaternion(), V = new THREE.Vector3(), C = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), tint = new THREE.Color();
     const inst = (geo, m, list, put, shadow = true) => { const o = new THREE.InstancedMesh(geo, m, big ? Math.min(list.length, 260) : list.length); if (!big) list.forEach((q, i) => put(q, i, o)); else { o.count = 0; o.frustumCulled = false; } o.castShadow = shadow; G.add(o); return o; };
-    this.mats.carLamps = KINDS.flatMap((k) => [bodyOf(k).paint.tail, bodyOf(k).paint.nose]); const off = (m) => Object.assign(m.clone(), { emissiveIntensity: 0 }); // nobody is in a parked car
+    this.mats.carLamps = KINDS.flatMap((k) => [bodyOf(k).paint.tail, bodyOf(k).paint.nose]).concat(busLamps()); const off = (m) => Object.assign(m.clone(), { emissiveIntensity: 0 }); // nobody is in a parked car
     const at = (q, i, o) => { o.setMatrixAt(i, M.compose(V.set(q.x, 0, q.z), QQ.setFromAxisAngle(UP, q.psi), C.set(1, 1, 1))); };
     const col = (q, i, o) => { at(q, i, o); o.setColorAt(i, tint.setHex(q.color)); }, all = this.parked = T.parked.map((q, i) => { const n = i * 5 + q.tint, kind = styleOf(n); return { ...q, src: q, i, kind, color: tintOf(n, kind) }; });
     const still = this.still, near = this.near, keep = (o, P, put) => { if (big) near.push({ P, r: 170, list: [[o, put]] }); else still.push({ o, P, put }); return o; }; this.woken = new Map();
@@ -301,16 +308,29 @@ export class TownView {
   }
   settle() { // undo every crash
     for (const [src, g] of this.woken) { repair(g.userData.shell); this.group.remove(g); for (const { o, P, put } of this.still) { P.forEach((p, i) => { if (p.src === src) put(p, i, o); }); o.instanceMatrix.needsUpdate = true; } } this.woken.clear(); this.nearT = 0;
-    for (const g of this.cars) repair(g.userData.shell);
+    for (const g of this.cars) repair(g.userData.shell); for (const g of this.vans?.values() || []) repair(g.userData.shell); this.outSrc = null;
   }
   // Dent whichever car this is. (nx, nz) points out of the metal.
   damage(who, e, nx, nz) {
-    const g = who.path ? this.cars[this.traffic.cars.indexOf(who)] : this.wake(who); if (!g) return; const dx = e.x - who.x, dz = e.z - who.z, s = Math.sin(who.psi), c = Math.cos(who.psi);
+    const g = who.src ? this.wake(who.src) : who.van ? this.vans?.get(who) : who.path ? this.cars[this.traffic.cars.indexOf(who)] : this.wake(who); if (!g) return; const dx = e.x - who.x, dz = e.z - who.z, s = Math.sin(who.psi), c = Math.cos(who.psi);
     dent(g.userData.shell, dx * c - dz * s, dx * s + dz * c, -(nx * c - nz * s), -(nx * s + nz * c), Math.min(0.26, (e.v - 1.2) * 0.03));
   }
 
+  // Vans in the lane, and the parked car that is pulling out.
+  extras(blink, dt) {
+    const H = this.traffic.hz, V = this.vans ??= new Map(), o = H.out;
+    for (const [q, g] of V) if (!H.vans.includes(q)) { this.group.remove(g); V.delete(q); }
+    for (const q of H.vans) { let g = V.get(q); if (!g) { g = courier(makeHatch(0xf0f0ec, false, 'van')); this.group.add(g); V.set(q, g); } g.position.set(q.x, 0, q.z); g.rotation.y = q.psi; lights(g, { left: blink, right: blink }); }
+    if (this.outSrc && this.outSrc !== o?.src) { this.rest(this.outSrc); this.outSrc = null; }
+    if (o) { this.outSrc = o.src; const g = this.wake(o.src); lights(g, { brake: o.going && (o.a < -0.6 || o.v < 0.1), left: (o.ind < 0 || o.hazard) && blink, right: (o.ind > 0 || o.hazard) && blink }); for (const w of g.userData.wheels) w.rotation.x += o.v * dt / 0.31; }
+  }
+  rest(src) { // back among the scenery
+    const g = this.woken.get(src); if (!g || src.body) return; repair(g.userData.shell); this.group.remove(g); this.woken.delete(src); this.nearT = 0;
+    for (const { o, P, put } of this.still) { P.forEach((p, i) => { if (p.src === src) put(p, i, o); }); o.instanceMatrix.needsUpdate = true; }
+  }
+
   update(dt) {
-    for (const [q, g] of this.woken) { g.position.set(q.x, 0, q.z); g.rotation.y = q.psi; }
+    this.extras(this.traffic.time % 0.75 < 0.4, dt); for (const [q, g] of this.woken) { g.position.set(q.x, 0, q.z); g.rotation.y = q.psi; }
     const T = this.town, TR = this.traffic, blink = TR.time % 0.75 < 0.4;
     if ((this.nearT = (this.nearT ?? 0) - dt) <= 0 && TR.player) {
       this.nearT = 0.4; const c = TR.player;
@@ -318,9 +338,10 @@ export class TownView {
     }
     for (const id in this.lamps) for (const a of [0, 1]) { const s = T.signal(T.nodes[id], a, TR.time), m = this.lamps[id][a]; m[0].emissiveIntensity = s === 'r' ? 2.4 : 0; m[1].emissiveIntensity = s === 'a' ? 2.2 : 0; m[2].emissiveIntensity = s === 'g' ? 1.8 : 0; }
     TR.cars.forEach((c, i) => {
-      c.fuel = i % 7 === 4 ? 0 : FUEL[styleOf(i)]; // which engine js/audio.js plays: 0 petrol, 1 diesel, none for electric
-      const g = this.cars[i] ??= (() => { const kind = i % 7 === 4 ? 'saloon' : styleOf(i), h = makeHatch(i % 7 === 4 ? 0xefefec : tintOf(i, kind), false, kind); if (i % 7 === 4) taxi(h); this.group.add(h); return h; })(), u = g.userData;
-      g.position.set(c.x, 0, c.z); g.rotation.y = c.psi; lights(g, { brake: c.a < -0.6 || c.v < 0.1, left: (c.ind < 0 || c.hazard) && blink, right: (c.ind > 0 || c.hazard) && blink }); if (c.repaired) { c.repaired = false; repair(u.shell); } for (const w of u.wheels) w.rotation.x += c.v * dt / 0.31; u.pitch = (u.pitch || 0) + (-c.a * 0.006 - (u.pitch || 0)) * Math.min(1, dt * 6); u.shell.rotation.x = u.pitch;
+      c.fuel = c.bus ? 1 : i % 7 === 4 ? 0 : FUEL[styleOf(i)]; // which engine js/audio.js plays: 0 petrol, 1 diesel, none for electric
+      if (this.cars[i] && !!this.cars[i].userData.bus !== !!c.bus) { this.group.remove(this.cars[i]); this.cars[i] = null; }
+      const g = this.cars[i] ??= (() => { if (c.bus) { const b = makeBus(); this.group.add(b); return b; } const kind = i % 7 === 4 ? 'saloon' : styleOf(i), h = makeHatch(i % 7 === 4 ? 0xefefec : tintOf(i, kind), false, kind); if (i % 7 === 4) taxi(h); this.group.add(h); return h; })(), u = g.userData;
+      g.position.set(c.x, 0, c.z); g.rotation.y = c.psi; lights(g, { brake: c.a < -0.6 || c.v < 0.1, left: (c.ind < 0 || c.hazard) && blink, right: (c.ind > 0 || c.hazard) && blink }); if (c.repaired) { c.repaired = false; repair(u.shell); } for (const w of u.wheels) w.rotation.x += c.v * dt / (c.bus ? 0.48 : 0.31); u.pitch = (u.pitch || 0) + (-c.a * (c.bus ? 0.002 : 0.006) - (u.pitch || 0)) * Math.min(1, dt * 6); u.shell.rotation.x = u.pitch;
     });
     this.cars.forEach((g, i) => { g.visible = i < TR.cars.length; });
     this.crowd.update(TR.peds, dt, this.kerbH); this.surprises.update(TR.hz, dt, this.kerbH);

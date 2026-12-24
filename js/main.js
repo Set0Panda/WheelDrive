@@ -95,7 +95,18 @@ function goHome(note = '') {
   const e = town.edges.find((q) => q.id === 'A1B1'); putCar(town.point(e, 1, e.len * 0.45, town.laneLat(e, 0))); traffic.count = traffic.risk = 0; traffic.reset(car);
   beams = wipers = false; $('homeNote').textContent = note; setMode('home');
 }
-function mend() { crashT = jam = 0; exam.crashed = false; exam.contact = null; if (wrecked) { wrecked = false; crash.reset(); world.mend(); } }
+let accident = null; // someone was knocked down, or a hard crash: the car stops, and you see what happened
+const WHO = { child: 'You hit a child.', person: 'You hit a pedestrian.', cyclist: 'You hit a cyclist.', scooter: 'You hit an e-scooter rider.', dog: 'You hit a dog.' };
+function startAccident(kind, v, hit) {
+  if (accident) return; accident = { kind, hit, t: 0 }; const kmh = Math.round(v * 3.6), person = kind !== 'dog' && kind !== 'crash';
+  $('aTitle').textContent = person ? 'ATROPELLO' : 'COLISIÓN'; $('aWhat').textContent = kind === 'crash' ? `You crashed at ${kmh} km/h.` : WHO[kind]; $('aTip').textContent = person ? `You were doing ${kmh} km/h. In the driving test this is an instant fail. In real life: make the area safe, call 112, then help.` : 'Slow down earlier and leave more space.';
+  $('accident').className = ''; $('accident').hidden = false; if (person) sound.crash(Math.min(5, v)); gps.pause = Math.max(gps.pause || 0, 0);
+}
+function accidentStep(dt) { // returns true while it lasts
+  if (!accident) return false; traffic.update(dt); bump(dt); accident.t += dt; if (accident.t > 5.4) $('accident').className = 'dark'; return accident.t < 5.9;
+}
+function endAccident() { accident = null; $('accident').className = 'clear'; setTimeout(() => { if (!accident) $('accident').hidden = true; }, 500); traffic.hz.tidy(); }
+function mend() { if (accident) { accident = null; traffic.hz.tidy(); $('accident').hidden = true; } crashT = jam = 0; exam.crashed = false; exam.contact = null; if (wrecked) { wrecked = false; crash.reset(); world.mend(); } }
 // Real cities are loaded the first time they are chosen; everything else uses the practice town.
 function useRealm(id) { if (here === id) return; mend(); here = id; ({ town, roads, traffic, gps, crash, free } = realms[id]); }
 async function loadCity(id) {
@@ -125,8 +136,8 @@ function awaitWheel(dt) {
   if (drop.back > 2.5 && drop.calm > 1.2) { resume(); wait = 3; }
 }
 function restart() { if (game === 'test') startTest(exam.lesson?.spot); else startFree(true); }
-function place() { const R = realms[here]; traffic.grip = GRIP[scene.sky] || 1; if (!R.view) { R.view = new TownView(town, traffic); crash.posts(R.view.solid); } world.setPlace(R.view, inTown() ? scene : undefined); world.mode = S.cams.town ?? world.mode; world.snapCamera(); if (world.town) world.town.nearT = 0; }
-function setCam(m) { if (m != null) world.mode = m; S.cams.town = world.mode; input.save(); world.snapCamera(); say(CAMS[world.mode], 1.2); }
+function place() { const R = realms[here]; traffic.grip = GRIP[scene.sky] || 1; if (!R.view) { R.view = new TownView(town, traffic); crash.posts(R.view.solid); } world.setPlace(R.view, inTown() ? scene : undefined); world.mode = [0, 1, 2].includes(S.cams.town) ? S.cams.town : { 3: 0, 4: 2 }[S.cams.town] ?? 1; world.snapCamera(); if (world.town) world.town.nearT = 0; }
+function setCam(m) { if (m != null) world.mode = m; if (world.mode !== 5) S.cams.town = world.mode; input.save(); world.snapCamera(); say(CAMS[world.mode], 1.2); }
 
 const KEYS = { shiftUp: 'E', shiftDown: 'Q', handbrake: 'Space', indLeft: 'Z', indRight: 'X', lookLeft: 'F', lookRight: 'G', lights: 'L', wipers: 'K', camera: 'C', reset: 'T', pause: 'Esc' }; // for anything the wheel has no button for
 const leaveP = () => `You are in P. Hold the brake, then ${/paddle/.test(button('shiftUp')) ? 'pull the' : 'press'} ${button('shiftUp')} for D.`;
@@ -143,7 +154,7 @@ function openRide() { lampKeys(); showStart(); setMode('ride'); $('fGo').focus({
 function lampKeys() { for (const e of document.querySelectorAll('.lampKeys')) e.textContent = input.pad ? `Headlights: ${button('lights')}. Wipers: ${button('wipers')}.` : 'Headlights: L. Wipers: K.'; }
 
 // ---- the driving test
-function putCar(p) { car.track = roads; car.reset(0); Object.assign(car, { x: p.x, z: p.z, psi: p.psi, y: 0, v: 0 }); car.loc = roads.locate(p.x, p.z); hold = true; }
+function putCar(p) { car.track = roads; car.reset(0); Object.assign(car, { x: p.x, z: p.z, psi: p.psi, y: 0, v: 0 }); traffic.hz.tow(car); car.loc = roads.locate(p.x, p.z); hold = true; }
 function startTest(again = null) {
   useRealm('town'); S.last = 'test'; input.save(); game = 'test'; conditions(); shown = null; 
   place(); traffic.count = NORMAL; traffic.risk = S.test.mode === 'hazards' && !again ? 2 : 1; // a test always has the same traffic
@@ -227,8 +238,10 @@ function openTest() {
 function freeStep(dt, st) {
   if (input.take('indLeft')) exam.setInd(-1);
   if (input.take('indRight')) exam.setInd(1);
-  car.v = car.speed; traffic.update(dt);
-  const hit = bump(dt); if (hit === 'ped') say(traffic.hz.busy && traffic.hz.now.kid ? 'Careful! A child ran out.' : 'Careful! Let the pedestrian cross.', 2); if (hit === 'rider') say('Careful! Leave cyclists and e-scooters 1.5 metres.', 2.5);
+  car.v = car.speed;
+  if (accident) { if (accidentStep(dt)) return; endAccident(); mend(); putCar(free.safe); world.snapCamera(); return; }
+  traffic.update(dt);
+  const hit = bump(dt); if (heavy(hit)) return; if (hit === 'ped') say(traffic.hz.busy && traffic.hz.now.kid ? 'Careful! A child ran out.' : 'Careful! Let the pedestrian cross.', 2); if (hit === 'rider') say('Careful! Leave cyclists and e-scooters 1.5 metres.', 2.5);
   for (const q of traffic.hz.log.splice(0)) if (q.gap < 1.45) say(`Too close: ${Math.max(0, q.gap).toFixed(1)} m. Leave at least 1.5 m.`, 3);
   free.update(dt, st); gps.update(dt, car, free.w); banner(gps.next);
 }
@@ -236,6 +249,10 @@ let shownNav = '';
 function banner(n) { // the satnav's next instruction, in the examiner's place
   $('exam').hidden = !n; if (!n) { shownNav = ''; return; } $('xEn').textContent = n.en; if (shownNav === n.es) return; shownNav = n.es; $('xEs').textContent = n.es;
   $('xIcon').innerHTML = `<svg viewBox="0 0 54 60"><path d="${ICON[n.icon]}" fill="none" stroke="#f4c81d" stroke-width="7"/></svg>`;
+}
+function heavy(hit) { // is this one bad enough to stop for?
+  const s = crash.struck; if (s && s.kind !== 'door') { startAccident(s.kind, s.v, s.kind === 'dog' ? 'crash' : hit); return true; }
+  if (s) say('You took the door off. Leave a metre and a half beside parked cars.', 3.5); const v = Math.max(0, ...crash.events.filter((e) => e.a === car || e.b === car).map((e) => e.v)); if (!s && v > 6.5) { startAccident('crash', v, 'crash'); return true; } return false;
 }
 function bump(dt) { // collisions, with their dents and noise
   const hit = crash.step(dt, car); let v = 0; for (const e of crash.events) { wrecked = true; if (e.v > 0.8) world.crash(car, e); v = Math.max(v, e.v); }
@@ -245,9 +262,11 @@ function bump(dt) { // collisions, with their dents and noise
 function testStep(dt, st) {
   if (input.take('indLeft')) exam.setInd(-1);
   if (input.take('indRight')) exam.setInd(1);
-  car.v = car.speed; traffic.update(dt); const hit = bump(dt);
+  car.v = car.speed; let hit;
+  if (accident) { if (accidentStep(dt)) return; hit = accident.hit; endAccident(); exam.contact = hit; exam.update(dt, st); if (exam.done) return; exam.crashed = true; crashT = 0; }
+  else { traffic.update(dt); hit = bump(dt); if (heavy(hit)) return; }
   if (crashT > 0) { say('Crash! You will be put back on the road.', 0.3); if ((crashT -= dt) > 0) return; } // let it play out, without marking what happens next
-  else { exam.contact = hit; exam.update(dt, st); if (exam.done) return; if (exam.crashed) { crashT = 2.5; return; } }
+  else if (!exam.crashed) { exam.contact = hit; exam.update(dt, st); if (exam.done) return; if (exam.crashed) { crashT = 2.5; return; } }
   if (exam.crashed || exam.moveOn) { exam.crashed = exam.moveOn = false; mend(); putCar(exam.safe); if (exam.phase === 'park') exam.phase = 'drive'; exam.edgeKey = null; exam.entry = null; traffic.hz.clear(); for (const r of traffic.hz.riders) if (Math.hypot(r.x - car.x, r.z - car.z) < 14) traffic.spawn(r); for (const c of traffic.cars) if (Math.hypot(c.x - car.x, c.z - car.z) < 12) traffic.spawn(c); world.snapCamera(); }
 }
 function limitSign(v) {
@@ -411,9 +430,10 @@ function tick(dt, now) {
       wait -= dt; input.pressed.clear(); say(wait > 0 ? String(Math.ceil(wait)) : '', 0.3); hud(st);
       sound.update(car, 0, false); world.update(car, st, 0, view(st)); return st;
     }
-    if (input.take('camera')) { world.cycle(1); setCam(); }
-    if (input.take('cameraBack')) { world.cycle(-1); setCam(); }
-    for (let i = 0; i < 8; i++) if (input.take('cam' + (i + 1))) setCam([1, 2, 4, 0, 3, 5, 6, 7][i]);
+    if (input.take('camera')) { world.cycle(1, car.speed < 3); setCam(); }
+    if (input.take('cameraBack')) { world.cycle(-1, car.speed < 3); setCam(); }
+    for (let i = 0; i < 8; i++) if (input.take('cam' + (i + 1)) && i < 4) { if (i === 3 && car.speed >= 3) say('The parking camera works below 10 km/h.', 2); else setCam([1, 2, 0, 5][i]); }
+    if (world.mode === 5 && car.speed > 7) { world.mode = S.cams.town; world.snapCamera(); } // driving off: back to the view you drive with
     if (input.take('reset')) { // back on the road
       if (game === 'free') { mend(); putCar(free.safe); }
       else if (!exam.exam) { putCar(exam.safe); exam.edgeKey = null; exam.entry = null; }
@@ -443,7 +463,7 @@ function tick(dt, now) {
     else if (st.gasStuck && !input.spare) say(`Your throttle pedal is stuck. Lift your foot and tap it${gears() === 'auto' && input.profile?.axes.clutch ? ', or press the clutch pedal to use that instead.' : '. Still stuck? Open Wheel setup.'}`, 0.3);
     if (gears() === 'auto') st.clutch = 0; // automatic needs only throttle and brake
     if (gears() === 'h' && !st.hGear && st.throttle > 0.3 && car.speed < 1) say('In neutral. Pick a gear, or choose Automatic in Settings.', 0.5);
-    const c = { ...st, keyReverse: kb ? st.kbBrake : undefined, keyForward: st.kbThrottle }; if (hold && auto) c.throttle = 0; // in P the engine is not connected to the wheels
+    const c = { ...st, keyReverse: kb ? st.kbBrake : undefined, keyForward: st.kbThrottle }; if (accident) { c.throttle = 0; c.brake = 1; c.steer = 0; } if (hold && auto) c.throttle = 0; // in P the engine is not connected to the wheels
     const opt = inTown() ? { ...S, gearbox: gears(), aids: true, calm: true, wet: GRIP[scene.sky] } : S;
     acc = Math.min(acc + dt, 0.1);
     while (acc >= STEP) {

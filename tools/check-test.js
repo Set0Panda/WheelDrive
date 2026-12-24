@@ -19,9 +19,10 @@ class Bot {
     const lane = w.edge.lanes === 2 ? (p.rel === 3 ? 1 : 0) : 0, out = p.node.arms[p.outDir], oLane = out.lanes === 2 ? (p.rel === 3 ? 1 : 0) : 0;
     this.lane = lane; this.edge = w.edge; this.sense = w.sense; this.plan = p; this.turn = T.turnPath(p.node, p.inDir, lane, p.outDir, oLane); this.signalled = false; this.wait = 0;
   }
+  over(s) { const V = this.van; if (!V || V.e !== this.edge || this.lane) return 0; const t = Math.max(0, Math.min(1, (Math.abs(s - V.s) - 6) / 8)); return (V.across ? 2.15 : 3.3) * (1 - t * t * (3 - 2 * t)); }
   target(w, look) { // point to steer at
     const c = W.car;
-    if (this.edge && w.edge === this.edge) { const s = w.s + look, end = this.edge.len - w.dest.S[this.edge.axis]; if (s < end) { const q = T.point(this.edge, this.sense, s, T.laneLat(this.edge, this.lane)); return [q.x, q.z]; } const [x, z] = TR.sample(this.turn, Math.min(this.turn.len, s - end)); return [x, z]; }
+    if (this.edge && w.edge === this.edge) { const s = w.s + look, end = this.edge.len - w.dest.S[this.edge.axis]; if (s < end) { const q = T.point(this.edge, this.sense, s, T.laneLat(this.edge, this.lane) - this.over(s)); return [q.x, q.z]; } const [x, z] = TR.sample(this.turn, Math.min(this.turn.len, s - end)); return [x, z]; }
     if (this.turn) { let b = 0, m = 1e9; for (let s = 0; s <= this.turn.len; s += 0.5) { const [x, z] = TR.sample(this.turn, s), d = Math.hypot(x - c.x, z - c.z); if (d < m) { m = d; b = s; } } const s = b + look; if (s < this.turn.len) return TR.sample(this.turn, s); const e = this.turn.node.arms[this.turn.outDir], sn = this.turn.outDir < 2 ? 1 : -1, q = T.point(e, sn, e.len ? this.turn.node.S[e.axis] + s - this.turn.len : 0, T.laneLat(e, 0) - (e.lanes === 2 && this.plan.rel === 3 ? e.lw : 0)); return [q.x, q.z]; }
     return null;
   }
@@ -49,6 +50,11 @@ class Bot {
       const out = this.plan && this.plan.node.arms[this.plan.outDir]; // turning traffic yields to people on the street it enters
       if (out && this.plan.node.type !== 'round') for (const z of T.zebras) if (z.edge === out && z.node === this.plan.node && z.peds.some((q) => q.on)) { const d = Math.hypot(z.x - c.x, z.z - c.z) - 5.5; if (d > -1.5) stop = Math.min(stop, d); } }
     for (let d = 2; d < 8 + v * 2; d += 1) { const q = this.target(w, d); if (!q) break; for (const o of [...TR.movers, ...TR.peds.filter((p) => p.on)]) if (Math.hypot(o.x - q[0], o.z - q[1]) < 2.3) stop = Math.min(stop, d - 6 + (o.v || 0) * 1.2); }
+    const B = this.edge === w.edge && this.lane === 0 && TR.hz.block({ ...w, lane: 0 }, 45, 20); // a van in the lane: indicate, wait until it is clear, go round
+    if (!B) this.van = null; else if (B.q.van) {
+      const V = B.q; if (w.lane > 0) this.van = V; /* already in the lane that is free */ if ((B.d > 14 || this.van !== V && B.d > 6) && B.d < 34 && X.ind === 0) press('indLeft'); if (!V.across && B.d < 3 && B.d > -5 && X.ind === 0 && this.van) press('indRight');
+      if (this.van !== V) { c.v = v; if (B.d < 24 && X.indT > 1.3 && TR.clearPast(c, V, B.d)) this.van = V; else stop = Math.min(stop, B.d - 15); } else vt = Math.min(vt, 5.5);
+    }
     if (TR.hz.busy && TR.hz.now.type === 'kid' && w.edge) stop = Math.min(stop, TR.hz.now.s - w.s - 7); // a ball: someone may follow
     if (stop < 1e9) vt = Math.min(vt, Math.sqrt(2 * 2.2 * Math.max(0, stop)));
     if (X.phase === 'park') { const near = X.gap.s - w.s; vt = Math.min(vt, 4); if (near < -7) return 'park'; }

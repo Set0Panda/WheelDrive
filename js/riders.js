@@ -39,7 +39,13 @@ class Rider {
       const [a, b] = this.reach(this.hipY, this.hipZ, py + BODY.ANKLE * T + 0.01, pz - 0.05, (BODY.HIP - BODY.KNEE) * T, (BODY.KNEE - BODY.ANKLE) * T, 1); hip.rotation.x = -a - L; knee.rotation.x = a - b; foot.rotation.x = b;
     });
   }
+  wreck(r, dt) { // the bike goes over and loses a wheel; its rider is thrown clear
+    const f = r.fall, g = this.g, u = Math.min(1, f.t / 0.4), P = this.p; if (!this.broken) { this.broken = true; this.at = { x: r.x, z: r.z, psi: r.psi }; g.parent.add(P.g); P.g.scale.setScalar(1); this.free = { x: 0, v: 1.4 + f.v * 0.1 }; }
+    g.position.set(this.at.x + (r.x - this.at.x) * 0.55 + Math.cos(f.psi) * f.side * 0.5 * u, 0.06 * u, this.at.z + (r.z - this.at.z) * 0.55 - Math.sin(f.psi) * f.side * 0.5 * u); g.rotation.set(0, this.at.psi + f.side * 0.7 * u, f.side * 1.48 * u, 'YXZ');
+    this.free.v = Math.max(0, this.free.v - dt * 1.1); this.free.x += this.free.v * dt; const w = this.wheels[1][0]; w.position.z = (this.z0 ??= w.position.z) + this.free.x * 0.7; w.rotation.y = 0.9 * u; P.g.position.set(r.x + Math.sin(f.psi) * 0.7 * u, 0, r.z + Math.cos(f.psi) * 0.7 * u); P.lie(f);
+  }
   update(r, dt) {
+    if (r.fall) { this.wreck(r, dt); return; }
     const g = this.g, turn = dt > 0 ? Math.atan2(Math.sin(r.psi - (this.psi ?? r.psi)), Math.cos(r.psi - (this.psi ?? r.psi))) / dt : 0; this.psi = r.psi; g.position.set(r.x, 0, r.z); g.rotation.set(0, r.psi, 0); this.tilt = (this.tilt || 0) + (Math.max(-0.22, Math.min(0.22, -turn * r.v * 0.09)) - (this.tilt || 0)) * Math.min(1, dt * 5); g.rotateZ(this.tilt);
     const k = g.scale.x; for (const [w, R] of this.wheels) w.rotation.x = r.roll / R / k; if (this.bike) { const c = r.roll / k / 0.34 * 0.42; this.crank.rotation.x = c; this.legs(c); }
   }
@@ -55,15 +61,15 @@ function dog() {
 export class Surprises {
   constructor(group) { this.group = group; this.models = []; }
   update(H, dt, kerb) {
-    const n = H.now, G = this.group; H.riders.forEach((r, i) => { let m = this.models[i]; if (!m) { m = this.models[i] = new Rider(r); G.add(m.g); } m.g.visible = true; m.update(r, dt); }); for (let i = H.riders.length; i < this.models.length; i++) this.models[i].g.visible = false;
+    const n = H.now, G = this.group; H.riders.forEach((r, i) => { let m = this.models[i]; if (m?.broken && !r.fall) { G.remove(m.g, m.p.g); m = null; } if (!m) { m = this.models[i] = new Rider(r); G.add(m.g); } m.g.visible = true; m.update(r, dt); }); for (let i = H.riders.length; i < this.models.length; i++) { this.models[i].g.visible = false; if (this.models[i].broken) this.models[i].p.g.visible = false; }
     const l = n?.lead; for (const k of ['ball', 'dog']) if (this[k] && l?.kind !== k) this[k].g.visible = false;
     if (l) {
-      const m = this[l.kind] ??= (() => { const q = l.kind === 'dog' ? dog() : { g: new THREE.Mesh(new THREE.SphereGeometry(0.115, 20, 14), new THREE.MeshStandardMaterial({ map: ballTex(), roughness: 0.5 })) }; q.g.castShadow = true; G.add(q.g); return q; })(), floor = H.town.isRoad(l.x, l.z) ? 0 : kerb; m.g.visible = true; this.run = (this.run || 0) + l.v * dt;
+      const m = this[l.kind] ??= (() => { const q = l.kind === 'dog' ? dog() : { g: new THREE.Mesh(new THREE.SphereGeometry(0.115, 20, 14), new THREE.MeshStandardMaterial({ map: ballTex(), roughness: 0.5 })) }; q.g.castShadow = true; G.add(q.g); return q; })(), floor = H.town.isRoad(l.x, l.z) ? 0 : kerb; m.g.visible = !l.burst; this.run = (this.run || 0) + (l.fall ? 0 : l.v) * dt;
       if (l.kind === 'ball') { const hop = n.t < 1.7 ? Math.abs(Math.sin(n.t * 5.2)) * 0.5 * Math.exp(-n.t * 1.7) : 0; m.g.position.set(l.x + (l.carried ? Math.sin(l.psi) * 0.2 : 0), l.carried ? 0.72 + floor : floor + 0.115 + hop, l.z + (l.carried ? Math.cos(l.psi) * 0.2 : 0)); if (!l.carried) m.g.rotation.set(this.run / 0.115, l.psi, 0, 'YXZ'); }
-      else { m.g.position.set(l.x, floor + (l.v > 0.3 ? Math.abs(Math.sin(this.run * 4)) * 0.05 : 0), l.z); m.g.rotation.y = l.psi; m.tail.rotation.z = Math.sin(n.t * 14) * 0.5; m.legs.forEach((o, i) => { o.rotation.x = l.v > 0.3 ? 0.65 * Math.sin(this.run * 8 + (i % 3 ? Math.PI : 0)) : 0; }); }
+      else { m.g.position.set(l.x, floor + (l.v > 0.3 ? Math.abs(Math.sin(this.run * 4)) * 0.05 : 0), l.z); m.g.rotation.y = l.psi; m.g.rotation.z = l.fall ? 1.5 * Math.min(1, l.fall.t / 0.35) * l.fall.side : 0; if (l.fall) m.g.position.y = 0.1; m.tail.rotation.z = l.fall ? 0 : Math.sin(n.t * 14) * 0.5; m.legs.forEach((o, i) => { o.rotation.x = l.v > 0.3 ? 0.65 * Math.sin(this.run * 8 + (i % 3 ? Math.PI : 0)) : 0; }); }
     }
-    const d = H.doors[0]; if (this.door) this.door.visible = !!d;
-    if (d) { if (!this.door) { const o = this.door = new THREE.Group(), add = (geo, m) => { const q = new THREE.Mesh(geo, m); q.castShadow = true; o.add(q); }; this.skin = std(0xffffff, { roughness: 0.32 }); add(box(0.055, 0.55, 1, 0, 0.61, 0), this.skin); add(merge([box(0.03, 0.42, 0.035, 0, 1.09, 0.46), box(0.03, 0.035, 0.8, 0, 1.3, 0.09), box(0.03, 0.42, 0.035, 0, 1.09, -0.3), box(0.062, 0.4, 0.86, 0, 0.6, 0.02)]), std(0x1a1b1d, { roughness: 0.8 })); G.add(o); } this.skin.color.setHex(this.tint?.(n.car) ?? 0xdddddd); this.door.position.set(d.x, 0, d.z); this.door.rotation.y = d.psi; }
+    const d = n?.torn || H.doors[0]; if (this.door) this.door.visible = !!d;
+    if (d) { if (!this.door) { const o = this.door = new THREE.Group(), add = (geo, m) => { const q = new THREE.Mesh(geo, m); q.castShadow = true; o.add(q); }; this.skin = std(0xffffff, { roughness: 0.32 }); add(box(0.055, 0.55, 1, 0, 0.61, 0), this.skin); add(merge([box(0.03, 0.42, 0.035, 0, 1.09, 0.46), box(0.03, 0.035, 0.8, 0, 1.3, 0.09), box(0.03, 0.42, 0.035, 0, 1.09, -0.3), box(0.062, 0.4, 0.86, 0, 0.6, 0.02)]), std(0x1a1b1d, { roughness: 0.8 })); G.add(o); } this.skin.color.setHex(this.tint?.(n.car) ?? 0xdddddd); this.door.position.set(d.x, 0, d.z); this.door.rotation.set(0, d.psi, (d.roll || 0) * 1.5, 'YXZ'); this.door.position.y = (d.y || 0) + (d.roll || 0) * 0.03; }
   }
 }
 function ballTex() { const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d'); ['#e5322d', '#f6f3ea', '#2f6fd0', '#f6f3ea', '#f4c81d', '#f6f3ea'].forEach((k, i) => { g.fillStyle = k; g.fillRect(i * 128 / 6, 0, 22, 64); }); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
