@@ -19,3 +19,21 @@ window.checkQol = async () => {
   tap('pause'); const a = vis(); sim.press(21); const b = vis(); sim.press(22); ok('the dial moves through menus', a !== b && vis() === a, `${a} ${b} ${vis()}`); sim.press(23); ok('its centre selects', W.mode === 'drive', W.mode);
   tap('pause'); ok('no weather in a test', $('mSky').closest('label').hidden); W.goHome?.(); S.test.mode = 'practice'; return out;
 };
+// Every menu, both ways round with the dial, with its folding sections closed and open: the selection must never get stuck.
+window.checkMenus = async () => {
+  const W = wheeldrive, $ = (i) => document.getElementById(i), out = {}, click = (i) => { $(i).click(); sim.tick(2); };
+  const walk = (id, name) => {
+    for (const open of [false, true]) for (const [b, way] of [[21, 'right'], [22, 'left'], [4, 'paddle']]) {
+      for (const d of $(id).querySelectorAll('details')) d.open = open; $(id).querySelector('button, select, input').focus(); sim.tick(2);
+      const first = document.activeElement, seen = new Set([first]); let stuck = '', n = 0;
+      do { const was = document.activeElement; sim.press(b); if (document.activeElement === was) { stuck = was.id || was.textContent; break; } seen.add(document.activeElement); } while (document.activeElement !== first && ++n < 150);
+      const folds = [...$(id).querySelectorAll('summary')].every((e) => seen.has(e)), inner = !open || [...$(id).querySelectorAll('details input, details select, details button')].every((e) => !e.offsetParent || e.disabled || seen.has(e));
+      out[`${name}, sections ${open ? 'open' : 'closed'}, ${way}`] = !stuck && n < 150 && folds && inner ? 'ok' : `FAILED stuck at "${stuck}", ${seen.size} seen, folds ${folds}, inside ${inner}`;
+    }
+    for (const d of $(id).querySelectorAll('details')) d.open = false;
+  };
+  if (W.mode !== 'home') click('bHome'); walk('home', 'home'); click('bOpts'); walk('settings', 'settings');
+  const f = $('settings').querySelector('summary'); f.focus(); sim.press(23); out['the centre opens a section'] = f.parentElement.open ? 'ok' : 'FAILED'; f.parentElement.open = false; click('oDone');
+  click('bTest'); walk('test', 'driving test'); click('tBack'); click('bFree'); walk('ride', 'free drive'); click('fBack');
+  await openPlace('town'); sim.press(9); walk('menu', 'pause, free drive'); click('bHome'); click('bTest'); click('tGo'); sim.tick(20); sim.press(9); walk('menu', 'pause, test'); click('bEnd'); if (W.mode === 'report') walk('report', 'report'); out.reported = W.mode === 'report' ? 'ok' : 'FAILED ' + W.mode; return out;
+};

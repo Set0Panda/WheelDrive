@@ -444,7 +444,7 @@ function menuPad() {
   if (hit('reset') && mode !== 'home') { if (mode === 'menu') resume(); else leave(); return; }
   if (!step && !side && !ok) return;
   document.body.classList.add('pad');
-  const list = [...$(mode).querySelectorAll('button, select, input, summary')].filter((e) => !e.disabled && e.offsetParent), at = list.indexOf(document.activeElement), el = list[at];
+  const list = [...$(mode).querySelectorAll('button, select, input, summary')].filter((e) => !e.disabled && e.offsetParent && (e.tagName === 'SUMMARY' || !e.closest('details:not([open])'))), at = list.indexOf(document.activeElement), el = list[at];
   const value = el?.tagName === 'SELECT' || el?.type === 'range';
   if (step || (side && !value)) { const n = list[at < 0 ? 0 : (at + (step || side) + list.length) % list.length]; n?.focus(); n?.scrollIntoView({ block: 'nearest' }); return; }
   if (!el) return;
