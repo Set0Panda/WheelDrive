@@ -1,5 +1,7 @@
 # WheelDrive
 
+**[Play it in your browser](https://claude.ai/artifact/7jr2QHzBXVxMoMJ9DBoSH2)** with a steering wheel or the keyboard.
+
 A 3D driving simulator for a steering wheel, made for a Logitech G29, with three modes:
 
 - **Driving test in Spain**: drive an automatic through a Spanish town while an examiner gives directions in Spanish and marks you with the DGT's fault list.
@@ -8,7 +10,7 @@ A 3D driving simulator for a steering wheel, made for a Logitech G29, with three
 
 The test and free drive use the same driving school car.
 
-Runs in Chrome or Edge with no install and no internet.
+Runs in Chrome or Edge with no install. The copy on your PC also works without internet.
 
 ## Start it
 
