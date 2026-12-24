@@ -95,3 +95,6 @@ table { border-collapse: collapse; width: 100%; margin-top: 10px; font-size: 15p
 #garage h1 { font-size: clamp(36px, 4vw, 60px); }
 .stat { display: grid; grid-template-columns: 62px 1fr; gap: 10px; align-items: center; margin-top: 7px; font-size: 15px; font-weight: 400; } .stat i { height: 8px; background: #0006; } .stat i::before { content: ""; display: block; height: 100%; width: var(--v); background: currentColor; }
 #lights { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); display: flex; gap: 14px; padding: 14px 18px; background: #0d0f11e8; } #lights i { width: 46px; height: 46px; border-radius: 50%; background: #2a1514; } #lights i.on { background: #ff2a1a; }
+.driving, .driving #view { cursor: none; }
+#xLimit.over { background: #ff5a42; color: #fff; } #xMph { font-size: 15px; color: var(--soft); } #xMph:empty { display: none; }
+#msg.count { font-size: 120px; line-height: 1; }

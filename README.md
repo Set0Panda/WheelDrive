@@ -22,6 +22,8 @@ The home screen has the three modes, *Settings*, *Wheel setup* and *Full screen*
 
 Menus work from the wheel: paddles or D-pad to move, D-pad left and right to change a setting, Cross to select, Circle to go back. In *Wheel setup* the buttons are being tested, so use Options to leave it.
 
+The home screen starts on the mode you played last. Resuming while the car is moving counts down from three. During a test, *Restart* and *Quit* ask for a second press. The screen stays awake while you drive, and if you get stuck off the road the game shows which button puts you back.
+
 ## Controls
 
 | | G29 (default) | Keyboard |

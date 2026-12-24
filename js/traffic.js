@@ -7,13 +7,17 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 export const NORMAL = COUNT;
 export class Traffic {
+  setCount(n) { // more or fewer cars without starting again
+    this.count = n; this.cars.length = Math.min(this.cars.length, n);
+    while (this.cars.length < n) { const i = this.cars.length, c = { id: i, tint: i % 7, x: 0, z: 0, psi: 0, v: 0, a: 0 }; this.cars.push(c); this.spawn(c); }
+  }
   constructor(town) { this.town = town; this.time = 0; this.cars = []; this.player = null; this.count = COUNT; }
 
   reset(player) {
     this.time = Math.random() * 38; this.player = player; this.cars = [];
     for (const z of this.town.zebras) z.peds = [];
     player.w = this.town.where(player.x, player.z, player.psi);
-    for (let i = 0; i < this.count; i++) { const c = { id: i, tint: i % 7, x: 0, z: 0, psi: 0, v: 0, a: 0 }; this.cars.push(c); this.spawn(c); }
+    this.setCount(this.count);
   }
 
   spawn(c) {
