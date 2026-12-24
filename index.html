@@ -153,11 +153,12 @@
   <section id="sBody">
     <div class="guide" id="guide">
       <p id="gText"></p>
-      <div class="btns"><button id="gStart" class="primary">Guided setup</button><button id="gSkip" hidden>Skip</button><button id="gCancel" hidden>Cancel</button><button id="sCentre">Set centre here</button><button id="sDefault">Reset to defaults</button></div>
+      <div class="btns"><button id="gStart" class="primary">Guided setup</button><button id="gCheck">Check pedals</button><button id="gSkip" hidden>Skip</button><button id="gCancel" hidden>Cancel</button><button id="sCentre">Set centre here</button><button id="sDefault">Reset to defaults</button></div>
     </div>
+    <ul id="pedRes" aria-live="polite"></ul>
     <h2>Wheel and pedals</h2>
     <div id="axRows"></div>
-    <div id="sSwapRow"><button id="sSwap">Swap throttle and clutch pedals</button> <span class="note">For a throttle pedal that sticks. Automatic does not need the clutch. Press again to swap back.</span></div>
+    <div id="sSwapRow"><button id="sSwap">Swap throttle and clutch pedals</button> <span class="note">For a throttle pedal that is always stuck. In Automatic the clutch pedal already takes over by itself when the throttle sticks.</span></div>
     <h2>Feel</h2>
     <div class="feel" id="feel"></div>
     <h2>Wheel heavy to turn by hand?</h2>

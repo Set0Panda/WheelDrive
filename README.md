@@ -94,11 +94,15 @@ It is practice for rules, signs, priorities and Spanish instructions. It does no
 
 ## Wheel setup
 
-*Wheel setup > Guided setup* asks you to turn the wheel and press each pedal. It copes with inverted pedals, throttle and brake sharing one axis, and wheels that do not rest at centre. To change one control, press its *Assign* button and then the wheel button you want; if that button was in use, the two swap. The D-pad cannot be assigned. The same screen has centring, rotation range, sensitivity, dead zones and live bars. If the wheel is unplugged the game pauses and picks it up again when it returns.
+*Wheel setup > Guided setup* asks you to turn the wheel and press each pedal. It copes with inverted pedals, throttle and brake sharing one axis, and wheels that do not rest at centre. To change one control, press its *Assign* button and then the wheel button you want; if that button was in use, the two swap. The D-pad cannot be assigned. The same screen has centring, rotation range, sensitivity, dead zones and live bars. *Check pedals* asks you to press each pedal and tells you if one sticks, jumps or does not reach the end.
 
 If the wheel is heavy to turn by hand, that is usually its own centring spring: lower it in G HUB, or try *Wheel setup > Switch spring off* (Chrome or Edge, **not yet tested on a real wheel**). If it turns by itself or feels limp, look at the centring spring and operating range in Logitech G HUB. *Wheel rotation* in the game should match G HUB's operating range (900° unless changed).
 
-**Throttle does nothing?** If the pedal reports "fully pressed" all the time, the game ignores it until it is released, so the car cannot shoot off, and tells you so. Tap the pedal a few times and check the pedal cable at the wheel. Until it is fixed, *Wheel setup > Swap throttle and clutch pedals* lets you drive an automatic with the clutch pedal.
+**Wheel keeps disconnecting?** Gaps shorter than half a second are ignored. After a longer one the drive pauses, waits for the wheel to find its centre again, and carries on with a countdown. *Wheel setup* shows how often the wheel has dropped out. Plug it straight into the PC rather than a USB hub, and check its power cable.
+
+**Throttle stuck?** If the pedal reports "fully pressed" all the time, the game ignores it until it is released, so the car cannot shoot off. In Automatic you can keep driving: press the clutch pedal and it works as the throttle. Braking always beats the throttle. Tap the pedal, and check the pedal cable at the wheel. *Swap throttle and clutch pedals* makes the change permanent.
+
+**Brake too stiff?** Lower *Wheel setup > Feel > Full braking at*.
 
 ## Force feedback (experimental, off)
 

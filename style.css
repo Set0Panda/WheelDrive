@@ -35,6 +35,8 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 3px; padding:
 
 .guide { background: #262b30; padding: 14px 18px; }
 .guide p { font-size: 18px; margin: 0; min-height: 26px; }
+#pedRes { margin: 12px 0 0; padding: 0; list-style: none; } #pedRes:empty { display: none; }
+#pedRes li { padding: 8px 12px; border-left: 4px solid #5fb878; background: #262b30; margin-bottom: 6px; } #pedRes li.bad { border-color: #f4c81d; }
 .guide.on { background: #403a1b; }
 .guide .btns { margin: 12px 0 0; }
 .ax { display: grid; grid-template-columns: 84px 1fr 62px auto auto; gap: 12px; align-items: center; padding: 6px 0; }

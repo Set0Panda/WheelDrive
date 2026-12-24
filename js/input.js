@@ -18,7 +18,8 @@ export const AXES = [['steer', 'Steering'], ['throttle', 'Throttle'], ['brake', 
 // Light needs little turning to park, and firms up so the car stays calm on fast roads.
 export const CITY = { light: [330, 620], medium: [540, 760], real: [900, 900] };
 
-const TUNING = { range: 900, lock: 540, linearity: 1, steerDz: 0, pedalDz: 0.03 };
+const TUNING = { range: 900, lock: 540, linearity: 1, steerDz: 0, pedalDz: 0.03, brakeFull: 1 };
+export const GRACE = 0.5; // seconds a wheel may vanish before it counts as unplugged
 
 // Logitech G29 (VID 046D, PID C24F). Axis numbers follow from its HID report
 // (X, Y, Z, Rz); which pedal is which can be redone on the setup screen.
@@ -41,7 +42,10 @@ const PAD = {
   buttons: { shiftUp: 5, shiftDown: 4, handbrake: 0, camera: 3, reset: 1, pause: 9, indLeft: 14, indRight: 15, lookLeft: 10, lookRight: 11, lights: 2, wipers: 8 },
 };
 
-export const isG29 = (id) => /046d/i.test(id) && /c24f/i.test(id) || /\bG29\b/i.test(id);
+// In PlayStation 4 mode (c260) the same wheel sends different signals. G HUB switches it to the normal mode when it is plugged in.
+export const isPs4 = (id) => /046d/i.test(id) && /c260/i.test(id);
+export const isG29 = (id) => !isPs4(id) && (/046d/i.test(id) && /c24f/i.test(id) || /\bG29\b/i.test(id));
+const sameWheel = (a, b) => a === b || isG29(a) && isG29(b); // the browser may name it differently after a replug
 const G29_NAMES = { 0: 'Cross', 1: 'Square', 2: 'Circle', 3: 'Triangle', 4: 'Right paddle', 5: 'Left paddle', 6: 'R2', 7: 'L2', 8: 'Share', 9: 'Options', 10: 'R3', 11: 'L3' };
 export const buttonName = (pad, i) => (i == null ? 'not set' : (isG29(pad.id) && G29_NAMES[i]) || `button ${i}`);
 const looksLikeWheel = (id) => isG29(id) || /wheel|racing|driving force|thrustmaster|fanatec|moza|simagic|cammus/i.test(id);
@@ -152,6 +156,9 @@ export class Input {
     this.kbSteer = 0; this.kbThrottle = 0; this.kbBrake = 0;
     this.pad = null;
     this.lost = false;
+    this.gone = 0; this.drops = []; this.dropped = false; // seconds without the wheel, times it dropped out, and whether that happened just now
+    this.guard = true; this.g = {}; this.jumps = { throttle: 0, brake: 0, clutch: 0 }; // filter for impossible pedal jumps
+    this.spare = false; this.clutchFree = false; // the clutch pedal standing in for a stuck throttle
     this.usedWheel = false;
     this.seen = [];
     this.state = { steer: 0, throttle: 0, brake: 0, clutch: 0, handbrake: 0, hGear: 0, wheelDeg: 0, keyboard: true, kbBrake: false };
@@ -178,7 +185,11 @@ export class Input {
   get profile() {
     if (!this.pad) return null;
     const saved = this.settings.profiles[this.pad.id];
-    if (!saved) return (this.settings.profiles[this.pad.id] = defaultProfile(this.pad));
+    if (!saved) {
+      const twin = isG29(this.pad.id) && Object.keys(this.settings.profiles).find(isG29); // same wheel under another name: keep the player's setup
+      return (this.settings.profiles[this.pad.id] = twin ? structuredClone(this.settings.profiles[twin]) : defaultProfile(this.pad));
+    }
+    saved.tuning.brakeFull ??= 1;
     if (!('indLeft' in saved.buttons)) { // saved before indicators existed
       const d = defaultProfile(this.pad).buttons;
       for (const n of ['indLeft', 'indRight', 'lookLeft', 'lookRight']) saved.buttons[n] = d[n] ?? null;
@@ -193,15 +204,16 @@ export class Input {
 
   cityLock(speed, range) { const [a, b] = CITY[this.settings.citySteer] || CITY.light; return Math.min(range, a + (b - a) * clamp((speed - 4) / 15, 0, 1)); }
 
-  chooseDevice(id) { this.settings.deviceId = id; this.pad = null; this.lost = false; this.usedWheel = false; this.seen = []; this.save(); }
+  chooseDevice(id) { this.settings.deviceId = id; this.pad = null; this.lost = false; this.usedWheel = false; this.seen = []; this.g = {}; this.spare = this.badGas = false; this.save(); }
 
   findPad() {
     const pads = this.pads(), want = this.settings.deviceId;
-    let pad = want && pads.find((p) => p.id === want);
+    let pad = want && (pads.find((p) => p.id === want) || pads.find((p) => sameWheel(p.id, want)));
+    this.ps4 = !pad && pads.some((p) => isPs4(p.id));
     // Never jump to another controller because the one in use dropped out.
-    if (!pad && !this.lost && !this.pad) pad = pads.find((p) => looksLikeWheel(p.id)) || pads.find((p) => p.mapping === 'standard') || pads[0];
+    if (!pad && !this.lost && !this.pad) { const ok = pads.filter((p) => !isPs4(p.id)); pad = ok.find((p) => looksLikeWheel(p.id)) || ok.find((p) => p.mapping === 'standard') || ok[0]; }
     if (pad) {
-      if (!this.pad) this.seen = [];
+      if (!this.pad) { this.seen = []; this.g = {}; if (this.lost) this.gasFree = this.clutchFree = false; }
       if (this.settings.deviceId !== pad.id) { this.settings.deviceId = pad.id; this.save(); }
       this.lost = false;
     } else if (this.pad) this.lost = true;
@@ -224,11 +236,27 @@ export class Input {
     return pedalValue(b, v, p.tuning.pedalDz);
   }
 
+  // A foot cannot move a pedal from one end to the other within a single frame, but a loose plug or a
+  // worn sensor can. Wait a moment before believing such a jump.
+  steady(name, v, dt) {
+    const b = this.profile.axes[name];
+    if (!this.guard || !b || b.kind === 'button' || !this.seen[b.i]) { delete this.g[name]; return v; }
+    const g = this.g[name] ??= { v, t: 0 };
+    if (dt < 0.03 && Math.abs(v - g.v) > 0.7 && g.t < 0.1) { if (!g.t) this.jumps[name]++; g.t += dt; return g.v; }
+    // Jumped to full and stayed there: stuck again, if this pedal is known to misbehave. Otherwise it may be a quick foot and a slow frame.
+    if (g.t >= 0.1 && name === 'throttle' && v > 0.95 && (this.badGas || this.jumps.throttle > 3)) this.gasFree = false;
+    g.t = 0; g.v = v; return v;
+  }
+
   poll(dt, speed = 0) {
     this.findPad();
-    const s = this.state, k = this.keys;
-    let ws = 0, wt = 0, wb = 0, wc = 0, hand = 0;
-    s.hGear = 0;
+    const s = this.state, k = this.keys, was = this.gone;
+    this.gone = this.lost ? this.gone + dt : 0;
+    this.dropped = was <= GRACE && this.gone > GRACE;
+    if (this.dropped) this.drops.push(new Date());
+    s.gap = this.lost && this.gone <= GRACE && this.usedWheel; // a hiccup: hold the wheel and brake where they were, throttle off
+    let ws = s.gap ? this.lastSteer : 0, wt = 0, wb = s.gap ? this.lastBrake : 0, wc = 0, hand = 0;
+    if (!s.gap) s.hGear = 0;
     const now = {};
     if (this.pad) {
       const p = this.profile;
@@ -237,7 +265,9 @@ export class Input {
         s.wheelDeg = n * p.tuning.range / 2;
         ws = steerCurve(n, { ...p.tuning, lock: this.cityLock(speed, p.tuning.range) });
       }
-      wt = this.pedal('throttle'); wb = this.pedal('brake'); wc = this.pedal('clutch');
+      wt = this.steady('throttle', this.pedal('throttle'), dt); wc = this.steady('clutch', this.pedal('clutch'), dt);
+      wb = Math.min(1, this.steady('brake', this.pedal('brake'), dt) / p.tuning.brakeFull);
+      this.lastSteer = ws; this.lastBrake = wb;
       for (const [name] of BUTTONS) now[name] = !!this.pad.buttons[p.buttons[name]]?.pressed;
       // The D-pad moves through menus. On a G29 it is one axis: -1 is up, then clockwise in steps of 2/7.
       const hat = isG29(this.pad.id) ? this.pad.axes[9] : null, b = this.pad.mapping === 'standard' ? this.pad.buttons : null;
@@ -263,9 +293,16 @@ export class Input {
     // A pedal that reads "pressed" before the drive starts must not launch the car.
     if (wt < 0.15) this.gasFree = true;
     s.gasStuck = !this.gasFree && wt > 0.15;
+    this.stuckT = s.gasStuck && wt > 0.95 ? (this.stuckT || 0) + dt : 0; if (this.stuckT > 2) this.badGas = true;
     if (s.gasStuck) wt = 0;
+    // An automatic has no use for the clutch pedal, so it can stand in for a throttle that is stuck.
+    if (wc < 0.1 && this.pad) this.clutchFree = true;
+    const canSpare = this.settings.gearbox === 'auto' && this.pad && this.profile.axes.clutch;
+    s.spareNow = !!(canSpare && s.gasStuck && !this.spare && this.clutchFree && wc > 0.15);
+    if (s.spareNow) this.spare = true;
+    if (this.spare && canSpare) { if (this.clutchFree) wt = Math.max(wt, wc); wc = 0; }
 
-    s.keyboard = L || R || Math.abs(this.kbSteer) > 0.001 || !this.pad;
+    s.keyboard = L || R || Math.abs(this.kbSteer) > 0.001 || !this.pad && !s.gap;
     s.steer = s.keyboard ? this.kbSteer : ws;
     if (s.keyboard) s.wheelDeg = this.kbSteer * 200;
     s.throttle = Math.max(wt, this.kbThrottle);

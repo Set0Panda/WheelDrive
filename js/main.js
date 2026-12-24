@@ -35,6 +35,7 @@ let crashT = 0, wrecked = false, navT = 0, jam = 0; // seconds left of a crash i
 let street = null, nameT = 0, mapT = 0; // street name on screen, how long a new one has waited, and a switch: the map is drawn every other frame
 let hold = false, hazard = false, blinkOn = false, hintT = 0; // parking brake latched, hazard lights on, indicator phase
 let shown = null, back = 'home', blinkT = 0, wait = 0, lostT = 0, sure = null, awake = null; // shown: 0 on the home screen, null while a drive is on (its camera never moves: that made the player feel sick); back: where Done returns to wait: countdown after a pause; lostT: seconds spent off the road; sure: the button waiting for a second press; awake: keeps the screen on
+let drop = null, bothT = 0; // waiting for a dropped wheel to come back; seconds with throttle and brake both down
 let stuckAt = performance.now(); // since when the throttle has read as fully pressed in the menus
 let world, mode = 'boot', acc = 0, msgT = 0, muted = false;
 
@@ -50,6 +51,7 @@ function setMode(m) {
   if ((m === 'setup' || m === 'settings') && (mode === 'home' || mode === 'menu')) back = mode;
   mode = m; input.capture = m === 'drive'; input.pressed.clear();
   for (const p of PANELS) $(p).hidden = m !== p;
+  if (m !== 'menu') drop = null;
   unsure(); keepAwake(m === 'drive'); document.body.classList.toggle('driving', m === 'drive');
   for (const e of document.querySelectorAll('.quiet')) e.hidden = S.volume > 0 && !muted;
   $('hud').hidden = m !== 'drive';
@@ -99,8 +101,17 @@ function leave() { if (mode === 'setup' && setup.job) return; if (mode === 'test
 function resume() {
   sound.start(); showHud(); if (mode === 'menu' && car.speed > 2) wait = 3; else wait = 0; // moving: time to get hands and feet back
   if (game === 'free' && traffic.count !== +S.traffic) traffic.setCount(+S.traffic);
-  input.gasFree = wait > 0; $('menuNote').textContent = ''; setMode('drive'); }
+  input.gasFree = wait > 0 && input.gasFree; $('menuNote').textContent = ''; setMode('drive'); }
 function pause(note = '') { $('menuNote').textContent = note; setMode('menu'); }
+// After a drop the G29 turns itself from side to side to find its centre. Carry on once that is over.
+function awaitWheel(dt) {
+  const b = input.pad && input.profile.axes.steer;
+  if (!b) { drop.away += dt; drop.back = drop.calm = 0; return; }
+  if (drop.away > 120) { drop = null; $('menuNote').textContent = 'The wheel is back. Resume when you are ready.'; return; }
+  const x = input.pad.axes[b.i] ?? 0; drop.back += dt; drop.calm = Math.abs(x - drop.x) > 0.004 ? 0 : drop.calm + dt; drop.x = x;
+  $('menuNote').textContent = 'The wheel is back. Carrying on when it stops turning.';
+  if (drop.back > 2.5 && drop.calm > 1.2) { resume(); wait = 3; }
+}
 function restart() { if (game === 'test') startTest(); else startFree(); }
 function place() { const R = realms[here]; if (!R.view) { R.view = new TownView(town, traffic); crash.posts(R.view.solid); } world.setPlace(R.view, inTown() ? scene : undefined); world.mode = S.cams.town ?? world.mode; world.snapCamera(); if (world.town) world.town.nearT = 0; }
 function setCam(m) { if (m != null) world.mode = m; S.cams.town = world.mode; input.save(); world.snapCamera(); say(CAMS[world.mode], 1.2); }
@@ -292,13 +303,14 @@ function menuDevice() {
   const pad = input.pad; let html, warn = false;
   if (pad && input.ready) html = [isG29(pad.id) ? 'Logitech G29' : pad.id, ' connected. Options pauses and resumes.'];
   else if (pad) { html = ['Your controller', ' needs assigning first: open Wheel setup.']; warn = true; }
-  else if (input.lost) { html = ['Wheel disconnected.', ' Plug it back in and it will be picked up again.']; warn = true; }
+  else if (input.ps4) { html = ['Your G29 is in PlayStation 4 mode.', ' Start Logitech G HUB, or set the switch on the wheel to PS3, then plug it in again.']; warn = true; }
+  else if (input.lost) { html = ['Wheel disconnected.', ' Plug it back in and it will be picked up again. A port on the PC itself is more reliable than a USB hub.']; warn = true; }
   else if (input.blocked) { html = ['Steering wheels are blocked here.', ' The site showing this page does not allow them. The keyboard still works.']; warn = true; }
   else html = ['No wheel yet.', ' Press any button on it so the browser can see it, or use the keyboard.'];
   if (pad && input.ready && input.profile.buttons.pause == null) html[1] = ' connected.';
   // A worn or loose pedal can report "fully pressed" with nobody touching it.
   if (!(pad && input.ready && input.pedal('throttle') > 0.95)) stuckAt = performance.now();
-  if (performance.now() - stuckAt > 4000) { html = ['Your throttle pedal reads as fully pressed.', ` If your foot is off it, tap it a few times and check its cable.${S.gearbox === 'auto' && input.profile.axes.clutch ? ' Wheel setup can use the clutch pedal instead.' : ''}`]; warn = true; }
+  if (performance.now() - stuckAt > 4000) { html = ['Your throttle pedal reads as fully pressed.', ` If your foot is off it, tap it a few times and check its cable.${S.gearbox === 'auto' && input.profile.axes.clutch ? ' You can still drive: the clutch pedal works as the throttle.' : ''}`]; warn = true; }
   const t = html.join(''), help = pad && input.ready && input.profile.buttons.handbrake != null ? `On the wheel: paddles or D-pad to move, ${button('handbrake')} to select, ${button('reset')} to go back.` : '';
   for (const el of document.querySelectorAll('#home .device, #menu .device')) if (el.textContent !== t) { const b = document.createElement('b'); b.textContent = html[0]; el.replaceChildren(b, html[1]); el.classList.toggle('warn', warn); }
   for (const el of document.querySelectorAll('.padhelp')) if (el.textContent !== help) el.textContent = help;
@@ -321,8 +333,8 @@ function menuPad() {
 addEventListener('pointerdown', () => document.body.classList.remove('pad'));
 
 function tick(dt, now) {
-  const hadPad = !!input.pad, st = input.poll(dt, car.speed);
-  if (hadPad && input.lost && mode === 'drive' && input.usedWheel) pause('Paused because the wheel was unplugged.');
+  const st = input.poll(dt, car.speed);
+  if (input.dropped && mode === 'drive' && input.usedWheel) { pause('The wheel lost its connection. The drive carries on by itself when it is back.'); drop = { away: 0, back: 0, calm: 0, x: 0 }; }
   if (input.take('mute')) muted = !muted;
 
   if (mode === 'drive') {
@@ -351,14 +363,17 @@ function tick(dt, now) {
     st.lights = beams; st.wipers = wipers;
     if (inTown()) { // the parking brake (P in an automatic) stays on when pressed at a standstill; with manual gears the throttle releases it
       const hb = input.take('handbrake'); if (hb && car.speed < 1.5) { if (!hold) hold = true; else if (!auto || footOn) { hold = false; if (auto && car.gear < 1) car.shift(1, S.gearbox); } else locked = true; }
-      if (hold && st.throttle > 0.1 && !st.gasStuck) { if (auto) locked = true; else hold = false; }
+      if (hold && st.throttle > 0.1) { if (auto) locked = true; else hold = false; }
       if (locked) say(leaveP(), 2);
       st.handbrake = car.speed < 1.5 ? +hold : st.handbrake;
     }
     blinkT = hazard || exam.ind ? blinkT + dt : 0; const lit = (hazard || exam.ind !== 0) && blinkT % 0.75 < 0.4; if (lit !== blinkOn) { blinkOn = lit; sound.tick(lit); }
-    if (inTown() && st.brake > 0.3 && st.throttle > 0.95) input.gasFree = false; // a pedal stuck wide open: braking wins, and the throttle counts again once it has been released
-    const kb = st.kbBrake || st.kbThrottle || !input.pad;
-    if (st.gasStuck) say(`The throttle reads as fully pressed. Lift your foot and tap the pedal.${S.gearbox === 'auto' && input.profile?.axes.clutch ? ' Still stuck? In Wheel setup you can use the clutch pedal instead.' : ' Still stuck? Open Wheel setup.'}`, 0.3);
+    if (inTown() && st.brake > 0.3 && st.throttle > 0.5) { // braking always wins; a throttle that stays wide open meanwhile is stuck, and counts again once released
+      bothT = st.throttle > 0.95 ? bothT + dt : 0; if (bothT > 0.5) input.gasFree = false; st.throttle = 0;
+    } else bothT = 0;
+    const kb = st.kbBrake || st.kbThrottle || !input.pad && !st.gap;
+    if (st.spareNow) say('The clutch pedal is your throttle now. The throttle pedal works again too once it comes unstuck.', 4);
+    else if (st.gasStuck && !input.spare) say(`Your throttle pedal is stuck. Lift your foot and tap it${S.gearbox === 'auto' && input.profile?.axes.clutch ? ', or press the clutch pedal to use that instead.' : '. Still stuck? Open Wheel setup.'}`, 0.3);
     if (S.gearbox === 'auto') st.clutch = 0; // automatic needs only throttle and brake
     if (S.gearbox === 'h' && !st.hGear && st.throttle > 0.3 && car.speed < 1) say('In neutral. Pick a gear, or choose Automatic in Settings.', 0.5);
     const c = { ...st, keyReverse: kb ? st.kbBrake : undefined, keyForward: st.kbThrottle }; if (hold && auto) c.throttle = 0; // in P the engine is not connected to the wheels
@@ -378,7 +393,7 @@ function tick(dt, now) {
     ffb.update(car.align + buzz, S.ffb, now);
     hud(st);
   } else {
-    if (mode === 'setup') setup.update(dt, st); else { menuDevice(); menuPad(); }
+    if (mode === 'setup') setup.update(dt, st); else { menuDevice(); if (drop) awaitWheel(dt); if (mode !== 'drive') menuPad(); }
     if (mode !== 'drive' && input.take('pause')) { if (mode === 'menu') resume(); else if (mode !== 'home') leave(); }
     input.pressed.clear();
   }

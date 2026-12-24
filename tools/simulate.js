@@ -6,12 +6,13 @@ const W = window.wheeldrive;
 // Tests must never touch the player's own settings, best lap or history.
 if (location.hostname !== 'localhost') throw new Error('Run the tests at http://localhost:8141/, which has its own storage.');
 W.input.save = () => {}; Storage.prototype.setItem = () => {};
-W.input.settings.profiles = {};
+W.input.settings.profiles = {}; W.input.guard = false; // robots move pedals instantly; check-wheel.js turns this back on
 const fake = { id: 'Logitech G HUB G29 Driving Force Racing Wheel USB (Vendor: 046d Product: c24f)', index: 0, connected: true, mapping: '', timestamp: 0,
   axes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], buttons: Array.from({ length: 25 }, () => ({ pressed: false, value: 0 })) };
 let on = true;
 W.input.settings.deviceId = fake.id; W.input.pad = null; W.input.lost = false;
-navigator.getGamepads = () => [on ? fake : null, null, null, null];
+let shown = [...fake.axes]; // sim.slew limits how fast controls move, like a real foot; 0 is instant
+navigator.getGamepads = () => { if (sim.slew) shown = fake.axes.map((v, i) => shown[i] + Math.max(-sim.slew, Math.min(sim.slew, v - shown[i]))); return [on ? sim.slew ? { ...fake, axes: shown } : fake : null, null, null, null]; };
 const tick = (n = 1) => { let s; for (let i = 0; i < n; i++) { if (W.hold && W.mode === 'drive' && sim.autoP && fake.axes[2] < 0.75) leaveP(); s = W.tick(1 / 60, i * 16.7); } return s; };
 // Robots press the throttle and expect to move: hold the brake and pick D for them first. sim.autoP = false turns this off.
 const leaveP = () => { const a = [...fake.axes]; fake.axes[2] = 1; fake.axes[5] = 0; fake.buttons[4] = { pressed: true, value: 1 }; W.tick(1 / 60, 0); fake.buttons[4] = { pressed: false, value: 0 }; W.tick(1 / 60, 0); fake.axes = a; };
@@ -19,6 +20,6 @@ const rest = () => { fake.axes = [0, 1, 1, 0, 0, 1, 0, 0, 0, 3.28]; };
 const press = (i) => { fake.buttons[i] = { pressed: true, value: 1 }; tick(2); fake.buttons[i] = { pressed: false, value: 0 }; tick(2); };
 
 window.sim = {
-  fake, tick, rest, press, autoP: true,
+  fake, tick, rest, press, autoP: true, slew: 0,
   plug(v) { on = v; return tick(); },
 };
