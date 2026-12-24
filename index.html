@@ -183,6 +183,15 @@
     <details><summary>Raw signals from the controller</summary><div id="raw"></div></details>
   </section>
 </main>
+<script>
+// If the game's files do not fit together (an update arriving halfway, a dropped connection), load it again before giving up.
+addEventListener('error', (e) => {
+  const boot = document.getElementById('boot'); if (window.wheeldrive || !boot || boot.hidden) return;
+  if (!(e.target?.tagName === 'SCRIPT' || /SyntaxError|import|module/i.test(e.message || ''))) return;
+  let n = 9; try { n = +sessionStorage.getItem('wheeldrive.retry') || 0; sessionStorage.setItem('wheeldrive.retry', n + 1); } catch { /* storage blocked: do not loop */ }
+  if (n < 2) setTimeout(() => location.reload(), 400 + n * 1500); else { try { sessionStorage.removeItem('wheeldrive.retry'); } catch { /* same */ } boot.append(Object.assign(document.createElement('p'), { textContent: 'The game did not load completely. Check your connection, then press Ctrl+F5.' })); }
+}, true);
+</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

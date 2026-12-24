@@ -105,7 +105,7 @@ function resume() {
 function pause(note = '') { $('menuNote').textContent = note; setMode('menu'); }
 // After a drop the G29 turns itself from side to side to find its centre. Carry on once that is over.
 function awaitWheel(dt) {
-  const b = input.pad && input.profile.axes.steer;
+  const b = input.ready && input.profile.axes.steer;
   if (!b) { drop.away += dt; drop.back = drop.calm = 0; return; }
   if (drop.away > 120) { drop = null; $('menuNote').textContent = 'The wheel is back. Resume when you are ready.'; return; }
   const x = input.pad.axes[b.i] ?? 0; drop.back += dt; drop.calm = Math.abs(x - drop.x) > 0.004 ? 0 : drop.calm + dt; drop.x = x;
@@ -116,7 +116,8 @@ function restart() { if (game === 'test') startTest(); else startFree(); }
 function place() { const R = realms[here]; if (!R.view) { R.view = new TownView(town, traffic); crash.posts(R.view.solid); } world.setPlace(R.view, inTown() ? scene : undefined); world.mode = S.cams.town ?? world.mode; world.snapCamera(); if (world.town) world.town.nearT = 0; }
 function setCam(m) { if (m != null) world.mode = m; S.cams.town = world.mode; input.save(); world.snapCamera(); say(CAMS[world.mode], 1.2); }
 
-const leaveP = () => `You are in P. Hold the brake, then ${input.pad ? 'pull the right paddle' : 'press E'} for D.`;
+const KEYS = { shiftUp: 'E', shiftDown: 'Q', handbrake: 'Space', indLeft: 'Z', indRight: 'X', lookLeft: 'F', lookRight: 'G', lights: 'L', wipers: 'K', camera: 'C', reset: 'T', pause: 'Esc' }; // for anything the wheel has no button for
+const leaveP = () => `You are in P. Hold the brake, then ${/paddle/.test(button('shiftUp')) ? 'pull the' : 'press'} ${button('shiftUp')} for D.`;
 function showHud() {
   const t = game === 'test';
   $('mapBox').hidden = t && (S.test.mode === 'exam' || !S.test.map); $('where').hidden = $('xBar').hidden = false; street = null; $('hud').classList.toggle('testing', t); $('exam').hidden = !t && !(game === 'free' && gps.next); $('xHint').hidden = !t; $('xTime').hidden = $('xCount').hidden = !t; $('xLimit').hidden = false; $('xHint').textContent = ''; $('prnd').hidden = !inTown() || S.gearbox !== 'auto'; $('xFault').hidden = true;
@@ -179,7 +180,7 @@ function lessons() { try { return JSON.parse(localStorage.getItem(LESS)) || {}; 
 function practise(b, id, text) { b.hidden = !id; if (!id) return; b.textContent = text + LESSONS[id].name; b.onclick = () => { S.test.mode = id; input.save(); startTest(); }; }
 function showMode() { const L = LESSONS[S.test.mode]; $('tMode').value = S.test.mode; $('tMinRow').hidden = !!L; $('tNote').hidden = !L; if (L) { const n = lessons()[S.test.mode]; $('tNote').textContent = `The examiner keeps bringing you back to the same skill until you have done ${L.goal} without a mistake. Mistakes here do not count towards your test results.${n ? ` You have finished this lesson ${n === 1 ? 'once' : `${n} times`}.` : ''}`; } }
 function history() { try { const h = JSON.parse(localStorage.getItem(HIST)); return Array.isArray(h) ? h : []; } catch { return []; } }
-function button(k) { return input.pad ? buttonName(input.pad, input.profile.buttons[k]).replace(/^(Right|Left)/, (w) => w.toLowerCase()) : 'not set'; }
+function button(k) { return !input.pad ? KEYS[k] : input.profile.buttons[k] == null ? `${KEYS[k]} on the keyboard` : buttonName(input.pad, input.profile.buttons[k]).replace(/^(Right|Left)/, (w) => w.toLowerCase()); }
 const keyNames = () => ({ ...(input.pad ? { lights: button('lights'), wipers: button('wipers'), left: button('indLeft'), right: button('indRight'), hand: button('handbrake'), up: button('shiftUp'), down: button('shiftDown') } : { lights: 'L', wipers: 'K', left: 'Z', right: 'X', hand: 'Space', up: 'E key', down: 'Q key' }), on: { lights: beams, wipers } });
 function openTest() {
   lampKeys();
@@ -242,7 +243,7 @@ for (const [id, k] of [['tEn', 'en'], ['tVoice', 'voice'], ['tHints', 'hints'], 
 $('bSetup').onclick = $('bSetup2').onclick = () => setMode('setup');
 $('bOpts').onclick = $('bOpts2').onclick = () => setMode('settings');
 $('sDone').onclick = $('oDone').onclick = leave; $('bHome').onclick = () => { if (confirmed($('bHome'), 'Lose this test? Press again')) goHome(); };
-$('bFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+$('bFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => { $('homeNote').textContent = 'The browser only allows full screen from the mouse or keyboard. Click the button, or press F11.'; });
 S.traffic ??= '15';
 for (const [id, k] of [['oSteer', 'citySteer'], ['oTraffic', 'traffic'], ['fTraffic', 'traffic']]) { if (id === 'fTraffic') $(id).innerHTML = $('oTraffic').innerHTML; $(id).value = S[k]; $(id).onchange = (e) => { S[k] = e.target.value; input.save(); $('fTraffic').value = $('oTraffic').value = S.traffic; }; }
 const scenes = document.querySelectorAll('[data-scene]'), showScene = () => { for (const e of scenes) e.value = S.scene[e.dataset.scene]; }; showScene(); // the test and free drive share these
@@ -311,17 +312,17 @@ function hud(st) {
 
 function menuDevice() {
   const pad = input.pad; let html, warn = false;
-  if (pad && input.ready) html = [isG29(pad.id) ? 'Logitech G29' : pad.id, ' connected. Options pauses and resumes.'];
-  else if (pad) { html = ['Your controller', ' needs assigning first: open Wheel setup.']; warn = true; }
+  if (pad && input.ready) html = [isG29(pad.id) ? 'Logitech G29' : pad.id, ` connected. ${button('pause')} pauses and resumes.`.replace(/\. b/, '. B')];
+  else if (input.missing) { html = [`${input.missing} is not connected.`, ' Plug it in, or assign its controls again in Wheel setup.']; warn = true; }
+  else if (pad) { html = ['New wheel or controller found.', ' Open Wheel setup: it shows you what to press, and takes about a minute.']; warn = true; }
   else if (input.ps4) { html = ['Your G29 is in PlayStation 4 mode.', ' Start Logitech G HUB, or set the switch on the wheel to PS3, then plug it in again.']; warn = true; }
   else if (input.lost) { html = ['Wheel disconnected.', ' Plug it back in and it will be picked up again. A port on the PC itself is more reliable than a USB hub.']; warn = true; }
   else if (input.blocked) { html = ['Steering wheels are blocked here.', ' The site showing this page does not allow them. The keyboard still works.']; warn = true; }
   else html = ['No wheel yet.', ' Press any button on it so the browser can see it, or use the keyboard.'];
-  if (pad && input.ready && input.profile.buttons.pause == null) html[1] = ' connected.';
   // A worn or loose pedal can report "fully pressed" with nobody touching it.
   if (!(pad && input.ready && input.pedal('throttle') > 0.95)) stuckAt = performance.now();
   if (performance.now() - stuckAt > 4000) { html = ['Your throttle pedal reads as fully pressed.', ` If your foot is off it, tap it a few times and check its cable.${S.gearbox === 'auto' && input.profile.axes.clutch ? ' You can still drive: the clutch pedal works as the throttle.' : ''}`]; warn = true; }
-  const t = html.join(''), help = pad && input.ready && input.profile.buttons.handbrake != null ? `On the wheel: paddles or D-pad to move, ${button('handbrake')} to select, ${button('reset')} to go back.` : '';
+  const t = html.join(''), help = pad && input.ready && input.profile.buttons.handbrake != null ? `On the wheel: ${isG29(pad.id) ? 'paddles or D-pad' : 'gear paddles or D-pad'} to move, ${button('handbrake')} to select, ${button('reset')} to go back.` : '';
   for (const el of document.querySelectorAll('#home .device, #menu .device')) if (el.textContent !== t) { const b = document.createElement('b'); b.textContent = html[0]; el.replaceChildren(b, html[1]); el.classList.toggle('warn', warn); }
   for (const el of document.querySelectorAll('.padhelp')) if (el.textContent !== help) el.textContent = help;
 }
@@ -414,17 +415,19 @@ function tick(dt, now) {
   return st;
 }
 function view(st) {
-  return { units: game === 'test' ? 'kmh' : S.units, ind: exam.ind || 0, show: shown, blink: blinkOn, hazard, hold, auto: S.gearbox === 'auto', beams, wipers };
+  return { crash, units: game === 'test' ? 'kmh' : S.units, ind: exam.ind || 0, show: shown, blink: blinkOn, hazard, hold, auto: S.gearbox === 'auto', beams, wipers };
 }
 
-let prev = performance.now();
+let prev = performance.now(), oops = '';
+// Browsers keep sound off until the page is clicked or a key is pressed; a wheel button may not count.
+for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { if (sound.ctx?.state === 'suspended') sound.ctx.resume(); });
 function frame(now) {
+  requestAnimationFrame(frame); // first, so that one bad frame can never freeze the game
   const dt = Math.min(0.1, Math.max(0, (now - prev) / 1000)); prev = now;
-  tick(dt, now); world.render();
-  requestAnimationFrame(frame);
+  try { tick(dt, now); world.render(); } catch (e) { if (oops !== e.message) { oops = e.message; console.error(e); } }
 }
 ffb.restore().catch(() => {});
-setTimeout(() => { goHome(); tick(0, 0); world.render(); $('boot').hidden = true; prev = performance.now(); requestAnimationFrame(frame); }, 60); // let the title appear before the town is built; a timer, because a tab in the background draws no frames
+setTimeout(() => { goHome(); tick(0, 0); world.render(); $('boot').hidden = true; try { sessionStorage.removeItem('wheeldrive.retry'); } catch { /* storage blocked */ } prev = performance.now(); requestAnimationFrame(frame); }, 60); // let the title appear before the town is built; a timer, because a tab in the background draws no frames
 
 // Handy from the console, and used for testing.
 window.wheeldrive = { get hold() { return hold; }, car, input, world, ffb, setup, exam, get town() { return town; }, get traffic() { return traffic; }, get free() { return free; }, get gps() { return gps; }, get crash() { return crash; }, realms, startFree, startTest, tick, get game() { return game; }, get mode() { return mode; } };

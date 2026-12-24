@@ -51,7 +51,7 @@ The home screen starts on the mode you played last. Resuming while the car is mo
 
 **City steering** (Settings): *Light* is the default and needs little turning to park, then firms up with speed. *Medium* and *Like a real car* need more.
 
-**Cameras:** cockpit, bonnet, bumper, chase, far chase, top-down (good for parking), side and rear. The game remembers your choice.
+**Cameras:** cockpit, bonnet, bumper, chase, far chase, top-down (good for parking), side and rear. The game remembers your choice. The outside cameras move closer to the car instead of going into a building.
 
 **Graphics** (Settings): choose *Fast* if it stutters.
 
@@ -95,6 +95,8 @@ You fail with 1 eliminatoria, 2 deficientes, 1 deficiente and 5 leves, or 10 lev
 It is practice for rules, signs, priorities and Spanish instructions. It does not replace lessons.
 
 ## Wheel setup
+
+**Any wheel.** A G29 works straight away. For any other wheel, open *Wheel setup* and the guided setup starts by itself: it works out how far your wheel turns, and asks for the pedals, indicators and menu buttons. Pedals, shifters and handbrakes with their own USB plug work together with the wheel, as long as they show up in the browser. If one of them is unplugged while you drive, the game pauses and says which. An analogue handbrake axis cannot be assigned, only a button. Force feedback is for the G29 only.
 
 *Wheel setup > Guided setup* asks you to turn the wheel and press each pedal. It copes with inverted pedals, throttle and brake sharing one axis, and wheels that do not rest at centre. To change one control, press its *Assign* button and then the wheel button you want; if that button was in use, the two swap. The D-pad cannot be assigned. The same screen has centring, rotation range, sensitivity, dead zones and live bars. *Check pedals* asks you to press each pedal and tells you if one sticks, jumps or does not reach the end.
 

@@ -35,6 +35,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 class Server(http.server.ThreadingHTTPServer):
+    request_queue_size = 128  # the page asks for all its files at once; the default of 5 drops some of them
     allow_reuse_address = False  # on Windows, reuse would let two copies share the port
 
 

@@ -1,9 +1,9 @@
 // The wheel setup screen: assign by moving, see it live, tune the feel.
-import { AXES, BUTTONS, Detector, buttonName, clamp, defaultProfile, isG29 } from './input.js';
+import { AXES, BUTTONS, Detector, buttonName, clamp, defaultProfile, isG29, looksLikeWheel, steerNorm, where as onDevice } from './input.js';
 
 const $ = (id) => document.getElementById(id);
 const FEEL = [
-  ['range', 'Wheel rotation', 180, 1080, 10, (v) => `${v}°`, 'How far your wheel turns from stop to stop. A G29 is 900° unless G HUB limits it.'],
+  ['range', 'Wheel rotation', 180, 1440, 10, (v) => `${v}°`, 'How far your wheel turns from stop to stop. A G29 is 900° unless G HUB limits it; simple wheels often turn 180° or 270°.'],
   ['linearity', 'Softness near centre', 1, 2.5, 0.05, (v) => (v === 1 ? 'off' : v.toFixed(2)), 'Raise it if the car feels twitchy on straights.'],
   ['steerDz', 'Steering dead zone', 0, 0.2, 0.005, (v) => `${(v * 100).toFixed(1)}%`, 'Ignores small movements around the centre.'],
   ['brakeFull', 'Full braking at', 0.4, 1, 0.05, (v) => `${Math.round(v * 100)}%`, 'The G29 brake is very stiff. Lower this if you cannot press it hard enough.'],
@@ -11,6 +11,13 @@ const FEEL = [
 ];
 const PROMPT = {
   steer: 'Turn the wheel about a quarter turn to the LEFT.',
+  quarter: 'Now turn it exactly a quarter turn to the LEFT, so the top of the wheel points to 9 o’clock. Hold it there and press any button on the wheel.',
+  indLeft: 'Press the button you want for the LEFT INDICATOR.',
+  indRight: 'Press the button you want for the RIGHT INDICATOR.',
+  handbrake: 'Press the button for HANDBRAKE. It also selects things in the menus.',
+  reset: 'Press the button for BACK. It also puts you back on the road.',
+  pause: 'Press the button for PAUSE.',
+  camera: 'Press the button for CHANGE CAMERA.',
   throttle: 'Press the THROTTLE all the way down, then let go.',
   brake: 'Press the BRAKE all the way down, then let go.',
   clutch: 'Press the CLUTCH all the way down, then let go. No clutch? Skip.',
@@ -18,14 +25,21 @@ const PROMPT = {
   shiftDown: 'Pull the paddle (or press the button) for SHIFT DOWN.',
 };
 
+const TURNS = [180, 240, 270, 360, 540, 720, 900, 1080, 1440];
+
 export class Setup {
   constructor(input, ffb) {
     this.in = input; this.ffb = ffb; this.job = null; this.queue = []; this.built = null; this.devKey = '';
     $('sDevice').onchange = (e) => { this.cancel(); input.chooseDevice(e.target.value); };
-    $('gStart').onclick = () => { this.single = false; this.queue = ['centre', 'steer', 'throttle', 'brake', ...(input.settings.gearbox === 'auto' ? [] : ['clutch']), 'shiftUp', 'shiftDown']; this.next(); };
+    $('gStart').onclick = () => {
+      const b = input.profile.buttons, id = input.pad.id, wheel = !isG29(id) && (input.pad.mapping !== 'standard' || looksLikeWheel(id));
+      this.single = false; this.chk = null; this.auto = true;
+      this.queue = ['centre', 'steer', ...(wheel ? ['quarter'] : []), 'throttle', 'brake', ...(input.settings.gearbox === 'auto' ? [] : ['clutch']), 'shiftUp', 'shiftDown', ...['indLeft', 'indRight', 'handbrake', 'reset', 'pause', 'camera'].filter((n) => b[n] == null)]; this.next();
+    };
     $('gCheck').onclick = () => this.check();
     $('gSkip').onclick = () => {
       if (this.chk) { this.verdict('skipped', true); return; }
+      if (this.job === 'quarter') { this.quarter(); return; }
       if (this.job === 'centre') { this.straight = [...this.in.pad.axes]; this.setCentre(); }
       this.next();
     };
@@ -88,6 +102,13 @@ export class Setup {
     b.center = clamp(this.in.pad.axes[b.i] ?? 0, -0.9, 0.9); this.in.save();
   }
 
+  // How far the wheel turns, worked out from a quarter turn.
+  quarter() {
+    const p = this.in.profile, b = p.axes.steer, n = b ? Math.abs(steerNorm(b, this.in.pad.axes[b.i] ?? 0)) : 0;
+    if (n > 0.08) { const t = 180 / n; p.tuning.range = TURNS.reduce((a, x) => (Math.abs(Math.log(x / t)) < Math.abs(Math.log(a / t)) ? x : a)); this.in.save(); this.build(); }
+    this.in.pressed.clear(); this.next();
+  }
+
   assign(name) { // a second click on the same row cancels
     if (this.job === name && this.single) { this.cancel(); return; }
     this.straight = null; this.queue = [name]; this.single = true; this.next();
@@ -104,8 +125,9 @@ export class Setup {
     $('guide').classList.add('on');
     $('gStart').hidden = $('gCheck').hidden = $('sCentre').hidden = $('sDefault').hidden = true;
     $('gSkip').hidden = $('gCancel').hidden = false;
-    $('gSkip').textContent = this.job === 'centre' ? 'It is centred' : 'Skip';
+    $('gSkip').textContent = this.job === 'centre' ? 'It is centred' : this.job === 'quarter' ? 'It is a quarter turn' : 'Skip';
     if (this.job === 'centre') { this.say('Hold the wheel straight, feet off the pedals.'); return; }
+    if (this.job === 'quarter') { this.say(PROMPT.quarter); this.down = this.in.pad.buttons.map((b) => b.pressed); return; }
     const isBtn = BUTTONS.find((b) => b[0] === this.job);
     this.say(PROMPT[this.job] || `Press the button for “${isBtn[1]}”.`);
     this.wait = 0.35; // let the previous movement settle before listening again
@@ -119,7 +141,7 @@ export class Setup {
   }
   cancel() { this.job = this.chk = null; this.single = false; this.done = null; this.mark(); this.straight = null; this.queue = []; this.det = null; this.idle('Guided setup walks you through every control in about a minute.'); }
 
-  open() { $('pedRes').replaceChildren(); this.cancel(); this.built = null; this.devKey = ''; }
+  open() { this.auto = false; $('pedRes').replaceChildren(); this.cancel(); this.built = null; this.devKey = ''; }
 
   finish(result) {
     const p = this.in.profile;
@@ -131,13 +153,14 @@ export class Setup {
       this.done = `${label(this.job)} is now ${buttonName(this.in.pad, result)}.${other ? ` ${label(other)} is now ${buttonName(this.in.pad, old)}.` : ''}`;
     }
     else p.axes[this.job] = this.job === 'steer' && this.straight ? { ...result, center: clamp(this.straight[result.i], -0.9, 0.9) } : result;
+    this.in.keep(typeof result === 'number' ? result : result.i);
     this.done ??= `${label(this.job)} is saved.`; this.in.save(); this.build(); this.next();
   }
 
   build() {
     const p = this.in.profile; this.built = this.in.pad.id;
     const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
-    const where = (b) => !b ? 'not set' : b.kind === 'button' ? `button ${b.i}` : `axis ${b.i}`;
+    const where = (b) => !b ? 'not set' : b.kind === 'button' ? `button ${b.i % 100}${onDevice(this.in.pad, b.i)}` : `axis ${b.i % 100}${onDevice(this.in.pad, b.i)}`;
     this.live = {}; this.asBtn = {};
     $('axRows').replaceChildren(...AXES.map(([n, label]) => {
       const r = el('div', 'ax'), nm = el('div', 'nm', label), bar = el('div', `bar ${n}`), i = el('i'), num = el('span', 'num', '–');
@@ -173,18 +196,21 @@ export class Setup {
     }
     $('sBody').hidden = !pad;
     const nd = inp.drops.length;
-    $('sState').textContent = pad ? nd ? `Connected. It has dropped out ${nd === 1 ? 'once' : `${nd} times`} since you opened the game, last at ${inp.drops[nd - 1].toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Plug it straight into the PC, not a USB hub, and check the power cable.` : 'Connected, with no dropouts since you opened the game.' : pads.length ? 'Your saved wheel is not connected. Plug it in or choose another controller.' : 'No wheel found yet. Plug it in, then press any button on it so the browser can see it.';
+    $('sState').textContent = inp.missing ? `${inp.missing} is not connected. Plug it in, or assign its controls again below.` : pad ? nd ? `Connected. It has dropped out ${nd === 1 ? 'once' : `${nd} times`} since you opened the game, last at ${inp.drops[nd - 1].toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Plug it straight into the PC, not a USB hub, and check the power cable.` : 'Connected, with no dropouts since you opened the game.' : pads.length ? 'Your saved wheel is not connected. Plug it in or choose another controller.' : 'No wheel found yet. Plug it in, then press any button on it so the browser can see it.';
     if (!pad) { if (this.job) this.cancel(); return; }
     if (this.built !== pad.id) this.build();
 
-    if (this.chk) this.checkStep(dt);
+    // A wheel the game does not know yet: start the guided setup straight away.
+    if (!this.auto && !this.job && !inp.ready && !inp.missing) { this.auto = true; $('gStart').click(); }
+    if (this.job === 'quarter') { const b = pad.buttons.findIndex((x, i) => x.pressed && !this.down[i]); this.down = pad.buttons.map((x) => x.pressed); if (b >= 0) this.quarter(); }
+    else if (this.chk) this.checkStep(dt);
     else if (this.job && this.job !== 'centre') {
       if (this.wait > 0) this.wait -= dt;
       else {
         this.det ??= new Detector(pad, this.job === 'steer' ? 'steer' : AXES.some((a) => a[0] === this.job) ? 'pedal' : 'button', this.job === 'steer' ? -1 : this.in.profile.axes.steer?.i);
         const r = this.det.update(pad, dt);
         if (r !== null) this.finish(r);
-        else if (this.det?.what === 'button' && isG29(pad.id) && Math.abs(pad.axes[9]) < 1.01 && pad.axes[9] !== 0) this.say('The D-pad cannot be assigned. Press one of the other buttons.');
+        else if (this.det?.what === 'button' && (isG29(pad.id) || inp.hat) && Math.abs(pad.axes[9]) < 1.01 && pad.axes[9] !== 0) this.say('The D-pad cannot be assigned. Press one of the other buttons.');
       }
     }
 
@@ -197,8 +223,9 @@ export class Setup {
     }
     $('raw').textContent = '';
     if ($('raw').parentElement.open) {
-      pad.axes.forEach((v, i) => { const s = document.createElement('span'); s.textContent = `axis ${i}: ${v.toFixed(3)}`; $('raw').append(s); });
-      const s = document.createElement('span'); s.textContent = `buttons down: ${pad.buttons.map((b, i) => (b.pressed ? i : null)).filter((x) => x !== null).join(', ') || 'none'}`; $('raw').append(s);
+      const there = (i) => i < 100 ? i < (pads.find((p) => p.id === pad.id)?.axes.length ?? 0) : pads.some((p) => p.id === pad.slots?.[Math.floor(i / 100) - 1] && i % 100 < p.axes.length);
+      pad.axes.forEach((v, i) => { if (!there(i)) return; const s = document.createElement('span'); s.textContent = `axis ${i % 100}${onDevice(pad, i)}: ${v.toFixed(3)}`; $('raw').append(s); });
+      const s = document.createElement('span'); s.textContent = `buttons down: ${pad.buttons.map((b, i) => (b.pressed ? `${i % 100}${onDevice(pad, i)}` : null)).filter((x) => x !== null).join(', ') || 'none'}`; $('raw').append(s);
     }
     $('fState').textContent = `Wheel motor: ${this.ffb.status}`; $('fStrV').textContent = ` ${Math.round(inp.settings.ffb.strength * 100)}%`;
     $('spOff').disabled = !this.ffb.supported; $('spOn').disabled = !this.ffb.dev; $('spState').textContent = !this.ffb.dev ? this.ffb.status : inp.settings.ffb.spring ? 'Spring: on' : 'Spring: switched off by the game';

@@ -6,7 +6,7 @@ window.checkWheel = () => {
   const ramp = (fn, a, b, n = 10) => { for (let i = 1; i <= n; i++) { fn(a + (b - a) * i / n); sim.tick(); } };
   const ok = (n, v) => { out[n] = v ? 'ok' : `FAILED: ${JSON.stringify({ mode: W.mode, v: +W.car.speed.toFixed(2), thr: I.state.throttle, st: I.state.gasStuck, spare: I.spare, msg: $('msg').textContent, note: $('menuNote').textContent, res: $('pedRes').textContent })}`; };
   const start = () => { Object.assign(S, { gearbox: 'auto', city: 'town', traffic: '0', creep: true }); I.spare = false; sim.rest(); W.startFree(); sim.tick(20); ramp(brake, 0, 0.6); sim.press(4); ramp(brake, 0.6, 0); };
-  I.guard = true; sim.autoP = false;
+  S.profiles = {}; I.chooseDevice(null); I.drops.length = 0; sim.rest(); sim.tick(3); I.guard = true; sim.autoP = false; // start clean, whatever ran before
   start(); ramp(gas, 0, 0.6); f.axes[0] = 0.02; sim.tick(60); ok('drives normally', W.car.speed > 1.5 && I.state.throttle > 0.5);
   const steer = I.state.steer; sim.plug(false); sim.tick(15); ok('short gap: keeps driving, steering held, throttle off', W.mode === 'drive' && I.state.steer === steer && I.state.throttle === 0 && !I.state.keyboard);
   sim.plug(true); sim.tick(5); ok('short gap is not counted as a drop', W.mode === 'drive' && I.drops.length === 0);

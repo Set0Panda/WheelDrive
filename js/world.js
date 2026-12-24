@@ -206,6 +206,8 @@ export class World {
     this.shake += ((car.grass * 0.5 + car.kerb * 0.35) * Math.min(1, car.speed / 20) + car.impact * 2 - this.shake) * Math.min(1, dt * 14);
     const jx = Math.sin(this.t * 61) * this.shake * 0.02, jy = Math.sin(this.t * 73 + 1) * this.shake * 0.025;
     cam.up.set(0, 1, 0);
+    // Cameras outside the car stay out of buildings: closer at once when there is a wall, back out gently.
+    const reach = (dx, dz, want, pad, low) => { const r = opt.crash ? Math.max(0.3, opt.crash.sight(car.x, car.z, dx, dz, want, pad, low)) : want; return (this.arm = Math.min(r, this.arm == null ? r : this.arm + Math.max(0, r - this.arm) * Math.min(1, dt * 2.5))); };
     if (mode < 0) { // home screen: drift slowly along the car, from its nose to its tail
       const a = 0.85, R = 6.4, x = Math.sin(a) * R, z = Math.cos(a) * R;
       cam.position.set(car.x + cs * x + sn * z, car.y + 1.45, car.z - sn * x + cs * z); cam.lookAt(car.x, car.y + 0.78, car.z); this.fov = 44;
@@ -217,14 +219,15 @@ export class World {
       this.camPsi += Math.atan2(Math.sin(want - this.camPsi), Math.cos(want - this.camPsi)) * Math.min(1, dt * 6.5);
       this.camY += (car.y - this.camY) * Math.min(1, dt * 10);
       const far = this.mode === 3, d = (far ? 10.5 : 5.6) + Math.min(car.speed, 45) * 0.022 + clamp(car.ax, -14, 12) * 0.05, view = this.camPsi - this.glance * 1.3, a = Math.sin(view), b = Math.cos(view);
-      cam.position.set(car.x - a * d + jx, this.camY + (far ? 4.6 : 2.15) + jy, car.z - b * d);
+      const D = reach(-a, -b, d, 1.2), up = Math.max(0, 1 - D / Math.min(d, 4.6)) * 2.2; // no room behind: look down from higher up instead of from inside the car
+      cam.position.set(car.x - a * D + jx, this.camY + (far ? 4.6 : 2.15) + up + jy, car.z - b * D);
       cam.lookAt(car.x + a * 5, car.y + 0.95 + loc.grade * 5, car.z + b * 5);
       this.fov = 58 + Math.min(car.speed, 70) * 0.24;
     } else if (this.mode === 5) { // straight down, nose up: shows the kerb and the gaps when parking
       cam.position.set(car.x + sn * 1.5, car.y + 17 + car.speed * 0.5, car.z + cs * 1.5); cam.up.set(sn, 0, cs);
       cam.lookAt(car.x + sn * 1.5, car.y, car.z + cs * 1.5); this.fov = 50;
     } else if (this.mode === 6) { // beside the driver's door; looking right swaps sides
-      const k = (ctl.look || 0) > 0 ? -1 : 1, l = 4.7 * k; cam.position.set(car.x + cs * l + sn * 0.6, car.y + 1.5, car.z - sn * l + cs * 0.6);
+      const k = (ctl.look || 0) > 0 ? -1 : 1, l = reach(cs * k, -sn * k, 4.7, 0.9, true) * k, up = Math.max(0, 1 - Math.abs(l) / 4) * 3; cam.position.set(car.x + cs * l + sn * 0.6, car.y + 1.5 + up, car.z - sn * l + cs * 0.6);
       cam.lookAt(car.x + sn * 0.6, car.y + 0.6, car.z + cs * 0.6); this.fov = 62;
     } else {
       const off = { 1: [0.36, 1.14, -0.22], 2: [0, 1.02, 0.75], 4: [0, 0.55, 2.3], 7: [0, 0.95, -2.35] }[this.mode], back = this.mode === 7 ? Math.PI : 0;

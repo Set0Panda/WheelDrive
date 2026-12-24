@@ -15,6 +15,7 @@ window.checkSetup = () => {
     if (round === 1) open('Mystery Racing Device (Vendor: 1234 Product: 5678)', [0, 0.06, 0, 1]);
     $('gStart').click(); sim.tick(5); $('gSkip').click(); sim.tick(30);
     ramp(1, 0.06, 0.6); sim.tick(30); ramp(1, 0.6, 0.06); sim.tick(30);
+    $('gSkip').click(); sim.tick(30); // the quarter turn: straight ahead, so the rotation stays as it was
     push(2, 0, -1); push(2, 0, 1); push(3, 1, -1);
     sim.press(7); sim.tick(30); sim.press(6); sim.tick(5);
     const p = W.input.profile;

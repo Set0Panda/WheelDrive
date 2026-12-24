@@ -47,14 +47,29 @@ export const isPs4 = (id) => /046d/i.test(id) && /c260/i.test(id);
 export const isG29 = (id) => !isPs4(id) && (/046d/i.test(id) && /c24f/i.test(id) || /\bG29\b/i.test(id));
 const sameWheel = (a, b) => a === b || isG29(a) && isG29(b); // the browser may name it differently after a replug
 const G29_NAMES = { 0: 'Cross', 1: 'Square', 2: 'Circle', 3: 'Triangle', 4: 'Right paddle', 5: 'Left paddle', 6: 'R2', 7: 'L2', 8: 'Share', 9: 'Options', 10: 'R3', 11: 'L3' };
-export const buttonName = (pad, i) => (i == null ? 'not set' : (isG29(pad.id) && G29_NAMES[i]) || `button ${i}`);
-const looksLikeWheel = (id) => isG29(id) || /wheel|racing|driving force|thrustmaster|fanatec|moza|simagic|cammus/i.test(id);
+// Pedals, shifters and handbrakes with their own USB plug are joined on to the wheel: their controls count from 100, 200 and so on.
+const SLOT = 100, OFF = { pressed: false, value: 0 };
+const shortId = (id) => (id || '').replace(/\s*\((?:STANDARD GAMEPAD )?Vendor.*$/i, '').slice(0, 28) || 'second device';
+export const where = (pad, i) => (i < SLOT ? '' : ` on ${shortId(pad.slots?.[Math.floor(i / SLOT) - 1] ?? undefined)}`);
+export const buttonName = (pad, i) => (i == null ? 'not set' : (isG29(pad.id) && G29_NAMES[i]) || `button ${i % SLOT}${where(pad, i)}`);
+const PART = /pedal|shifter|hand ?brake/i; // sold on their own: never the wheel itself
+export const looksLikeWheel = (id) => isG29(id) || !PART.test(id) && /wheel|racing|driving force|thrustmaster|fanatec|clubsport|podium|moza|simagic|simucube|asetek|cammus|pxn|\bG(25|27|920|923)\b|\bT(80|128|150|248|300|500|818)|\bTMX\b|vendor: (044f|0eb7|346e)/i.test(id);
 
 export function defaultProfile(pad) {
-  const base = isG29(pad.id) ? G29 : pad.mapping === 'standard' ? PAD : { axes: {}, buttons: {} };
+  const base = isG29(pad.id) && pad.axes.length > 5 ? G29 : pad.mapping === 'standard' ? PAD : { axes: {}, buttons: {} };
   const p = structuredClone(base);
   p.tuning = { ...TUNING };
-  if (base === PAD) Object.assign(p.tuning, { range: 90, lock: 90, linearity: 1.8, steerDz: 0.1 });
+  if (base === PAD && !looksLikeWheel(pad.id)) Object.assign(p.tuning, { range: 90, lock: 90, linearity: 1.8, steerDz: 0.1 });
+  return p;
+}
+
+// Settings from an older version, or damaged ones, must never stop the game.
+function repair(p, pad) {
+  const obj = (o) => o && typeof o === 'object'; if (!obj(p) || !obj(p.axes) || !obj(p.buttons)) return defaultProfile(pad);
+  if (!obj(p.tuning)) p.tuning = {}; for (const k in TUNING) if (!Number.isFinite(p.tuning[k])) p.tuning[k] = TUNING[k];
+  for (const k in p.axes) { const b = p.axes[k]; if (!obj(b) || !Number.isInteger(b.i) || (b.kind === 'axis' && !(k === 'steer' ? Number.isFinite(b.center) : Number.isFinite(b.rest) && Number.isFinite(b.full)))) delete p.axes[k]; }
+  for (const k in p.buttons) if (!Number.isInteger(p.buttons[k])) p.buttons[k] = null;
+  if (p.extra && !Array.isArray(p.extra)) delete p.extra;
   return p;
 }
 
@@ -107,6 +122,7 @@ export class Detector {
     }
     const ax = pad.axes;
     for (let i = 0; i < ax.length; i++) {
+      if (this.base[i] === undefined) this.base[i] = this.prev[i] = ax[i]; // plugged in just now
       // The browser says exactly 0 until a device sends its first report. That
       // first jump is not the player moving anything, so take it as the new rest.
       if (this.base[i] === 0 && this.prev[i] === 0 && Math.abs(ax[i]) > 0.9) {
@@ -116,7 +132,7 @@ export class Detector {
     }
     let result = null;
     if (this.phase === 'wait') {
-      let best = this.what === 'steer' ? 0.18 : 0.5, at = -1;
+      let best = this.what === 'steer' ? 0.1 : 0.3, at = -1; // a quarter turn is only 0.125 on a wheel that turns 1440 degrees; stiff brakes may use only part of their range
       for (let i = 0; i < ax.length; i++) {
         if (i === this.ignore || Math.abs(ax[i]) > 1.01) continue; // an idle D-pad reports values outside -1..1
         const d = Math.abs(ax[i] - this.base[i]);
@@ -148,6 +164,7 @@ export class Input {
     this.settings = { deviceId: null, profiles: {}, gearbox: 'auto', citySteer: 'light', cams: {}, aids: true, volume: 0.6, units: 'kmh', ffb: { on: false, strength: 0.3, flip: false, spring: false } };
     try {
       const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
+      for (const k in this.settings) if (k !== 'deviceId' && k in saved && (saved[k] === null || typeof saved[k] !== typeof this.settings[k])) delete saved[k];
       Object.assign(this.settings, saved, { ffb: { ...this.settings.ffb, ...saved.ffb } });
     } catch { /* damaged or blocked storage: keep defaults */ }
     this.keys = new Set();
@@ -184,12 +201,13 @@ export class Input {
 
   get profile() {
     if (!this.pad) return null;
-    const saved = this.settings.profiles[this.pad.id];
+    let saved = this.settings.profiles[this.pad.id];
+    if (saved && this.checked !== saved) { saved = this.checked = this.settings.profiles[this.pad.id] = repair(saved, this.pad); }
     if (!saved) {
       const twin = isG29(this.pad.id) && Object.keys(this.settings.profiles).find(isG29); // same wheel under another name: keep the player's setup
       return (this.settings.profiles[this.pad.id] = twin ? structuredClone(this.settings.profiles[twin]) : defaultProfile(this.pad));
     }
-    saved.tuning.brakeFull ??= 1;
+    // one check per profile object is enough: everything after this point is written by the game itself
     if (!('indLeft' in saved.buttons)) { // saved before indicators existed
       const d = defaultProfile(this.pad).buttons;
       for (const n of ['indLeft', 'indRight', 'lookLeft', 'lookRight']) saved.buttons[n] = d[n] ?? null;
@@ -200,24 +218,46 @@ export class Input {
     }
     return saved;
   }
-  get ready() { const a = this.profile?.axes; return !!(a?.steer && a.throttle && a.brake); }
+  get ready() { const a = this.profile?.axes; return !!(a?.steer && a.throttle && a.brake) && !this.missing; }
 
   cityLock(speed, range) { const [a, b] = CITY[this.settings.citySteer] || CITY.light; return Math.min(range, a + (b - a) * clamp((speed - 4) / 15, 0, 1)); }
 
-  chooseDevice(id) { this.settings.deviceId = id; this.pad = null; this.lost = false; this.usedWheel = false; this.seen = []; this.g = {}; this.spare = this.badGas = false; this.save(); }
+  chooseDevice(id) { this.settings.deviceId = id; this.pad = null; this.lost = false; this.usedWheel = this.whole = false; this.missing = null; this.slots = null; this.hat = false; this.seen = []; this.g = {}; this.spare = this.badGas = false; this.save(); }
+
+  // The wheel plus every other device, as if they were one controller.
+  join(pad, pads) {
+    if (this.slotsFor !== pad.id || !this.slots) { const e = this.settings.profiles[pad.id]?.extra; this.slots = Array.isArray(e) ? [...e] : []; this.slotsFor = pad.id; }
+    const more = pads.filter((p, i) => p !== pad && p.id !== pad.id && !isPs4(p.id) && pads.findIndex((q) => q.id === p.id) === i);
+    for (const p of more) if (!this.slots.includes(p.id)) { const free = this.slots.findIndex((x) => typeof x !== 'string'); if (free < 0) this.slots.push(p.id); else this.slots[free] = p.id; }
+    const b = this.settings.profiles[pad.id]?.axes, need = [b?.steer, b?.throttle, b?.brake, this.settings.gearbox === 'h' && b?.clutch].filter((x) => x && x.i >= SLOT).map((x) => this.slots[Math.floor(x.i / SLOT) - 1]);
+    const gone = need.find((id) => !more.some((p) => p.id === id)); this.missing = need.length && gone !== undefined ? shortId(gone) : null;
+    if (!more.length) { this.seen.length = Math.min(this.seen.length, SLOT); return pad; }
+    const axes = [...pad.axes], buttons = [...pad.buttons];
+    this.slots.forEach((id, k) => {
+      const p = more.find((x) => x.id === id), at = (k + 1) * SLOT;
+      if (!p) { for (let i = at; i < at + SLOT; i++) if (this.seen[i]) this.seen[i] = false; return; }
+      while (axes.length < at) axes.push(0); while (buttons.length < at) buttons.push(OFF);
+      axes.push(...p.axes.slice(0, SLOT)); buttons.push(...p.buttons);
+    });
+    return { id: pad.id, index: pad.index, mapping: pad.mapping, connected: true, axes, buttons, slots: this.slots };
+  }
+  // Remember which device a control was assigned on.
+  keep(i) { if (i < SLOT) return; const k = Math.floor(i / SLOT) - 1, e = this.profile.extra ??= []; while (e.length <= k) e.push(null); e[k] = this.slots[k]; }
 
   findPad() {
     const pads = this.pads(), want = this.settings.deviceId;
     let pad = want && (pads.find((p) => p.id === want) || pads.find((p) => sameWheel(p.id, want)));
     this.ps4 = !pad && pads.some((p) => isPs4(p.id));
     // Never jump to another controller because the one in use dropped out.
-    if (!pad && !this.lost && !this.pad) { const ok = pads.filter((p) => !isPs4(p.id)); pad = ok.find((p) => looksLikeWheel(p.id)) || ok.find((p) => p.mapping === 'standard') || ok[0]; }
+    if (!pad && !this.lost && !this.pad) { const ok = pads.filter((p) => !isPs4(p.id)); pad = ok.find((p) => looksLikeWheel(p.id)) || ok.find((p) => p.mapping === 'standard') || ok.find((p) => !PART.test(p.id)) || ok[0]; }
     if (pad) {
-      if (!this.pad) { this.seen = []; this.g = {}; if (this.lost) this.gasFree = this.clutchFree = false; }
+      if (!this.pad) { this.hat = false; this.seen = []; this.g = {}; if (this.lost) this.gasFree = this.clutchFree = false; }
       if (this.settings.deviceId !== pad.id) { this.settings.deviceId = pad.id; this.save(); }
       this.lost = false;
     } else if (this.pad) this.lost = true;
+    const short = this.missing; if (pad) pad = this.join(pad, pads); else this.missing = null;
     this.pad = pad || null;
+    if (this.ready) this.whole = true; if (short && !this.missing && pad) { this.g = {}; this.gasFree = this.clutchFree = false; }
   }
 
   axis(i) {
@@ -251,10 +291,11 @@ export class Input {
   poll(dt, speed = 0) {
     this.findPad();
     const s = this.state, k = this.keys, was = this.gone;
-    this.gone = this.lost ? this.gone + dt : 0;
+    const off = this.lost || this.missing && this.whole; // the wheel, or pedals on their own plug
+    this.gone = off ? this.gone + dt : 0;
     this.dropped = was <= GRACE && this.gone > GRACE;
     if (this.dropped) this.drops.push(new Date());
-    s.gap = this.lost && this.gone <= GRACE && this.usedWheel; // a hiccup: hold the wheel and brake where they were, throttle off
+    s.gap = !!off && this.gone <= GRACE && this.usedWheel; // a hiccup: hold the wheel and brake where they were, throttle off
     let ws = s.gap ? this.lastSteer : 0, wt = 0, wb = s.gap ? this.lastBrake : 0, wc = 0, hand = 0;
     if (!s.gap) s.hGear = 0;
     const now = {};
@@ -267,10 +308,11 @@ export class Input {
       }
       wt = this.steady('throttle', this.pedal('throttle'), dt); wc = this.steady('clutch', this.pedal('clutch'), dt);
       wb = Math.min(1, this.steady('brake', this.pedal('brake'), dt) / p.tuning.brakeFull);
-      this.lastSteer = ws; this.lastBrake = wb;
+      if (!s.gap) { this.lastSteer = ws; this.lastBrake = wb; } else { wb = this.lastBrake; wt = 0; if (p.axes.steer?.i >= SLOT) ws = this.lastSteer; }
       for (const [name] of BUTTONS) now[name] = !!this.pad.buttons[p.buttons[name]]?.pressed;
-      // The D-pad moves through menus. On a G29 it is one axis: -1 is up, then clockwise in steps of 2/7.
-      const hat = isG29(this.pad.id) ? this.pad.axes[9] : null, b = this.pad.mapping === 'standard' ? this.pad.buttons : null;
+      // The D-pad moves through menus. On most wheels it is axis 9: -1 is up, then clockwise in steps of 2/7. Let go, it reads outside -1..1.
+      if (Math.abs(this.pad.axes[9]) > 1.01 && this.pad.mapping !== 'standard') this.hat = true;
+      const hat = isG29(this.pad.id) || this.hat ? this.pad.axes[9] : null, b = this.pad.mapping === 'standard' ? this.pad.buttons : null;
       [['navUp', -1, 12], ['navRight', -3 / 7, 15], ['navDown', 1 / 7, 13], ['navLeft', 5 / 7, 14]].forEach(([n, v, i]) => { now[n] = b ? !!b[i]?.pressed : hat != null && Math.abs(hat - v) < 0.06; });
       for (let g = 1; g <= 6; g++) if (now['g' + g]) s.hGear = g;
       if (now.gR) s.hGear = -1;

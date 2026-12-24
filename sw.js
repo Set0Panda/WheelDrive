@@ -42,13 +42,22 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((all) => Promise.all(all.filter((k) => k.startsWith('wheeldrive-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
+// A page must never get some files from the network and others from an older copy: they would not fit together.
+// So a page that starts from the copy stays on it, and a page from the network tries again before giving up on a file.
+let offline = 0; const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+async function online(r) {
+  for (const ms of r.mode === 'navigate' ? [0] : [200, 600, 1500, 0]) {
+    try { return await fetch(r.url, { cache: 'no-cache', credentials: 'same-origin' }); } catch (e) { if (!ms) throw e; await nap(ms); }
+  }
+}
 self.addEventListener('fetch', (e) => {
   const r = e.request; if (r.method !== 'GET' || !r.url.startsWith(self.registration.scope)) return;
   e.respondWith((async () => {
-    const c = await caches.open(CACHE);
+    const c = await caches.open(CACHE), page = r.mode === 'navigate';
+    if (!page && Date.now() < offline) { const kept = await c.match(r.url, { ignoreSearch: true }); if (kept) return kept; }
     try {
-      const got = await fetch(r.url, { cache: 'no-cache', credentials: 'same-origin' });
+      const got = await online(r); if (page) offline = 0;
       if (got.ok && !r.url.includes('/tools/')) e.waitUntil(c.put(r.url, got.clone())); return got;
-    } catch (err) { const kept = await c.match(r.url, { ignoreSearch: true }); if (kept) return kept; throw err; }
+    } catch (err) { if (page) offline = Date.now() + 20000; const kept = await c.match(r.url, { ignoreSearch: true }); if (kept) return kept; throw err; }
   })());
 });
