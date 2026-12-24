@@ -243,32 +243,37 @@ export class CityGps extends Gps {
     const add = (e, sense, cost, from, prev, node) => { const g = goal(e, sense, from), q = { e, sense, cost, from, prev, node }; if (cost + g < (best?.cost ?? Infinity)) best = { cost: cost + g, q }; const n = T.dest(e, sense); q.f = cost + e.len - from + Math.hypot(n.x - D.x, n.z - D.z); push(q); };
     add(w.edge, w.sense, 0, w.s, null, null);
     while (H.length && limit--) { const q = pop(); if (best && q.f >= best.cost) break; const k = q.e.i * 2 + (q.sense > 0 ? 1 : 0); if (q.prev && done.has(k)) continue; if (q.prev) done.add(k); const n = T.dest(q.e, q.sense), cost = q.cost + q.e.len - q.from; let l = T.exits(n, 0, q.e); if (!l.length) l = T.exits(n, 0).filter(([e]) => e === q.e); if (!l.length) l = T.exits(n, 0); /* a dead end: turn round */ for (const [, e, s] of l) if (!done.has(e.i * 2 + (s > 0 ? 1 : 0))) add(e, s, cost + (Math.abs(wrap(T.leave(e, s) - T.dir(q.e, q.sense))) > 0.6 ? 12 : 0), 0, q, n); }
-    if (!best) return null; const steps = []; let len = 0; for (let q = best.q; q; q = q.prev) { len += q.e.len - q.from; if (q.prev) steps.unshift({ node: q.node, edge: q.e, sense: q.sense, from: q.prev.e, rel: wrap(T.leave(q.e, q.sense) - T.dir(q.prev.e, q.prev.sense)) }); }
+    if (!best) return null; const steps = []; let len = 0; for (let q = best.q; q; q = q.prev) { len += q.e.len - q.from; if (q.prev) steps.unshift({ node: q.node, edge: q.e, sense: q.sense, from: q.prev.e, fs: q.prev.sense, rel: wrap(T.leave(q.e, q.sense) - T.dir(q.prev.e, q.prev.sense)) }); }
     const last = best.q; len -= last.e.len - (last.sense > 0 ? D.s : last.e.len - D.s); return { cost: len, steps };
   }
   go(id, car) { this.at = null; super.go(id, car); }
   update(dt, car, w) {
     if (this.pause > 0) { super.update(dt, car, w); return; } if (!this.dest) { this.next = null; return; } if (!w.edge) return;
+    if (!(w = this.start(w))) return;
     const T = this.town, key = `${w.edge.i},${w.sense},${this.dest.id}`; if (this.at !== key || this.dest.edge === w.edge) { const old = this.route; this.at = key; this.route = this.plan(w); if (this.route) { this.route.s = w.s; this.route.total = this.route.cost; } else this.route = old; }
-    const r = this.route; if (!r) { this.next = null; return; } this.left = Math.max(0, r.total - (w.s - r.s));
+    const r = this.route; if (!r) { this.next = null; return; } this.left = Math.max(0, r.total - (w.s - r.s)); if (w.wrong) { this.wrongWay(w.edge); return; } this.warned = null;
     if (this.fresh) { this.fresh = false; this.onSay(`Vamos a ${this.dest.es}.`); }
     if (w.edge === this.dest.edge && !r.steps.length && this.left < 10) { this.onSay('Ha llegado a su destino.'); this.next = { icon: 'pin', es: 'Ha llegado a su destino.', en: `You have arrived: ${this.dest.es}.`, d: 0 }; this.pause = 5; this.route = null; return; }
+    // Every street at a junction, no-entry ones too, as the driver sees them: a fork needs a word even when it hardly bends.
+    const seen = (s) => s.node.ends.filter(([e]) => e !== s.from && e !== s.edge).map(([e, k]) => wrap(T.leave(e, k) - T.dir(s.from, s.fs))), fork = (s) => { const o = seen(s).filter((a) => Math.abs(a) < 0.95 && Math.abs(a) <= Math.abs(s.rel) + 0.2); return o.length ? (o.some((a) => a < s.rel) ? o.some((a) => a > s.rel) ? null : 'left' : 'right') : null; };
     let d = w.edge.len - w.s, step = null, outs = 0, i = 0;
     for (; i < r.steps.length; i++) { const s = r.steps[i], arms = T.exits(s.node, 0, s.from);
       if (s.edge.ring) { // count the ways out until ours
         outs = 1; let j = i + 1; for (; j < r.steps.length && r.steps[j].edge.ring; j++) outs += r.steps[j].node.out.some(([e]) => !e.ring && e.ok) ? 1 : 0; step = s.from.ring ? null : s; if (step) { step.out = r.steps[j]?.edge; break; } }
-      else if (!s.from.ring && Math.abs(s.rel) > 0.6 && (arms.length > 1 || s.node.ends.length > 2)) { step = s; outs = 0; break; }
+      else if (!s.from.ring && Math.abs(s.rel) > 0.6 && (arms.length > 1 || s.node.ends.length > 2) || !s.from.ring && Math.abs(s.rel) <= 0.6 && fork(s)) { step = s; outs = 0; break; }
       d += s.edge.len; }
     const near = (q) => (q >= 1000 ? `${(q / 1000).toFixed(1)} km` : `${Math.max(10, Math.round(q / 10) * 10)} m`);
     if (w.edge.ring && r.steps.length) { const s = r.steps.find((q) => !q.edge.ring); if (s) { this.next = { icon: 'ring', es: 'Siga por la glorieta.', en: `Leave at ${s.edge.name || 'your exit'}`, d: 0 }; return; } }
     if (!step) { this.next = { icon: 'up', es: 'Siga recto hasta su destino.', en: `Straight on to ${this.dest.es}, ${near(this.left)}`, d: this.left }; return; }
     const ORD = [['primera', 'first'], ['segunda', 'second'], ['tercera', 'third'], ['cuarta', 'fourth'], ['quinta', 'fifth'], ['sexta', 'sixth']], k = ORD[Math.min(outs, 6) - 1], into = (outs ? step.out : step.edge)?.name, cap = (t) => t[0].toUpperCase() + t.slice(1);
-    const [es, en, icon] = outs ? [`en la glorieta, tome la ${k[0]} salida`, `at the roundabout, take the ${k[1]} exit`, 'ring'] : Math.abs(step.rel) > 2.7 ? ['cambie de sentido', 'turn round', 'left'] : step.rel > 0 ? ['gire a la izquierda', 'turn left', 'left'] : ['gire a la derecha', 'turn right', 'right']; d = Math.max(0, d - 6);
+    // Two streets on the same side: say which one.
+    const turn = (s) => { const l = s.rel > 0, o = seen(s).filter((a) => a * s.rel > 0 && Math.abs(a) > 0.35 && Math.abs(a) < 2.7), least = o.length && o.every((a) => Math.abs(a) > Math.abs(s.rel)), most = o.length && o.every((a) => Math.abs(a) < Math.abs(s.rel)); return [`gire ${least ? 'ligeramente ' : most ? 'del todo ' : ''}a la ${l ? 'izquierda' : 'derecha'}`, `turn ${least ? 'slightly ' : most ? 'sharp ' : ''}${l ? 'left' : 'right'}`, least ? (l ? 'keepLeft' : 'keepRight') : l ? 'left' : 'right']; };
+    const [es, en, icon] = outs ? [`en la glorieta, tome la ${k[0]} salida`, `at the roundabout, take the ${k[1]} exit`, 'ring'] : Math.abs(step.rel) > 2.7 ? ['cambie de sentido', 'turn round', 'back'] : Math.abs(step.rel) <= 0.6 ? (fork(step) === 'left' ? ['manténgase a la izquierda', 'keep left', 'keepLeft'] : ['manténgase a la derecha', 'keep right', 'keepRight']) : turn(step); d = Math.max(0, d - 6);
     this.next = { icon, es: `${cap(es)}.`, en: `${d < 15 ? `${cap(en)} now` : `In ${near(d)}, ${en}`}${into ? `: ${into}` : ''}`, d, step };
     const id = `${step.node.id},${step.edge.i}`; if (d < 100 && this.told !== id && d > 3) { this.told = id; this.onSay(d > 60 ? `En cien metros, ${es}.` : `${cap(es)}.`); }
   }
   line(car) {
-    if (!this.route) return null; const pts = [[car.x, car.z]], add = (e, sense, a, b) => { for (let i = 0; i < e.pts.length; i++) { const j = sense > 0 ? i : e.pts.length - 1 - i, s = sense > 0 ? e.cum[j] : e.len - e.cum[j]; if (s > a && s < b) pts.push(e.pts[j]); } }, D = this.dest, w = car.w; if (!w?.edge) return null; const S = this.route.steps;
+    if (!this.route) return null; const pts = [[car.x, car.z]], w = this.planned, add = (e, sense, a, b) => { for (let i = 0; i < e.pts.length; i++) { const j = sense > 0 ? i : e.pts.length - 1 - i, s = sense > 0 ? e.cum[j] : e.len - e.cum[j]; if (s > a && s < b) pts.push(e.pts[j]); } }, D = this.dest; if (!w) return null; const S = this.route.steps;
     const end = (e, s) => (s > 0 ? D.s : e.len - D.s); add(w.edge, w.sense, w.s, S.length ? 1e9 : end(w.edge, w.sense)); S.forEach((q, i) => { if (pts.length < 900) add(q.edge, q.sense, -1, i === S.length - 1 ? end(q.edge, q.sense) : 1e9); }); pts.push([D.x, D.z]); return pts;
   }
   streets(g, car, at, k, dark) {

@@ -266,10 +266,18 @@ setCar(S.car);
 $('fVoice').checked = S.gpsVoice; $('fVoice').onchange = (e) => { S.gpsVoice = e.target.checked; input.save(); };
 for (const e of scenes) e.onchange = () => { S.scene[e.dataset.scene] = e.value; input.save(); showScene(); };
 S.gfx ??= 'high'; $('oGfx').value = S.gfx; world.setQuality(S.gfx === 'high'); $('oGfx').onchange = (e) => { S.gfx = e.target.value; world.setQuality(S.gfx === 'high'); input.save(); };
-$('oGear').value = S.gearbox; $('oUnits').value = S.units; $('oVol').value = S.volume; $('oAids').checked = S.aids; S.creep ??= true; $('oCreep').checked = S.creep; $('oCreep').onchange = (e) => { S.creep = e.target.checked; input.save(); };
+$('oGear').value = S.gearbox; $('oUnits').value = S.units; for (const k of ['own', 'around']) if (!(S[k] >= 0 && S[k] <= 1)) S[k] = 1;
+$('oVol').value = S.volume; $('oOwn').value = S.own; $('oAround').value = S.around; $('oAids').checked = S.aids; S.creep ??= true; $('oCreep').checked = S.creep; $('oCreep').onchange = (e) => { S.creep = e.target.checked; input.save(); };
 $('oGear').onchange = (e) => { S.gearbox = e.target.value; input.save(); };
 $('oUnits').onchange = (e) => { S.units = e.target.value; input.save(); };
-$('oVol').oninput = (e) => { S.volume = +e.target.value; muted = false; input.save(); };
+// Moving a slider plays a moment of what it controls, so the two can be balanced without driving off.
+let demo = null; const soundNote = () => { $('oMute').hidden = S.volume > 0; }; soundNote();
+for (const [id, k] of [['oVol', 'volume'], ['oOwn', 'own'], ['oAround', 'around']]) $(id).oninput = (e) => { S[k] = +e.target.value; muted = false; soundNote(); input.save(); sound.start(); demo = { k, t: 1.6, at: demo?.at || 0 }; };
+function playDemo(dt) {
+  if ((demo.t -= dt) <= 0) { demo = null; return false; } demo.at += dt; const s = car.spec, only = demo.k === 'around', v = only ? 0 : 9;
+  const me = { spec: only ? SPECS.electric : s, speed: v, vx: v, rpm: s.motor ? 2200 : s.idle * 2.4, running: s.sound && s.motor ? true : undefined, load: only ? 0 : 0.45, skid: 0, grass: 0, kerb: 0, impact: 0, x: 0, z: 0, psi: 0 };
+  sound.update(me, S.volume, true, { own: S.own, around: S.around, cars: demo.k === 'own' ? [] : [{ x: 5 * Math.sin(demo.at * 2), z: 3, psi: 1.57, v: 9, a: 0.5, fuel: 0 }] }); return true;
+}
 $('oAids').onchange = (e) => { S.aids = e.target.checked; input.save(); };
 // ---- installing it as an app: its own window and icon, and it works offline
 let offer = null; const isApp = matchMedia('(display-mode: standalone)').matches; $('bApp').hidden = isApp;
@@ -415,7 +423,8 @@ function tick(dt, now) {
     input.pressed.clear();
   }
   sound.rain = inTown() && scene.sky === 'rain';
-  sound.update(car, muted ? 0 : S.volume, mode === 'drive', { inside: world.mode === 1, cars: traffic.cars });
+  if (mode === 'drive') demo = null;
+  if (!demo || !playDemo(dt)) sound.update(car, muted ? 0 : S.volume, mode === 'drive', { inside: world.mode === 1, cars: traffic.cars, own: S.own, around: S.around });
   if (world.town) { const p = world.town.pin; p.visible = game === 'free' && !!gps.dest && !(gps.pause > 0); if (p.visible) p.position.set(gps.dest.x, 0, gps.dest.z); }
   world.update(car, st, mode === 'drive' ? dt : 0, view(st));
   return st;

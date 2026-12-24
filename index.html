@@ -78,7 +78,10 @@
     <label>City traffic <select id="oTraffic"><option value="0">Empty (free drive only)</option><option value="8">Quiet (free drive only)</option><option value="15">Normal</option><option value="22">Busy (free drive only)</option></select></label>
     <label>Speed in <select id="oUnits"><option value="kmh">km/h</option><option value="mph">mph</option></select></label>
     <label>Graphics <select id="oGfx"><option value="high">High</option><option value="fast">Fast (if it stutters)</option></select></label>
-    <label>Volume <input type="range" id="oVol" min="0" max="1" step="0.05"></label>
+    <label>Overall volume <input type="range" id="oVol" min="0" max="1" step="0.05"></label>
+    <label>Your car <input type="range" id="oOwn" min="0" max="1" step="0.05" title="Engine or motor, tyres, indicators and crashes"></label>
+    <label>Surroundings <input type="range" id="oAround" min="0" max="1" step="0.05" title="Other cars, wind and rain"></label>
+    <p id="oMute" hidden>Overall volume is at 0, so you will not hear anything.</p>
     <label class="chk"><input type="checkbox" id="oAids"> Driving aids (traction, stability, ABS)</label>
     <label class="chk"><input type="checkbox" id="oCreep"> Automatic creeps forward when you let go of the brake, like a real one</label>
   </div>

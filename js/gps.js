@@ -19,7 +19,7 @@ export class Gps {
   go(id, car) { // 'none', 'random' or a place
     this.roam = id === 'random'; this.key = null; this.route = this.next = null; this.told = null; this.pause = 0; this.rest = null;
     if (this.roam) { const here = this.dest?.id, ids = Object.keys(this.places).filter((k) => { const p = this.spot(k); return k !== here && (!car || Math.hypot(p.x - car.x, p.z - car.z) > 90); }); id = ids[Math.floor(Math.random() * ids.length)]; }
-    this.dest = this.places[id] ? this.spot(id) : null; this.fresh = !!this.dest;
+    this.dest = this.places[id] ? this.spot(id) : null; this.fresh = !!this.dest; this.planned = null; this.warned = null;
   }
   spot(id) { const [es, en, edge, s] = PLACES[id], e = this.town.edges.find((q) => q.id === edge), p = this.town.point(e, 1, s, 0); return { id, es, en, edge: e, s, x: p.x, z: p.z }; }
 
@@ -37,12 +37,26 @@ export class Gps {
     return best;
   }
 
+  // Where to plan from. At a junction the car can point at a street it is not going into, perhaps one it may not
+  // enter: until it is really in there, the last instruction stands (null). Going the wrong way along a one-way
+  // street, the route starts by turning round.
+  start(w) {
+    const e = w.edge, T = this.town, bad = !!e.oneway && w.sense !== e.oneway, p = this.planned, n = w.sense > 0 ? e.a : e.b, mouth = (T.real ? e.trim[w.sense > 0 ? 0 : 1] : n.S[e.axis]) + 9;
+    const same = (q) => q && q.edge === e && q.sense === w.sense, known = !bad && (same(p) || this.route?.steps.slice(0, 4).some(same));
+    if (this.route && p && !known && w.s < mouth && !(bad && p.wrong && p.edge === e)) return null;
+    return (this.planned = bad ? { edge: e, sense: -w.sense, s: e.len - w.s, rem: w.s, wrong: true } : { edge: e, sense: w.sense, s: w.s, rem: w.rem });
+  }
+  wrongWay(e) {
+    if (this.warned !== e) { this.warned = e; this.onSay('Dirección prohibida. Dé la vuelta cuando pueda.'); }
+    this.next = { icon: 'back', es: 'Dirección prohibida. Dé la vuelta.', en: 'One-way street, wrong direction. Turn round when it is safe', d: null };
+  }
   update(dt, car, w) {
     if (this.pause > 0) { if ((this.pause -= dt) <= 0) { if (this.roam) this.go('random', car); else this.dest = null; } return; }
     if (!this.dest) { this.next = null; return; }
     if (!w.edge) return; // mid-junction: keep showing what was planned
+    if (!(w = this.start(w))) return;
     const r = this.route = this.plan(w); if (!r) { this.next = null; return; }
-    this.left = r.cost;
+    this.left = r.cost; if (w.wrong) { this.wrongWay(w.edge); return; } this.warned = null;
     if (this.fresh) { this.fresh = false; this.onSay(`Vamos a ${this.dest.es}.`); }
     if (w.edge === this.dest.edge && r.cost < 9 && !r.steps.length) { this.onSay('Ha llegado a su destino.'); this.next = { icon: 'pin', es: 'Ha llegado a su destino.', en: `You have arrived: ${this.dest.en}.`, d: 0 }; this.pause = 5; this.route = null; return; }
     // The next place where there is something to do; bends and straight-ahead junctions are only driven through.
@@ -111,4 +125,4 @@ export class Gps {
     } else { text(new Date().toTimeString().slice(0, 5), 346, 60, 44); text('Radio', 346, 118, 24, '#9fb0ba'); text('98.4 FM', 346, 148, 28); }
   }
 }
-export const ICON = { up: 'M27 50V12M14 25 27 11l13 14', left: 'M40 50V24H14M25 12 13 24l12 12', right: 'M14 50V24h26M29 12l12 12-12 12', ring: 'M27 52V41M27 41a14 14 0 1 1 13-9M34 34l7-3 3 8', park: 'M18 50V8h12a11 11 0 0 1 0 23H18', pin: 'M27 52 14 30a15 15 0 1 1 26 0ZM27 20v4' };
+export const ICON = { back: 'M38 50V22a11 11 0 0 0-22 0v18M5 30l11 12 11-12', keepLeft: 'M34 50V36L18 18M16 34V16h18', keepRight: 'M20 50V36l16-18M20 16h18v18', up: 'M27 50V12M14 25 27 11l13 14', left: 'M40 50V24H14M25 12 13 24l12 12', right: 'M14 50V24h26M29 12l12 12-12 12', ring: 'M27 52V41M27 41a14 14 0 1 1 13-9M34 34l7-3 3 8', park: 'M18 50V8h12a11 11 0 0 1 0 23H18', pin: 'M27 52 14 30a15 15 0 1 1 26 0ZM27 20v4' };

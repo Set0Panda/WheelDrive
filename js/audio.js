@@ -27,37 +27,39 @@ export class Sound {
   loop(kind, i, load) { const k = `${kind}${i}${load}`; if (!this.loops[k]) { const d = made(kind, i, load), b = this.ctx.createBuffer(1, d.length, RATE); b.copyToChannel(d, 0); this.loops[k] = b; } return this.loops[k]; }
   build(c) {
     this.ctx = c; this.loops = {}; const t = c.currentTime, gain = (v, to) => { const g = c.createGain(); g.gain.value = v; if (to) g.connect(to); return g; }, filt = (type, f, q = 0.7, db = 0) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = db; return b; };
-    this.master = gain(0); const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; this.master.connect(comp).connect(c.destination);
+    this.master = gain(0); const limit = c.createDynamicsCompressor(); limit.threshold.value = -4; limit.ratio.value = 20; limit.attack.value = 0.002; this.master.connect(limit).connect(c.destination);
+    // Your own car and everything around it are each evened out first and turned up or down after that, so a loud moment in one never pushes the other down.
+    const bus = () => { const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; const level = gain(1, this.master), into = gain(0.6); into.connect(comp).connect(level); return [into, level.gain]; }; [this.mine, this.ownLevel] = bus(); [this.around, this.aroundLevel] = bus(); // your own car, and everything around it
     const buf = this.buf = c.createBuffer(1, c.sampleRate * 3, c.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     // The engine reaches you through the bulkhead: duller and boomier inside the car than outside.
-    this.bay = gain(1); this.cabin = filt('lowpass', 1200, 0.6); this.boom = filt('lowshelf', 130, 0.7, 5); this.bay.connect(this.cabin).connect(this.boom).connect(this.master);
+    this.bay = gain(1); this.cabin = filt('lowpass', 1200, 0.6); this.boom = filt('lowshelf', 130, 0.7, 5); this.bay.connect(this.cabin).connect(this.boom).connect(this.mine);
     const room = c.createBuffer(2, c.sampleRate * 0.09 | 0, c.sampleRate); for (let k = 0; k < 2; k++) { const r = room.getChannelData(k); for (let i = 0; i < r.length; i++) r[i] = (Math.random() * 2 - 1) * Math.exp(-i / c.sampleRate / 0.016); }
-    const box = c.createConvolver(); box.buffer = room; this.boom.connect(box).connect(gain(0.3, this.master)); // a small space around you
-    const noise = (type, f, q, to = this.master) => { const s = c.createBufferSource(), b = filt(type, f, q), g = gain(0, to); s.buffer = buf; s.loop = true; s.connect(b).connect(g); s.start(t, Math.random() * 2); return { b, g }; };
-    this.roar = noise('lowpass', 210, 0.6); this.hiss = noise('bandpass', 850, 0.5); this.wind = noise('bandpass', 480, 0.4); this.rumble = noise('lowpass', 130, 1); this.patter = noise('highpass', 1700, 0.3); this.wet = noise('bandpass', 2600, 0.5); this.scrub = noise('bandpass', 1500, 1.4); this.blow = noise('bandpass', 1900, 2.5);
+    const box = c.createConvolver(); box.buffer = room; this.boom.connect(box).connect(gain(0.3, this.mine)); // a small space around you
+    const noise = (type, f, q, to = this.mine) => { const s = c.createBufferSource(), b = filt(type, f, q), g = gain(0, to); s.buffer = buf; s.loop = true; s.connect(b).connect(g); s.start(t, Math.random() * 2); return { b, g }; };
+    this.roar = noise('lowpass', 210, 0.6); this.hiss = noise('bandpass', 850, 0.5); this.wind = noise('bandpass', 480, 0.4, this.around); this.rumble = noise('lowpass', 130, 1); this.patter = noise('highpass', 1700, 0.3, this.around); this.wet = noise('bandpass', 2600, 0.5, this.around); this.scrub = noise('bandpass', 1500, 1.4); this.blow = noise('bandpass', 1900, 2.5);
     const osc = (type, to) => { const o = c.createOscillator(), g = gain(0, to); o.type = type; o.connect(g); o.start(t); return { o, g }; };
-    const tone = filt('bandpass', 1050, 1.1); tone.connect(this.master); this.squeal = [1, 1.013, 1.49].map((m) => ({ m, ...osc('sawtooth', tone) })); // tyres sliding
-    this.whine = [[6, 0.5], [12, 0.34], [24, 0.13], [36.4, 0.05]].map(([m, k]) => ({ m, k, ...osc('sine', this.master) })); // an electric motor and its gears
-    const soft = filt('lowpass', 900, 0.5); soft.connect(this.master); this.hum = [[196, 1], [294, 0.7], [493, 0.3]].map(([f, k]) => ({ f, k, ...osc('triangle', soft) })); // the sound electric cars must make at low speed
-    this.turbo = osc('sine', this.master); this.engines = {}; this.others = [];
+    const tone = filt('bandpass', 1050, 1.1); tone.connect(this.mine); this.squeal = [1, 1.013, 1.49].map((m) => ({ m, ...osc('sawtooth', tone) })); // tyres sliding
+    this.whine = [[6, 0.5], [12, 0.34], [24, 0.13], [36.4, 0.05]].map(([m, k]) => ({ m, k, ...osc('sine', this.mine) })); // an electric motor and its gears
+    const soft = filt('lowpass', 900, 0.5); soft.connect(this.mine); this.hum = [[196, 1], [294, 0.7], [493, 0.3]].map(([f, k]) => ({ f, k, ...osc('triangle', soft) })); // the sound electric cars must make at low speed
+    this.turbo = osc('sine', this.mine); this.engines = {}; this.others = [];
   }
   other(i) { // a car going past
-    if (this.others[i]) return this.others[i]; const c = this.ctx, p = c.createStereoPanner(), g = c.createGain(), f = c.createBiquadFilter(), n = c.createBufferSource(), nf = c.createBiquadFilter(), ng = c.createGain(); g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 900; p.connect(this.master); g.connect(p); f.connect(g);
+    if (this.others[i]) return this.others[i]; const c = this.ctx, p = c.createStereoPanner(), g = c.createGain(), f = c.createBiquadFilter(), n = c.createBufferSource(), nf = c.createBiquadFilter(), ng = c.createGain(); g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 900; p.connect(this.around); g.connect(p); f.connect(g);
     const v = ['petrol', 'diesel'].map((k) => { const s = c.createBufferSource(), m = c.createGain(); s.buffer = this.loop(k, 2, 1); s.loop = true; m.gain.value = 0; s.connect(m).connect(f); s.start(0, Math.random()); return { s, m, r: KIND[k].at[2] }; });
     n.buffer = this.buf; n.loop = true; nf.type = 'bandpass'; nf.frequency.value = 700; nf.Q.value = 0.5; ng.gain.value = 0; n.connect(nf).connect(ng).connect(g); n.start(0, Math.random() * 2); return (this.others[i] = { p, g, f, v, ng });
   }
   crash(v) { // a thud and a crunch, louder the harder the hit
     const c = this.ctx; if (!c) return; const t = c.currentTime, k = clamp(v / 9, 0.08, 1);
-    for (const [type, f, q, len, g0] of [['lowpass', 170, 0.8, 0.32, 2.4], ['bandpass', 1300, 0.7, 0.22, 0.9], ['highpass', 3800, 0.5, 0.5, 0.35 * (v > 4)]]) { if (!g0) continue; const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.buf; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.setValueAtTime(g0 * k, t); g.gain.exponentialRampToValueAtTime(0.001, t + len * (0.6 + k)); s.connect(b).connect(g).connect(this.master); s.start(t, Math.random()); s.stop(t + 1); }
+    for (const [type, f, q, len, g0] of [['lowpass', 170, 0.8, 0.32, 2.4], ['bandpass', 1300, 0.7, 0.22, 0.9], ['highpass', 3800, 0.5, 0.5, 0.35 * (v > 4)]]) { if (!g0) continue; const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.buf; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.setValueAtTime(g0 * k, t); g.gain.exponentialRampToValueAtTime(0.001, t + len * (0.6 + k)); s.connect(b).connect(g).connect(this.mine); s.start(t, Math.random()); s.stop(t + 1); }
   }
   tick(on) { // the indicator relay: a small plastic click
     const c = this.ctx; if (!c) return; const t = c.currentTime;
-    for (const [f, g0, len] of [[on ? 2300 : 1750, 0.5, 0.012], [on ? 900 : 700, 0.35, 0.02]]) { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.buf; b.type = 'bandpass'; b.frequency.value = f; b.Q.value = 6; g.gain.setValueAtTime(g0, t); g.gain.exponentialRampToValueAtTime(0.0005, t + len * 2.5); s.connect(b).connect(g).connect(this.master); s.start(t, Math.random()); s.stop(t + 0.08); }
+    for (const [f, g0, len] of [[on ? 2300 : 1750, 0.5, 0.012], [on ? 900 : 700, 0.35, 0.02]]) { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.buf; b.type = 'bandpass'; b.frequency.value = f; b.Q.value = 6; g.gain.setValueAtTime(g0, t); g.gain.exponentialRampToValueAtTime(0.0005, t + len * 2.5); s.connect(b).connect(g).connect(this.mine); s.start(t, Math.random()); s.stop(t + 0.08); }
   }
-  update(car, volume, active, { inside = true, cars = [] } = {}) {
+  update(car, volume, active, { inside = true, cars = [], own = 1, around = 1 } = {}) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, set = (p, v, k = 0.05) => p.setTargetAtTime(v, t, k), v = car.speed, S = car.spec, load = clamp(car.load || 0, 0, 1), pull = Math.abs(car.load || 0);
-    set(this.master.gain, active ? volume : 0, 0.05); if (!active && !this.live) return; this.live = active;
+    set(this.master.gain, active ? volume * 1.5 : 0, 0.05); set(this.ownLevel, own); set(this.aroundLevel, around); if (!active && !this.live) return; this.live = active;
     // engine: petrol or diesel loops, silent when a hybrid drives on its battery
     const kind = S.sound; for (const k in this.engines) if (k !== kind) { this.engines[k].stop(); delete this.engines[k]; }
     if (kind) { const E = this.engines[kind] ??= new Engine(this, kind); this.wob = (this.wob || 0) * 0.96 + (Math.random() - 0.5) * 3; this.push = (this.push || 0) + (load - (this.push || 0)) * 0.16; const w = clamp((car.rpm - S.idle) / (S.redline - S.idle), 0, 1); E.set(set, Math.max(400, car.rpm + this.wob), this.push, car.running === false ? 0 : (0.42 + 0.5 * this.push + 0.4 * w) * (inside ? 0.8 : 1)); }

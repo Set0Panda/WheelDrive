@@ -64,6 +64,10 @@ Pick one under *Car* before a test or a free drive. All four are driving school 
 - **Hybrid saloon:** pulls away silently on its battery; the petrol engine starts by itself when you ask for more. No gear changes.
 - **Electric:** silent when stopped, then a hum and a rising motor whine. It slows down clearly when you lift off the throttle.
 
+**Satnav:** it only plans legal routes. If you turn into a one-way street from the wrong end, it tells you to turn round instead of guiding you along it.
+
+**Sound** (Settings): *Overall volume* sets everything, including the Spanish voices. *Your car* (engine, tyres, indicators, crashes) and *Surroundings* (other cars, wind, rain) set the balance. Moving a slider plays a short sample.
+
 The hybrid and the electric car are always automatic. Flat out, all four take about 5 seconds to reach 50 km/h.
 
 ## Time of day and weather
