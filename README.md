@@ -38,7 +38,7 @@ The home screen starts on the mode you played last. Resuming while the car is mo
 | Steer, throttle, brake | wheel and pedals | arrows or WASD |
 | Pause / resume | Options | Esc |
 | Shift up / down | right / left paddle | E / Q |
-| Handbrake (press once on, throttle releases it) | Cross | Space |
+| Handbrake / P (press once when stopped) | Cross | Space |
 | Next / previous camera | Triangle | C / V, or 1 to 8 |
 | Back to the road | Circle | T |
 | Restart / mute | – | R / M |
@@ -47,7 +47,7 @@ The home screen starts on the mode you played last. Resuming while the car is mo
 | Headlights / wipers | Square / Share | L / K |
 | Look left / right | L3 / R3 | F / G |
 
-**Gears** (Settings): *Automatic* is the default and needs only throttle and brake, no gear stick or clutch. To reverse, stop and pull the left paddle; right paddle to go forward. It behaves like a real automatic: the display shows P, R or D, and the car creeps at walking pace when you let go of the brake, so hold the brake at a red light. In reverse the centre screen in the cockpit shows a rear camera. *Paddles* and *H-pattern shifter* are the manual options.
+**Gears** (Settings): *Automatic* is the default and needs only throttle and brake, no gear stick or clutch. It behaves like a real automatic: the display shows P, R or D. You start in P: **hold the brake and pull the right paddle for D, or the left for R**. The car then creeps at walking pace when you let go of the brake, so hold the brake at a red light. If you would rather it stayed still, turn creeping off in Settings. To park, stop and press the handbrake for P. In reverse the centre screen in the cockpit shows a rear camera. *Paddles* and *H-pattern shifter* are the manual options.
 
 **City steering** (Settings): *Light* is the default and needs little turning to park, then firms up with speed. *Medium* and *Like a real car* need more.
 
@@ -62,9 +62,11 @@ Before a test or a free drive, choose *Day*, *Sunset* or *Night*, and *Clear*, *
 - **Rain** makes the road slippery, so braking takes longer. **Snow** is far more slippery: brake early and gently. Fog cuts how far you can see.
 - **Lights:** headlights and wipers come on by themselves. Choose *I use the switches* to practise doing it yourself. In the test, forgetting them is a leve; ignoring the examiner's reminder is an eliminatoria (DGT sections 12.1, 12.3 and 14.1).
 
-## Satnav
+## Map and satnav
 
-In free drive, pick a destination before you start or from the pause menu. The route shows on the corner map and the dashboard screen, with spoken directions in Spanish and the same in English on screen. It keeps to one-way streets and turn bans, and finds a new way if you miss a turn.
+The map at the top left turns with the car and names the streets around you; the speed limit is under it. The street you are on is always shown at the top of the screen.
+
+In free drive, pick a destination before you start or from the pause menu. The route shows on the map at the top left and the dashboard screen, with spoken directions in Spanish and the same in English on screen. It keeps to one-way streets and turn bans, and finds a new way if you miss a turn.
 
 ## Collisions
 

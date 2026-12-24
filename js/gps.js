@@ -8,6 +8,7 @@ export const PLACES = { // [Spanish, English, street, metres along it]
   station: ['la estación', 'Station', 'A1A2', 80], hall: ['el ayuntamiento', 'Town hall', 'B1C1', 60], hospital: ['el hospital', 'Hospital', 'D1D2', 60], market: ['el mercado', 'Market', 'C1C2', 60],
   school: ['el colegio', 'School', 'A3B3', 55], library: ['la biblioteca', 'Library', 'B0C0', 60], fuel: ['la gasolinera', 'Petrol station', 'E0E3', 175], driving: ['la autoescuela', 'Driving school', 'B2C2', 80],
 };
+const short = (t) => t.replace(/^(Carrer|Calle) (?:de la |de les |de los |de las |dels |del |de l'|de |d')?/i, 'C/ ').replace(/^(Avinguda|Avenida) /i, 'Av. ').replace(/^Pla[çz]a /i, 'Pl. ').replace(/^(Passeig|Paseo) /i, 'P. ');
 const ORD = [['primera', 'first'], ['segunda', 'second'], ['tercera', 'third']], near = (d) => (d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.max(10, Math.round(d / 10) * 10)} m`);
 
 export class Gps {
@@ -61,16 +62,35 @@ export class Gps {
   }
 
   // Heading-up map with the car at (mx, my); k = pixels per metre.
-  draw(g, car, cars, { mx, my, k, dark = false, pin = this.dest }) {
+  draw(g, car, cars, { mx, my, k, dark = false, pin = this.dest, names = false }) {
     const T = this.town, sn = Math.sin(car.psi), cs = Math.cos(car.psi), at = (x, z) => { const dx = x - car.x, dz = z - car.z; return [mx + (dz * sn - dx * cs) * k, my - (dx * sn + dz * cs) * k]; };
-    g.save(); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = dark ? '#51636f' : '#f4f2ec';
+    g.save(); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = dark ? '#51636f' : '#8f9da8';
     this.streets(g, car, at, k, dark);
-    const L = this.line(car); if (L) { g.strokeStyle = '#2f8dff'; g.lineWidth = Math.max(6, 6 * k); g.beginPath(); L.forEach((p) => g.lineTo(...at(...p))); g.stroke(); }
-    g.fillStyle = dark ? '#7f98a8' : '#6d4aa0'; if (!T.real) for (const e of T.edges) if (e.oneway) for (const f of [0.35, 0.68]) { const [dx, dz] = DIR[e.axis], x = e.a.x + dx * e.len * f, z = e.a.z + dz * e.len * f, a = at(x + dx * 7, z + dz * 7), b = at(x - dx * 4 + dz * 4, z - dz * 4 + dx * 4), c = at(x - dx * 4 - dz * 4, z - dz * 4 - dx * 4); g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.lineTo(...c); g.fill(); }
-    g.fillStyle = dark ? '#c9d3d8' : '#2f6fb0'; for (const o of cars) { g.beginPath(); g.arc(...at(o.x, o.z), 5, 0, 7); g.fill(); }
-    if (pin) { let [x, y] = at(pin.x, pin.z); const f = Math.min(1, 150 / Math.hypot(x - mx, y - my)); if (!dark) { x = mx + (x - mx) * f; y = my + (y - my) * f; } g.fillStyle = '#e5322d'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(x, y - 16, 10, Math.PI * 0.85, Math.PI * 2.15); g.lineTo(x, y); g.closePath(); g.fill(); g.stroke(); }
-    g.fillStyle = '#d4541a'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(mx, my - 15); g.lineTo(mx + 11, my + 11); g.lineTo(mx, my + 5); g.lineTo(mx - 11, my + 11); g.closePath(); g.fill(); g.stroke();
+    const L = this.line(car); if (L) { g.beginPath(); L.forEach((p) => g.lineTo(...at(...p))); if (!dark) { g.strokeStyle = '#0c3f86'; g.lineWidth = 19; g.stroke(); } g.strokeStyle = dark ? '#2f8dff' : '#3f9bff'; g.lineWidth = dark ? Math.max(6, 6 * k) : 13; g.stroke(); }
+    g.fillStyle = dark ? '#7f98a8' : '#1a2227'; if (!T.real) for (const e of T.edges) if (e.oneway) for (const f of [0.35, 0.68]) { const [dx, dz] = DIR[e.axis], x = e.a.x + dx * e.len * f, z = e.a.z + dz * e.len * f, a = at(x + dx * 7, z + dz * 7), b = at(x - dx * 4 + dz * 4, z - dz * 4 + dx * 4), c = at(x - dx * 4 - dz * 4, z - dz * 4 - dx * 4); g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.lineTo(...c); g.fill(); }
+    g.fillStyle = dark ? '#c9d3d8' : '#dfe6ea'; for (const o of cars) { g.beginPath(); g.arc(...at(o.x, o.z), dark ? 5 : 7, 0, 7); g.fill(); }
+    if (names) this.names(g, car, at, mx * 2);
+    if (pin) { let [x, y] = at(pin.x, pin.z); if (!dark) { const S = mx * 2, dx = x - mx, dy = y - my, f = Math.min(1, (mx - 28) / Math.abs(dx || 1), (dy < 0 ? my - 48 : S - my - 40) / Math.abs(dy || 1)); x = mx + dx * f; y = my + dy * f; } g.fillStyle = '#e5322d'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(x, y - 16, 10, Math.PI * 0.85, Math.PI * 2.15); g.lineTo(x, y); g.closePath(); g.fill(); g.stroke(); }
+    const z = dark ? 1 : 1.75; g.fillStyle = dark ? '#d4541a' : '#f4c81d'; g.strokeStyle = dark ? '#fff' : '#14171a'; g.lineWidth = dark ? 3 : 5; g.beginPath(); g.moveTo(mx, my - 15 * z); g.lineTo(mx + 11 * z, my + 11 * z); g.lineTo(mx, my + 5 * z); g.lineTo(mx - 11 * z, my + 11 * z); g.closePath(); g.fill(); g.stroke();
     g.restore();
+  }
+
+  // Names of the main streets in view, written along them, and an N on the edge that faces north.
+  names(g, car, at, S) {
+    const best = new Map(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    for (const e of this.town.edges) {
+      const name = this.street(e); if (!name || e.len < 30) continue; const P = e.pts, a = P ? P[0] : [e.a.x, e.a.z], b = P ? P.at(-1) : [e.b.x, e.b.z], mid = P ? P[P.length >> 1] : null, x = P && P.length > 2 ? mid[0] : (a[0] + b[0]) / 2, z = P && P.length > 2 ? mid[1] : (a[1] + b[1]) / 2;
+      if (Math.abs(x - car.x) > 260 || Math.abs(z - car.z) > 260 || (best.get(name)?.len || 0) >= e.len) continue; const p = at(x, z); if (p[0] < 70 || p[0] > S - 70 || p[1] < 40 || p[1] > S - 50) continue;
+      const p0 = at(...a), p1 = at(...b); best.set(name, { name, len: e.len, p, a: Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) });
+    }
+    const put = []; let n = 0; g.font = 'bold 27px Bahnschrift, sans-serif';
+    for (const q of [...best.values()].sort((a, b) => b.len - a.len)) {
+      const t = short(q.name), w = g.measureText(t).width / 2; let a = q.a; if (a > Math.PI / 2) a -= Math.PI; else if (a < -Math.PI / 2) a += Math.PI; const c = Math.cos(a), s = Math.sin(a), dots = []; for (let i = -2; i <= 2; i++) dots.push([q.p[0] + c * w * i / 2, q.p[1] + s * w * i / 2]);
+      if (n > 6 || dots.some(([x, y]) => x < 8 || x > S - 8 || y < 14 || y > S - 34 || Math.hypot(x - S / 2, y - S * 0.64) < 46 || put.some((o) => Math.hypot(o[0] - x, o[1] - y) < 34 + w / 4))) continue; n++; put.push(...dots);
+      g.save(); g.translate(...q.p); g.rotate(a); g.strokeStyle = '#12181c'; g.lineWidth = 6; g.strokeText(t, 0, 0); g.fillStyle = '#fff'; g.fillText(t, 0, 0); g.restore();
+    }
+    const [nx, ny] = at(car.x, car.z + 100), [cx, cy] = at(car.x, car.z), f = Math.min((S / 2 - 26) / Math.abs(nx - cx || 1), (ny < cy ? cy - 26 : S - cy - 44) / Math.abs(ny - cy || 1)), x = cx + (nx - cx) * f, y = cy + (ny - cy) * f;
+    g.beginPath(); g.arc(x, y, 17, 0, 7); g.fillStyle = '#f4f2ec'; g.fill(); g.fillStyle = '#c1121f'; g.fillText('N', x, y + 1); g.textBaseline = 'alphabetic';
   }
 
   streets(g, car, at, k, dark) {

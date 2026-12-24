@@ -108,8 +108,8 @@ export class Car {
       let tq = wheelRpm >= REDLINE ? 0 : S.torque * Math.max(0.15, 1 - ((this.rpm - S.peak) / S.width) ** 2) * thr * (opt.power ?? 1);
       if (thr < 0.05 && av > 1) tq -= (25 + 65 * Math.min(1.6, wheelRpm / REDLINE)) * (opt.calm ? 0.55 * clamp((av - 2) / 3, 0, 1) : 1);
       drive = tq * Math.abs(ratio) * 0.88 / RW * clutch * (tq < 0 ? dir : Math.sign(ratio));
-      // An automatic creeps at walking pace as soon as the brake is let go.
-      if (opt.calm && opt.gearbox === 'auto' && !c.handbrake && vx * Math.sign(ratio) < 1.7) drive += Math.sign(ratio) * clamp((1.7 - vx * Math.sign(ratio)) * 1500, 0, 1300) * clamp(1 - brk / 0.08, 0, 1);
+      // An automatic creeps at walking pace as soon as the brake is let go (a setting can turn it off).
+      if (opt.calm && opt.creep !== false && opt.gearbox === 'auto' && !c.handbrake && vx * Math.sign(ratio) < 1.7) drive += Math.sign(ratio) * clamp((1.7 - vx * Math.sign(ratio)) * 1500, 0, 1300) * clamp(1 - brk / 0.08, 0, 1);
     } else {
       const want = this.shiftT > 0 ? Math.max(IDLE, wheelRpm || this.rpm) : IDLE + thr * (REDLINE - IDLE);
       this.rpm += (want - this.rpm) * Math.min(1, dt * (want > this.rpm ? 7 : 3.5));

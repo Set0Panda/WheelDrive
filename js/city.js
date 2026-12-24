@@ -272,7 +272,7 @@ export class CityGps extends Gps {
     const end = (e, s) => (s > 0 ? D.s : e.len - D.s); add(w.edge, w.sense, w.s, S.length ? 1e9 : end(w.edge, w.sense)); S.forEach((q, i) => { if (pts.length < 900) add(q.edge, q.sense, -1, i === S.length - 1 ? end(q.edge, q.sense) : 1e9); }); pts.push([D.x, D.z]); return pts;
   }
   streets(g, car, at, k, dark) {
-    const R = 190 / Math.min(1, k); g.lineCap = g.lineJoin = 'round';
-    for (const e of this.town.edges) { if (e.x1 < car.x - R || e.x0 > car.x + R || e.z1 < car.z - R || e.z0 > car.z + R) continue; g.strokeStyle = dark ? (e.c > 2 ? '#7c8f9b' : '#465761') : e.c > 2 ? '#ffe9a8' : '#f4f2ec'; g.lineWidth = Math.max(2.5, e.half * 2 * k); g.beginPath(); for (const p of e.pts) g.lineTo(...at(p[0], p[1])); g.stroke(); }
+    const R = 260 / Math.min(1, k); g.lineCap = g.lineJoin = 'round';
+    for (const e of this.town.edges) { if (e.x1 < car.x - R || e.x0 > car.x + R || e.z1 < car.z - R || e.z0 > car.z + R) continue; g.strokeStyle = dark ? (e.c > 2 ? '#7c8f9b' : '#465761') : e.c > 2 ? '#c9b26a' : '#82919c'; g.lineWidth = Math.max(2.5, e.half * 2 * k); g.beginPath(); for (const p of e.pts) g.lineTo(...at(p[0], p[1])); g.stroke(); }
   }
 }

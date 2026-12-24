@@ -14,13 +14,17 @@
 <canvas id="view" aria-label="Driving view"></canvas>
 
 <div id="hud" hidden>
-  <canvas id="map" width="360" height="360" aria-hidden="true"></canvas>
-  <div id="osm" hidden>© OpenStreetMap contributors</div>
-  <div id="msg" role="status"></div>
+  <div id="corner">
+    <div id="mapBox"><canvas id="map" width="640" height="640" aria-hidden="true"></canvas><div id="osm" hidden>© OpenStreetMap contributors</div></div>
+    <div id="xBar" hidden><i id="xLimit"></i><span id="xMph"></span><span id="xTime"></span><span id="xCount"></span></div>
+  </div>
+  <div id="top">
+  <div id="where" hidden><b id="wStreet"></b><span id="wTown"></span></div>
   <div id="exam" hidden><div id="xIcon" aria-hidden="true"></div><div><b id="xEs"></b><span id="xEn"></span></div></div>
   <div id="xHint" hidden></div>
   <div id="xFault" role="status" hidden></div>
-  <div id="xBar" hidden><span id="xTime"></span><span id="xCount"></span><i id="xLimit"></i><span id="xMph"></span></div>
+  <div id="msg" role="status"></div>
+  </div>
   <div class="inputs" aria-hidden="true">
     <div class="steerbar"><i id="iSteer"></i></div>
     <div class="peds"><span><i id="iClutch" class="c"></i></span><span><i id="iBrake" class="b"></i></span><span><i id="iThr" class="t"></i></span></div>
@@ -76,12 +80,13 @@
     <label>Graphics <select id="oGfx"><option value="high">High</option><option value="fast">Fast (if it stutters)</option></select></label>
     <label>Volume <input type="range" id="oVol" min="0" max="1" step="0.05"></label>
     <label class="chk"><input type="checkbox" id="oAids"> Driving aids (traction, stability, ABS)</label>
+    <label class="chk"><input type="checkbox" id="oCreep"> Automatic creeps forward when you let go of the brake, like a real one</label>
   </div>
   <details><summary>All controls</summary>
     <table><thead><tr><th></th><th>G29</th><th>Keyboard</th></tr></thead><tbody>
       <tr><td>Steer, throttle, brake</td><td>Wheel, pedals</td><td>Arrows or WASD</td></tr>
-      <tr><td>Drive (D) / reverse (R)</td><td>Right / left paddle</td><td>E / Q</td></tr>
-      <tr><td>Handbrake</td><td>Cross</td><td>Space</td></tr>
+      <tr><td>Drive (D) / reverse (R): hold the brake to leave P</td><td>Right / left paddle</td><td>E / Q</td></tr>
+      <tr><td>Handbrake / P</td><td>Cross</td><td>Space</td></tr>
       <tr><td>Indicators</td><td>L2 / R2</td><td>Z / X</td></tr>
       <tr><td>Hazard lights</td><td>L2 + R2</td><td>H</td></tr>
       <tr><td>Headlights / wipers</td><td>Square / Share</td><td>L / K</td></tr>

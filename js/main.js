@@ -32,6 +32,7 @@ const STEP = 1 / 240;
 S.scene = { time: 'day', sky: 'clear', lamps: 'auto', ...S.scene };
 let beams = false, wipers = false, scene = settle('day', 'clear'); // headlights, wipers, and the time and weather of this drive
 let crashT = 0, wrecked = false, navT = 0, jam = 0; // seconds left of a crash in the test, whether anything needs mending, screen refresh clock, seconds spent pushing against something
+let street = null, nameT = 0, mapT = 0; // street name on screen, how long a new one has waited, and a switch: the map is drawn every other frame
 let hold = false, hazard = false, blinkOn = false, hintT = 0; // parking brake latched, hazard lights on, indicator phase
 let shown = null, back = 'home', blinkT = 0, wait = 0, lostT = 0, sure = null, awake = null; // shown: 0 on the home screen, null while a drive is on (its camera never moves: that made the player feel sick); back: where Done returns to wait: countdown after a pause; lostT: seconds spent off the road; sure: the button waiting for a second press; awake: keeps the screen on
 let stuckAt = performance.now(); // since when the throttle has read as fully pressed in the menus
@@ -104,9 +105,10 @@ function restart() { if (game === 'test') startTest(); else startFree(); }
 function place() { const R = realms[here]; if (!R.view) { R.view = new TownView(town, traffic); crash.posts(R.view.solid); } world.setPlace(R.view, inTown() ? scene : undefined); world.mode = S.cams.town ?? world.mode; world.snapCamera(); if (world.town) world.town.nearT = 0; }
 function setCam(m) { if (m != null) world.mode = m; S.cams.town = world.mode; input.save(); world.snapCamera(); say(CAMS[world.mode], 1.2); }
 
+const leaveP = () => `You are in P. Hold the brake, then ${input.pad ? 'pull the right paddle' : 'press E'} for D.`;
 function showHud() {
   const t = game === 'test';
-  $('map').hidden = t && (S.test.mode === 'exam' || !S.test.map); $('hud').classList.toggle('testing', t); $('exam').hidden = !t && !(game === 'free' && gps.next); $('xHint').hidden = !t; $('xTime').hidden = $('xCount').hidden = !t; $('xLimit').hidden = false; $('xHint').textContent = ''; $('prnd').hidden = !inTown() || S.gearbox !== 'auto'; $('xFault').hidden = true;
+  $('mapBox').hidden = t && (S.test.mode === 'exam' || !S.test.map); $('where').hidden = $('xBar').hidden = false; street = null; $('hud').classList.toggle('testing', t); $('exam').hidden = !t && !(game === 'free' && gps.next); $('xHint').hidden = !t; $('xTime').hidden = $('xCount').hidden = !t; $('xLimit').hidden = false; $('xHint').textContent = ''; $('prnd').hidden = !inTown() || S.gearbox !== 'auto'; $('xFault').hidden = true;
 }
 // ---- time of day and weather, for the test and free drive
 function conditions() { // dark, wet or foggy: automatic lights and wipers start on, otherwise that is up to the driver
@@ -133,7 +135,7 @@ function startFree() {
   }
   useRealm(S.city); fillDest();
   S.last = 'free'; input.save(); game = 'free'; conditions(); shown = null; lostT = 0; place(); traffic.count = +S.traffic;
-  mend(); free.start(car); putCar(free.safe); traffic.reset(car); gps.go(S.dest, car); world.snapCamera(); acc = 0; showHud(); resume(); say(WARN[scene.sky] || 'Drive wherever you like. The throttle releases the handbrake.', 4);
+  mend(); free.start(car); putCar(free.safe); traffic.reset(car); gps.go(S.dest, car); world.snapCamera(); acc = 0; showHud(); resume(); say(WARN[scene.sky] || 'Drive wherever you like.', 4); if (S.gearbox === 'auto') say(`${WARN[scene.sky] || 'Drive wherever you like.'} ${leaveP()}`, 6);
 }
 exam.onSay = (es, en, icon) => {
   $('xEs').textContent = es; $('xEn').textContent = S.test.en ? en : '';
@@ -236,7 +238,7 @@ for (const id of ['fDest', 'mDest']) {
 $('fVoice').checked = S.gpsVoice; $('fVoice').onchange = (e) => { S.gpsVoice = e.target.checked; input.save(); };
 for (const e of scenes) e.onchange = () => { S.scene[e.dataset.scene] = e.value; input.save(); showScene(); };
 S.gfx ??= 'high'; $('oGfx').value = S.gfx; world.setQuality(S.gfx === 'high'); $('oGfx').onchange = (e) => { S.gfx = e.target.value; world.setQuality(S.gfx === 'high'); input.save(); };
-$('oGear').value = S.gearbox; $('oUnits').value = S.units; $('oVol').value = S.volume; $('oAids').checked = S.aids;
+$('oGear').value = S.gearbox; $('oUnits').value = S.units; $('oVol').value = S.volume; $('oAids').checked = S.aids; S.creep ??= true; $('oCreep').checked = S.creep; $('oCreep').onchange = (e) => { S.creep = e.target.checked; input.save(); };
 $('oGear').onchange = (e) => { S.gearbox = e.target.value; input.save(); };
 $('oUnits').onchange = (e) => { S.units = e.target.value; input.save(); };
 $('oVol').oninput = (e) => { S.volume = +e.target.value; muted = false; input.save(); };
@@ -278,7 +280,9 @@ function hud(st) {
       if (pin) { gps.fixed = [[car.x, car.z], [pin.x, pin.z]]; next = { icon: 'park' }; }
       else if (p && exam.phase === 'drive') { const o = p.node.arms[p.outDir], e = town.point(o, p.outDir < 2 ? 1 : -1, Math.min(o.len, 70), 0), before = w.edge && w.dest === p.node; gps.fixed = [[car.x, car.z], ...(before || w.node === p.node ? [[p.node.x, p.node.z]] : []), [e.x, e.z]]; if (p.said) next = { icon: p.node.type === 'round' ? 'ring' : ['up', 'right', 'up', 'left'][p.rel], d: before ? Math.max(0, w.rem) : 0 }; }
     } else gps.fixed = null;
-    if (!$('map').hidden) { map.clearRect(0, 0, 360, 360); map.save(); map.beginPath(); map.arc(180, 180, 176, 0, 7); map.fillStyle = '#14171acc'; map.fill(); map.clip(); gps.draw(map, car, traffic.cars, { mx: 180, my: 215, k: 1.15, pin }); map.restore(); }
+    if (!$('mapBox').hidden && (mapT ^= 1)) { map.fillStyle = '#1a2227'; map.fillRect(0, 0, 640, 640); gps.draw(map, car, traffic.cars, { mx: 320, my: 410, k: 2.1, pin, names: true }); }
+    // The name of the street, once you have been on it for a moment: short links between streets would make it flicker.
+    const name = w.edge ? gps.street(w.edge) : ''; if (!name || name === street) nameT = 0; else if (street == null || (nameT += 1) > 25) { street = name; nameT = 0; $('wStreet').textContent = name; $('wTown').textContent = CITIES[here] || 'Villar del Toro'; }
     if (world.mode === 1 && (navT -= 1) <= 0) { navT = 8; gps.screen(world.nav.image.getContext('2d'), car, traffic.cars, w, { next, pin }); world.nav.needsUpdate = true; }
     return;
   }
@@ -336,17 +340,19 @@ function tick(dt, now) {
       else if (!exam.exam) { putCar(exam.safe); exam.edgeKey = null; exam.entry = null; }
       if (!exam.exam || game !== 'test') { lostT = 0; world.snapCamera(); }
     }
-    if (input.take('shiftUp')) car.shift(1, S.gearbox);
-    if (input.take('shiftDown')) car.shift(-1, S.gearbox);
+    // Automatic: as in a real one, P only lets go while the brake is pressed; then the paddles choose D or R.
+    const auto = S.gearbox === 'auto', footOn = st.brake > 0.1; let locked = false;
+    for (const [n, d] of [['shiftUp', 1], ['shiftDown', -1]]) if (input.take(n)) { if (auto && hold) { if (footOn) { hold = false; car.shift(d, S.gearbox); } else locked = true; } else car.shift(d, S.gearbox); }
     if (input.held.indLeft && input.held.indRight && (input.pressed.has('indLeft') || input.pressed.has('indRight')) || input.pressed.has('hazard')) { // both stalks together, or H
       for (const n of ['indLeft', 'indRight', 'hazard']) input.take(n); { hazard = !hazard; exam.ind = 0; }
     }
     if (input.take('lights') && inTown()) { beams = !beams; say(beams ? 'Headlights on' : 'Headlights off', 1.2); }
     if (input.take('wipers') && inTown()) { wipers = !wipers; say(wipers ? 'Wipers on' : 'Wipers off', 1.2); }
     st.lights = beams; st.wipers = wipers;
-    if (inTown()) { // the parking brake stays on when pressed at a standstill, and the throttle releases it
-      const hb = input.take('handbrake'); if (hb && car.speed < 1.5) hold = !hold;
-      if (hold && st.throttle > 0.1 && !st.gasStuck) hold = false;
+    if (inTown()) { // the parking brake (P in an automatic) stays on when pressed at a standstill; with manual gears the throttle releases it
+      const hb = input.take('handbrake'); if (hb && car.speed < 1.5) { if (!hold) hold = true; else if (!auto || footOn) { hold = false; if (auto && car.gear < 1) car.shift(1, S.gearbox); } else locked = true; }
+      if (hold && st.throttle > 0.1 && !st.gasStuck) { if (auto) locked = true; else hold = false; }
+      if (locked) say(leaveP(), 2);
       st.handbrake = car.speed < 1.5 ? +hold : st.handbrake;
     }
     blinkT = hazard || exam.ind ? blinkT + dt : 0; const lit = (hazard || exam.ind !== 0) && blinkT % 0.75 < 0.4; if (lit !== blinkOn) { blinkOn = lit; sound.tick(lit); }
@@ -355,7 +361,7 @@ function tick(dt, now) {
     if (st.gasStuck) say(`The throttle reads as fully pressed. Lift your foot and tap the pedal.${S.gearbox === 'auto' && input.profile?.axes.clutch ? ' Still stuck? In Wheel setup you can use the clutch pedal instead.' : ' Still stuck? Open Wheel setup.'}`, 0.3);
     if (S.gearbox === 'auto') st.clutch = 0; // automatic needs only throttle and brake
     if (S.gearbox === 'h' && !st.hGear && st.throttle > 0.3 && car.speed < 1) say('In neutral. Pick a gear, or choose Automatic in Settings.', 0.5);
-    const c = { ...st, keyReverse: kb ? st.kbBrake : undefined, keyForward: st.kbThrottle };
+    const c = { ...st, keyReverse: kb ? st.kbBrake : undefined, keyForward: st.kbThrottle }; if (hold && auto) c.throttle = 0; // in P the engine is not connected to the wheels
     const opt = inTown() ? { ...S, aids: true, calm: true, wet: GRIP[scene.sky] } : S;
     acc = Math.min(acc + dt, 0.1);
     while (acc >= STEP) {
@@ -396,4 +402,4 @@ ffb.restore().catch(() => {});
 setTimeout(() => { goHome(); tick(0, 0); world.render(); $('boot').hidden = true; prev = performance.now(); requestAnimationFrame(frame); }, 60); // let the title appear before the town is built; a timer, because a tab in the background draws no frames
 
 // Handy from the console, and used for testing.
-window.wheeldrive = { car, input, world, ffb, setup, exam, get town() { return town; }, get traffic() { return traffic; }, get free() { return free; }, get gps() { return gps; }, get crash() { return crash; }, realms, startFree, startTest, tick, get game() { return game; }, get mode() { return mode; } };
+window.wheeldrive = { get hold() { return hold; }, car, input, world, ffb, setup, exam, get town() { return town; }, get traffic() { return traffic; }, get free() { return free; }, get gps() { return gps; }, get crash() { return crash; }, realms, startFree, startTest, tick, get game() { return game; }, get mode() { return mode; } };
