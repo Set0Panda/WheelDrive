@@ -2,10 +2,14 @@
 import * as THREE from '../vendor/three.module.js';
 import * as L from './looks.js';
 import { dent, repair } from './damage.js';
+import { Crowd } from './people.js';
 import { DIR, PSI, RING, mod4 } from './town.js';
 
 let seed = 99; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-const CAR_TINTS = [0xe9e9e6, 0x9aa0a5, 0x2c3035, 0x8e2323, 0x274b7a, 0xc9ccd0, 0x55604f];
+// Colours in about the proportions you see on a Spanish street: mostly white, grey and black.
+const CAR_TINTS = [0xe9e9e6, 0xe4e5e3, 0x9aa0a5, 0xc9ccd0, 0x6c7175, 0x2c3035, 0x1a1c1f, 0x8e2323, 0x274b7a, 0xb5bcc2, 0x3f5f86, 0x55604f, 0xb8452a, 0xd8cdb6, 0x84898d, 0x2f6f73, 0xc9a227];
+const STYLES = ['hatch', 'suv', 'van', 'city', 'saloon', 'estate', 'ev', 'hatch', 'suv', 'city', 'hatch', 'saloon', 'suv', 'estate', 'city', 'ev', 'van', 'hatch', 'suv'];
+const FUEL = { hatch: 0, city: 0, saloon: 0, suv: 1, van: 1, estate: 1, ev: null }, styleOf = (i) => STYLES[(i * 7 + 3) % STYLES.length], tintOf = (i, kind) => (kind === 'van' && i % 3 ? 0xe9e9e6 : CAR_TINTS[(i * 11 + 5 + (i / 17 | 0) * 3) % CAR_TINTS.length]);
 export const WALLS = [0xf3ead8, 0xe8c98f, 0xd98f62, 0xf5f1e8, 0xe3b7a0, 0xefdcb4, 0xc9705a, 0xe9e3d6];
 
 export function tex(w, h, draw, repeat = false) {
@@ -31,42 +35,45 @@ export class Quads { // collects coloured faces into one mesh
 }
 
 // ---- family cars, used for traffic, parked cars and the test car
-const KINDS = ['hatch', 'suv', 'saloon'], WHEELS = [[0.78, 1.24], [-0.78, 1.24], [0.78, -1.24], [-0.78, -1.24]];
-const made = {}, bodyOf = (kind) => (made[kind] ??= L.carBody(kind)), wheelOf = () => (made.wheel ??= L.wheel());
+const KINDS = ['hatch', 'suv', 'saloon', 'ev', 'city', 'estate', 'van'], RIMS = { hatch: 'spokes', suv: 'five', saloon: 'spokes', ev: 'aero', city: 'steel', estate: 'five', van: 'steel' }, wheelsOf = (kind) => { const z = L.wheelBase(kind); return [[0.78, z], [-0.78, z], [0.78, -z], [-0.78, -z]]; };
+const made = {}, bodyOf = (kind) => (made[kind] ??= L.carBody(kind)), wheelOf = (kind) => (made[`rim ${RIMS[kind]}`] ??= L.wheel(RIMS[kind]));
 const paint = (color, tex) => new THREE.MeshPhysicalMaterial({ color, ...tex, emissive: 0xffffff, roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: 0.06 });
 const shadeM = () => (made.shade ??= Object.assign(L.decal(L.blob), { color: new THREE.Color(0), opacity: 0.75 })), shadeG = new THREE.PlaneGeometry(2.5, 4.9).rotateX(-Math.PI / 2);
-const kindOf = (i) => KINDS[[0, 1, 0, 2, 0, 1, 2][i % 7]];
 const trimM = () => (made.trim ??= new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.6 }));
 // Lamps are hidden until lit: `lights(car, { brake, reverse, left, right })`.
 export function lights(car, on) { const u = car.userData; u.brake.visible = u.stop.visible = !!on.brake; u.reverse.visible = !!on.reverse; u.ind[0].visible = !!on.left; u.ind[1].visible = !!on.right; }
 export function makeHatch(color, learner = false, kind = 'hatch') {
-  const g = new THREE.Group(), shell = new THREE.Group(), B = bodyOf(kind), W = wheelOf(), P = B.paint, u = g.userData; g.add(shell); u.shell = shell;
+  const g = new THREE.Group(), shell = new THREE.Group(), B = bodyOf(kind), W = wheelOf(kind), P = B.paint, u = g.userData; g.add(shell); u.shell = shell; u.style = kind;
   const add = (geo, m, cast = false, to = shell) => { const o = new THREE.Mesh(geo, m); o.castShadow = cast; to.add(o); return o; };
   const plain = new THREE.MeshPhysicalMaterial({ color, roughness: 0.32, clearcoat: 1 });
   add(B.body, paint(color, B.tex), true); add(B.mirrors, plain, true); add(B.handles, plain); add(B.black, trimM()); if (B.spoiler) add(B.spoiler, plain, true);
   const [tail, nose] = learner ? B.sharp() : [B.tail, B.nose]; const lampT = learner ? P.tail.clone() : P.tail, lampN = learner ? P.nose.clone() : P.nose; if (learner) u.own = [lampT, lampN]; // the player's lights have their own switch
   add(tail, lampT).receiveShadow = true; add(nose, lampN).receiveShadow = true;
   add(B.stopBar, (made.stopOff ??= new THREE.MeshStandardMaterial({ color: 0x5c0b0a, roughness: 0.2 })));
-  add(shadeG, shadeM(), false, g).position.y = 0.016;
+  const under = add(shadeG, shadeM(), false, g); under.position.y = 0.016; under.scale.z = (B.ends[0] - B.ends[1]) / 4.22;
   u.brake = add(B.glow.tail, P.brake); u.stop = add(B.stopBar, (made.stopOn ??= new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 0.35, 0.15) }))); u.stop.scale.setScalar(1.004); u.reverse = add(B.glow.tail, P.reverse);
   B.mirrors.computeBoundingBox(); const mb = B.mirrors.boundingBox; // indicators: the lamps, a repeater on each mirror, and a flare so they read in daylight
   u.ind = B.glow.ind.map(([r, f], i) => {
     const o = new THREE.Group(), side = i ? -1 : 1; o.add(new THREE.Mesh(r, P.rearInd), new THREE.Mesh(f, P.frontInd));
     const rep = new THREE.Mesh((made.repG ??= new THREE.BoxGeometry(0.03, 0.022, 0.1)), (made.repM ??= new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 1.5, 0.05) }))); rep.position.set(side * (mb.max.x - 0.004), (mb.min.y + mb.max.y) / 2, (mb.min.z + mb.max.z) / 2); o.add(rep);
-    for (const [x, y, z, s] of [[0.74, 0.825 + B.dy, -2.2, 0.85], [0.74, 0.62 + B.dy, 2.12, 0.75], [mb.max.x + 0.03, rep.position.y, rep.position.z, 0.26]]) { const q = new THREE.Sprite((made.flare ??= new THREE.SpriteMaterial({ map: L.flare(), color: new THREE.Color(1.6, 0.52, 0.04), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }))); q.position.set(side * x, y, z); q.scale.setScalar(s); o.add(q); }
+    for (const [x, y, z, s] of [[0.74, 0.825 + B.dy, B.ends[1] - 0.07, 0.85], [0.74, 0.62 + B.dy, B.ends[0] + 0.05, 0.75], [mb.max.x + 0.03, rep.position.y, rep.position.z, 0.26]]) { const q = new THREE.Sprite((made.flare ??= new THREE.SpriteMaterial({ map: L.flare(), color: new THREE.Color(1.6, 0.52, 0.04), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }))); q.position.set(side * x, y, z); q.scale.setScalar(s); o.add(q); }
     shell.add(o); return o;
   });
-  u.wheels = WHEELS.map(([x, z]) => { const o = add(W.g, W.m, true, g); o.position.set(x, 0.31, z); o.rotation.order = 'YXZ'; return o; });
-  if (learner) school(shell, B);
+  u.wheels = wheelsOf(kind).map(([x, z]) => { const o = add(W.g, W.m, true, g); o.position.set(x, 0.31, z); o.rotation.order = 'YXZ'; return o; });
+  if (learner) school(shell, B, new THREE.Color(color).getHSL({}).l < 0.3); u.hood = B.hood;
   lights(g, {}); return g;
 }
 // A driving school car: roof sign, green L plate and lettering on the doors.
-function school(to, B) {
+function taxi(car) { // a Spanish town taxi: white, with a lit sign on the roof
+  const to = car.userData.shell, m = made.taxi ??= (() => { const t = tex(256, 80, (c) => { c.fillStyle = '#f4f4ef'; c.fillRect(0, 0, 256, 80); c.fillStyle = '#15171a'; c.font = 'bold 58px Bahnschrift, sans-serif'; c.textAlign = 'center'; c.fillText('TAXI', 104, 61); c.fillStyle = '#1fd06a'; c.fillRect(196, 14, 46, 52); }); return new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.35, roughness: 0.5 }); })(), side = made.taxiSide ??= new THREE.MeshStandardMaterial({ color: 0xf4f4ef, roughness: 0.5 });
+  const o = new THREE.Mesh(made.taxiG ??= new THREE.BoxGeometry(0.42, 0.14, 0.12), [side, side, side, side, m, m]); o.position.set(0, bodyOf('saloon').top + 0.075, -0.3); o.castShadow = true; to.add(o); return car;
+}
+function school(to, B, dark) {
   const T = (w, h, draw) => tex(w, h, draw), L_ = (c, x, y, s) => { c.fillStyle = '#0a7a3b'; c.fillRect(x, y, s, s); c.strokeStyle = '#fff'; c.lineWidth = s * 0.04; c.strokeRect(x + s * 0.05, y + s * 0.05, s * 0.9, s * 0.9); c.fillStyle = '#fff'; c.font = `bold ${s * 0.82}px Bahnschrift, sans-serif`; c.textAlign = 'center'; c.fillText('L', x + s * 0.5, y + s * 0.8); };
   const sign = new THREE.MeshStandardMaterial({ roughness: 0.4, map: T(1024, 256, (c) => { c.fillStyle = '#f6f6f2'; c.fillRect(0, 0, 1024, 256); c.fillStyle = '#0a7a3b'; c.fillRect(0, 214, 1024, 42); L_(c, 26, 22, 176); c.fillStyle = '#14171a'; c.textAlign = 'left'; c.font = 'bold 116px Bahnschrift, sans-serif'; c.fillText('AUTOESCUELA', 232, 152, 760); }) }), side = new THREE.MeshStandardMaterial({ color: 0xf6f6f2, roughness: 0.4 });
   const box = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.2, 0.13), [side, side, side, side, sign, sign]); box.position.set(0, B.top + 0.125, -0.42); box.castShadow = true; to.add(box);
   const foot = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.05, 0.1), trimM()); foot.position.set(0, B.top + 0.01, -0.42); to.add(foot);
-  const door = new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, map: T(1024, 192, (c) => { L_(c, 40, 14, 150); c.textAlign = 'left'; c.fillStyle = '#0a7a3b'; c.font = 'bold 96px Bahnschrift, sans-serif'; c.fillText('AUTOESCUELA', 224, 96, 700); c.fillStyle = '#25282b'; c.font = '62px Bahnschrift, sans-serif'; c.fillText('Villar del Toro', 226, 160); }) });
+  const door = new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, map: T(1024, 192, (c) => { L_(c, 40, 14, 150); c.textAlign = 'left'; c.fillStyle = dark ? '#fff' : '#0a7a3b'; c.font = 'bold 96px Bahnschrift, sans-serif'; c.fillText('AUTOESCUELA', 224, 96, 700); c.fillStyle = dark ? '#dfe5ea' : '#25282b'; c.font = '62px Bahnschrift, sans-serif'; c.fillText('Villar del Toro', 226, 160); }) });
   for (const f of B.flanks) { const o = new THREE.Mesh(f, door); o.receiveShadow = true; to.add(o); }
 }
 
@@ -265,14 +272,14 @@ export class TownView {
     const T = this.town, G = this.group, M = new THREE.Matrix4(), QQ = new THREE.Quaternion(), V = new THREE.Vector3(), C = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), tint = new THREE.Color();
     const inst = (geo, m, list, put, shadow = true) => { const o = new THREE.InstancedMesh(geo, m, big ? Math.min(list.length, 260) : list.length); if (!big) list.forEach((q, i) => put(q, i, o)); else { o.count = 0; o.frustumCulled = false; } o.castShadow = shadow; G.add(o); return o; };
     this.mats.carLamps = KINDS.flatMap((k) => [bodyOf(k).paint.tail, bodyOf(k).paint.nose]); const off = (m) => Object.assign(m.clone(), { emissiveIntensity: 0 }); // nobody is in a parked car
-    const at = (q, i, o) => { o.setMatrixAt(i, M.compose(V.set(q.x, 0, q.z), QQ.setFromAxisAngle(UP, q.psi), C.set(1, 1, 1))); }, W = wheelOf();
-    const col = (q, i, o) => { at(q, i, o); o.setColorAt(i, tint.setHex(CAR_TINTS[q.tint])); }, all = this.parked = T.parked.map((q, i) => ({ ...q, src: q, i, kind: kindOf(i * 5 + q.tint) }));
+    const at = (q, i, o) => { o.setMatrixAt(i, M.compose(V.set(q.x, 0, q.z), QQ.setFromAxisAngle(UP, q.psi), C.set(1, 1, 1))); };
+    const col = (q, i, o) => { at(q, i, o); o.setColorAt(i, tint.setHex(q.color)); }, all = this.parked = T.parked.map((q, i) => { const n = i * 5 + q.tint, kind = styleOf(n); return { ...q, src: q, i, kind, color: tintOf(n, kind) }; });
     const still = this.still, near = this.near, keep = (o, P, put) => { if (big) near.push({ P, r: 170, list: [[o, put]] }); else still.push({ o, P, put }); return o; }; this.woken = new Map();
     // lamps, plates and other small parts are only drawn on parked cars close to you
     for (const k of KINDS) { const P = all.filter((q) => q.kind === k), B = bodyOf(k); keep(inst(B.body, paint(0xffffff, B.tex), P, col), P, col); const plain = new THREE.MeshPhysicalMaterial({ roughness: 0.32, clearcoat: 1 }); keep(inst(B.mirrors, plain, P, col), P, col); if (B.spoiler) keep(inst(B.spoiler, plain, P, col), P, col); near.push({ P, list: [[B.handles, plain, col], [B.tail, off(B.paint.tail), at], [B.nose, off(B.paint.nose), at], [B.black, trimM(), at]].map(([g, m, put]) => { const o = inst(g, m, P, put, false); o.frustumCulled = false; return [o, put]; }) }); }
     const flat = (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q.x, 0.016, q.z), QQ.setFromAxisAngle(UP, q.psi), C.set(1, 1, 1))); keep(inst(shadeG, shadeM(), all, flat, false), all, flat);
-    const ws = all.flatMap((q) => WHEELS.map(([x, z]) => { const s = Math.sin(q.psi), c = Math.cos(q.psi); const a = [q.x + c * x + s * z, q.z - s * x + c * z, q.psi]; a.src = q.src; a.x = a[0]; a.z = a[1]; return a; }));
-    const roll = ([x, z, a], i, o) => o.setMatrixAt(i, M.compose(V.set(x, 0.31, z), QQ.setFromAxisAngle(UP, a), C.set(1, 1, 1))); keep(inst(W.g, W.m, ws, roll, false), ws, roll);
+    for (const k of KINDS) { const W = wheelOf(k), ws = all.filter((q) => q.kind === k).flatMap((q) => wheelsOf(k).map(([x, z]) => { const s = Math.sin(q.psi), c = Math.cos(q.psi); const a = [q.x + c * x + s * z, q.z - s * x + c * z, q.psi]; a.src = q.src; a.x = a[0]; a.z = a[1]; return a; }));
+    const roll = ([x, z, a], i, o) => o.setMatrixAt(i, M.compose(V.set(x, 0.31, z), QQ.setFromAxisAngle(UP, a), C.set(1, 1, 1))); keep(inst(W.g, W.m, ws, roll, false), ws, roll); }
   }
 
   marker() {
@@ -281,20 +288,12 @@ export class TownView {
   }
 
   movers() {
-    this.cars = []; this.people = [];
-    const skin = [0xe0ac85, 0xc58c64, 0x8d5a3b], cloth = [0x2f5d8a, 0xb23a3a, 0x3f7a4f, 0xd9a13b, 0x6b4a82, 0xe7e2d6];
-    for (let i = 0; i < 12; i++) {
-      const g = new THREE.Group(), add = (geo, c, x, y) => { const o = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 })); o.position.set(x, y, 0); o.castShadow = true; g.add(o); return o; };
-      add(new THREE.CapsuleGeometry(0.19, 0.42, 3, 8), cloth[i % 6], 0, 1.15); add(new THREE.SphereGeometry(0.13, 10, 8), skin[i % 3], 0, 1.62);
-      add(new THREE.SphereGeometry(0.137, 10, 7, 0, 6.3, 0, 1.5), [0x2a1d14, 0x5b3d24, 0x8d8a86, 0x15110e][i % 4], 0, 1.64); g.userData.arms = [-0.25, 0.25].map((x) => add(new THREE.CapsuleGeometry(0.05, 0.5, 2, 6).translate(0, -0.26, 0), cloth[i % 6], x, 1.4));
-      g.userData.legs = [-0.09, 0.09].map((x) => add(new THREE.CapsuleGeometry(0.075, 0.65, 2, 6).translate(0, -0.4, 0), 0x2b3038, x, 0.88));
-      g.visible = false; this.group.add(g); this.people.push(g);
-    }
+    this.cars = []; this.crowd = new Crowd(this.group);
   }
 
   // A parked car that gets hit stops being part of the scenery and becomes a model of its own.
   wake(src) {
-    let g = this.woken.get(src); if (g) return g; const q = this.parked.find((p) => p.src === src); g = makeHatch(CAR_TINTS[q.tint], false, q.kind); g.traverse((o) => { if (o.material && (o.material === bodyOf(q.kind).paint.tail || o.material === bodyOf(q.kind).paint.nose)) o.material = Object.assign(o.material.clone(), { emissiveIntensity: 0 }); });
+    let g = this.woken.get(src); if (g) return g; const q = this.parked.find((p) => p.src === src); g = makeHatch(q.color, false, q.kind); g.traverse((o) => { if (o.material && (o.material === bodyOf(q.kind).paint.tail || o.material === bodyOf(q.kind).paint.nose)) o.material = Object.assign(o.material.clone(), { emissiveIntensity: 0 }); });
     this.group.add(g); this.woken.set(src, g); this.nearT = 0; const zero = new THREE.Matrix4().makeScale(0, 0, 0);
     for (const { o, P } of this.still) { P.forEach((p, i) => { if (p.src === src) o.setMatrixAt(i, zero); }); o.instanceMatrix.needsUpdate = true; } return g;
   }
@@ -317,11 +316,11 @@ export class TownView {
     }
     for (const id in this.lamps) for (const a of [0, 1]) { const s = T.signal(T.nodes[id], a, TR.time), m = this.lamps[id][a]; m[0].emissiveIntensity = s === 'r' ? 2.4 : 0; m[1].emissiveIntensity = s === 'a' ? 2.2 : 0; m[2].emissiveIntensity = s === 'g' ? 1.8 : 0; }
     TR.cars.forEach((c, i) => {
-      const g = this.cars[i] ??= (() => { const h = makeHatch(CAR_TINTS[c.tint], false, kindOf(i)); this.group.add(h); return h; })(), u = g.userData;
+      c.fuel = i % 7 === 4 ? 0 : FUEL[styleOf(i)]; // which engine js/audio.js plays: 0 petrol, 1 diesel, none for electric
+      const g = this.cars[i] ??= (() => { const kind = i % 7 === 4 ? 'saloon' : styleOf(i), h = makeHatch(i % 7 === 4 ? 0xefefec : tintOf(i, kind), false, kind); if (i % 7 === 4) taxi(h); this.group.add(h); return h; })(), u = g.userData;
       g.position.set(c.x, 0, c.z); g.rotation.y = c.psi; lights(g, { brake: c.a < -0.6 || c.v < 0.1, left: (c.ind < 0 || c.hazard) && blink, right: (c.ind > 0 || c.hazard) && blink }); if (c.repaired) { c.repaired = false; repair(u.shell); } for (const w of u.wheels) w.rotation.x += c.v * dt / 0.31; u.pitch = (u.pitch || 0) + (-c.a * 0.006 - (u.pitch || 0)) * Math.min(1, dt * 6); u.shell.rotation.x = u.pitch;
     });
     this.cars.forEach((g, i) => { g.visible = i < TR.cars.length; });
-    const peds = TR.peds;
-    this.people.forEach((g, i) => { const p = peds[i]; g.visible = !!p; if (!p) return; g.position.set(p.x, p.on ? 0 : this.kerbH, p.z); g.rotation.y = p.psi; const s = p.wait ? 0 : Math.sin(p.t * 7) * 0.45; g.userData.legs[0].rotation.x = s; g.userData.legs[1].rotation.x = -s; g.userData.arms[0].rotation.x = -s * 0.8; g.userData.arms[1].rotation.x = s * 0.8; });
+    this.crowd.update(TR.peds, dt, this.kerbH);
   }
 }

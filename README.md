@@ -7,7 +7,7 @@ A 3D driving simulator that helps you learn to drive and prepare for the Spanish
 - **Driving test in Spain**: drive an automatic through a Spanish town while an examiner gives directions in Spanish and marks you with the DGT's fault list.
 - **Free drive in the city**: no examiner and no marks. Drive the practice town, or the real streets of the centre of **Castellón de la Plana** or **Valencia**. Traffic can be empty, quiet, normal or busy, and a satnav can guide you.
 
-Both use the same driving school car, with the gentle pull of a small petrol car, and both let you pick the time of day and the weather.
+Both let you pick the car, the time of day and the weather.
 
 Runs in Chrome or Edge with no install. The copy on your PC also works without internet.
 
@@ -54,6 +54,17 @@ The home screen starts on the mode you played last. Resuming while the car is mo
 **Cameras:** cockpit, bonnet, bumper, chase, far chase, top-down (good for parking), side and rear. The game remembers your choice. The outside cameras move closer to the car instead of going into a building.
 
 **Graphics** (Settings): choose *Fast* if it stutters.
+
+## Cars
+
+Pick one under *Car* before a test or a free drive. All four are driving school cars and work with the same controls.
+
+- **Petrol hatchback** (the default): small and light, needs revs to pick up speed.
+- **Diesel SUV:** heavier and taller, strong from low revs, with a knocking idle and a turbo.
+- **Hybrid saloon:** pulls away silently on its battery; the petrol engine starts by itself when you ask for more. No gear changes.
+- **Electric:** silent when stopped, then a hum and a rising motor whine. It slows down clearly when you lift off the throttle.
+
+The hybrid and the electric car are always automatic. Flat out, all four take about 5 seconds to reach 50 km/h.
 
 ## Time of day and weather
 
@@ -115,7 +126,7 @@ Browsers have no standard force feedback for wheels. The setup screen can send L
 ## Files
 
 - `js/input.js` wheel and keyboard, `js/setup.js` setup screen, `js/ffb.js` force feedback
-- `js/specs.js` how the car drives
+- `js/specs.js` the four cars and how they drive, `js/engine.js` engine sounds, `js/people.js` pedestrians
 - `js/physics.js` car, `js/world.js` graphics, `js/audio.js` sound, `js/main.js` game loop
 - `js/town.js` streets and rules, `js/traffic.js` cars and pedestrians, `js/exam.js` the examiner and fault list, `js/free.js` free drive, `js/townview.js` town graphics, `js/weather.js` time of day, rain, fog and lamps, `js/looks.js` sky, reflections, textures, cars and trees, `js/voice.js` Spanish voice
 - `js/city.js` and `js/cityview.js` real cities, `js/gps.js` satnav, `js/crash.js` and `js/damage.js` collisions and dents, `cities/` map data

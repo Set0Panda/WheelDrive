@@ -104,6 +104,7 @@
   <h1>Free drive</h1>
   <p>No examiner and no marks.</p>
   <div class="opts">
+    <label>Car <select id="fCar"></select></label>
     <label>Where <select id="fCity"></select></label>
     <label>Time <select id="fTime" data-scene="time"><option value="day">Day</option><option value="dusk">Sunset</option><option value="night">Night</option><option value="random">Surprise me</option></select></label>
     <label>Weather <select id="fSky" data-scene="sky"><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="rain">Rain: slippery roads</option><option value="snow">Snow: very slippery</option><option value="fog">Fog</option><option value="random">Surprise me</option></select></label>
@@ -112,6 +113,7 @@
     <label>Satnav <select id="fDest"></select></label>
     <label class="chk"><input type="checkbox" id="fVoice"> Satnav speaks Spanish</label>
   </div>
+  <p class="carNote"></p>
   <p class="lampKeys"></p>
   <div class="btns"><button class="primary" id="fGo">Drive</button><button id="fBack">Back</button></div>
   <p class="note" id="fNote"></p>
@@ -123,6 +125,7 @@
   <p>You drive an automatic through a Spanish town. The examiner tells you where to go; everything else is up to you, as on the real test.</p>
   <div class="opts">
     <label>Session <select id="tMode"><option value="practice">Practice: tells you each mistake</option><option value="exam">Exam: no help, report at the end</option><optgroup label="Short lessons" id="tLessons"></optgroup></select></label>
+    <label>Car <select id="tCar"></select></label>
     <label id="tMinRow">Length <select id="tMin"><option value="4">Short, about 5 minutes</option><option value="10">Medium, about 11 minutes</option><option value="25">Full, 25 minutes like the real one</option></select></label>
     <label>Time <select id="tTime" data-scene="time"><option value="day">Day</option><option value="dusk">Sunset</option><option value="night">Night</option><option value="random">Surprise me</option></select></label>
     <label>Weather <select id="tSky" data-scene="sky"><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="rain">Rain: slippery roads</option><option value="snow">Snow: very slippery</option><option value="fog">Fog</option><option value="random">Surprise me</option></select></label>
@@ -133,6 +136,7 @@
     <label class="chk"><input type="checkbox" id="tMap"> Show a satnav map (practice only)</label>
   </div>
   <p id="tNote" hidden></p>
+  <p class="carNote"></p>
   <p id="tKeys"></p>
   <p class="lampKeys"></p>
   <div class="btns"><button class="primary" id="tGo">Start</button><button id="tWeak" hidden></button><button id="tBack">Back</button></div>

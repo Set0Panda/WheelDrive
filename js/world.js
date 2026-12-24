@@ -1,6 +1,7 @@
 // The scene, the car seen from inside and out, and the cameras.
 import * as THREE from '../vendor/three.module.js';
 import { clamp } from './input.js';
+import { SPECS } from './specs.js';
 import { lights, makeHatch } from './townview.js';
 import { Post, environment, leather as grain, skyMaterial } from './looks.js';
 import { Weather } from './weather.js';
@@ -48,9 +49,9 @@ export class World {
   }
 
   // The driving school car from outside.
-  setCar() {
-    this.cars.school = makeHatch(0xe9e9e6, true);
-    this.hatch = this.cars.school; this.car.add(this.hatch); this.paint.color.set(0xe9e9e6);
+  setCar(id = 'petrol') {
+    const S = SPECS[id]; if (this.hatch) { repair(this.hatch.userData.shell); this.car.remove(this.hatch); }
+    this.hatch = this.cars[id] ??= makeHatch(S.color, true, S.body); this.car.add(this.hatch); this.paint.color.set(S.color); this.charge ??= 0.82;
   }
 
   // A blow from js/crash.js: dents, bits on the road, and sound left to the caller.
@@ -58,10 +59,10 @@ export class World {
     const n = e.v > 2.2 ? Math.min(26, Math.round(e.v * 2.6)) : 0; if (n) this.debris.burst(e.x, e.z, e.nx, e.nz, e.v, n);
     for (const [who, k] of [[e.a, 1], [e.b, -1]]) {
       if (!who) continue; const nx = -e.nx * k, nz = -e.nz * k; if (who !== car) { this.town.damage(who, e, nx, nz); continue; }
-      const dx = e.x - car.x, dz = e.z - car.z, s = Math.sin(car.psi), c = Math.cos(car.psi); dent(this.cars.school.userData.shell, dx * c - dz * s, dx * s + dz * c, -(nx * c - nz * s), -(nx * s + nz * c), Math.min(0.26, (e.v - 1.2) * 0.03));
+      const dx = e.x - car.x, dz = e.z - car.z, s = Math.sin(car.psi), c = Math.cos(car.psi); dent(this.hatch.userData.shell, dx * c - dz * s, dx * s + dz * c, -(nx * c - nz * s), -(nx * s + nz * c), Math.min(0.26, (e.v - 1.2) * 0.03));
     }
   }
-  mend() { if (this.cars.school) repair(this.cars.school.userData.shell); this.town?.settle(); this.debris.clear(); }
+  mend() { if (this.hatch) repair(this.hatch.userData.shell); this.town?.settle(); this.debris.clear(); }
 
   setPlace(town, sky = { time: 'day', sky: 'clear' }) { // which town or city to show
     if (town && this.town !== town) { if (this.town) this.town.group.visible = false; this.town = town; if (!town.group.parent) this.scene.add(town.group); this.weather.town(town); this.weather.now = null; }
@@ -167,7 +168,10 @@ export class World {
   drawGauge(car, { units, auto, hold, beams }) {
     const g = this.gauge.getContext('2d'), f = clamp(car.rpm / car.spec.redline, 0, 1), sel = hold ? 'P' : car.gear < 0 ? 'R' : 'D';
     g.fillStyle = '#0b0d0f'; g.fillRect(0, 0, 256, 128);
-    for (let i = 0; i < 18; i++) { g.fillStyle = i / 18 < f ? (i > 15 ? '#ff4530' : i > 12 ? '#f4c81d' : '#e9e7df') : '#24292d'; g.fillRect(39 + i * 10, 8, 7, 14); }
+    const M = car.spec.motor; if (M) { // power to the right of the mark, energy going back into the battery to the left
+      const k = car.load || 0; g.fillStyle = '#24292d'; g.fillRect(39, 8, 178, 14); g.fillStyle = k < 0 ? '#3be07a' : '#8fc7ff'; if (k < 0) g.fillRect(84 + 45 * Math.max(-1, k * 2), 8, -45 * Math.max(-1, k * 2), 14); else g.fillRect(84, 8, 133 * Math.min(1, k), 14); g.fillStyle = '#f4f2ec'; g.fillRect(83, 5, 2, 20);
+      g.font = '17px Bahnschrift, sans-serif'; g.textAlign = 'right'; g.fillStyle = car.spec.sound && !car.running || !car.spec.sound ? '#3be07a' : '#9aa3a8'; g.fillText(car.spec.sound ? (car.running ? 'petrol' : 'EV') : `${Math.round(this.charge * 100)} %`, 246, 112);
+    } else for (let i = 0; i < 18; i++) { g.fillStyle = i / 18 < f ? (i > 15 ? '#ff4530' : i > 12 ? '#f4c81d' : '#e9e7df') : '#24292d'; g.fillRect(39 + i * 10, 8, 7, 14); }
     for (const [k, lit] of [[0, this.arrows[0].visible], [1, this.arrows[1].visible]]) { const x = k ? 250 : 6, d = k ? -1 : 1; g.fillStyle = lit ? '#3be07a' : '#1c2422'; g.beginPath(); g.moveTo(x, 15); g.lineTo(x + d * 16, 2); g.lineTo(x + d * 16, 28); g.fill(); }
     g.fillStyle = '#f4f2ec'; g.textBaseline = 'alphabetic'; g.font = 'bold 60px Bahnschrift, sans-serif'; g.textAlign = 'left';
     g.fillText(auto ? sel : car.gear < 0 ? 'R' : car.gear || 'N', 22, 80);
@@ -192,7 +196,7 @@ export class World {
     c.rotation.set(-Math.atan(loc.grade * Math.cos(rel)), car.psi, Math.atan(loc.grade * Math.sin(rel)));
     this.body.rotation.set(car.pitch, 0, car.roll);
     this.swheel.rotation.z = ctl.wheelDeg * Math.PI / 180;
-    const braking = ctl.brake > 0.03;
+    const braking = ctl.brake > 0.03; if (car.spec.motor && !car.spec.sound) this.charge = Math.max(0.05, this.charge - (car.load || 0) * car.spec.power * dt / 1.8e8); // a 50 kWh battery
 
     const mode = opt.show == null ? this.mode : -1, U = this.hatch.userData, chase = mode !== 1, blink = opt.blink, ind = opt.ind || 0, hz = opt.hazard;
     this.body.visible = !chase; this.hatch.visible = chase;
@@ -230,7 +234,7 @@ export class World {
       const k = (ctl.look || 0) > 0 ? -1 : 1, l = reach(cs * k, -sn * k, 4.7, 0.9, true) * k, up = Math.max(0, 1 - Math.abs(l) / 4) * 3; cam.position.set(car.x + cs * l + sn * 0.6, car.y + 1.5 + up, car.z - sn * l + cs * 0.6);
       cam.lookAt(car.x + sn * 0.6, car.y + 0.6, car.z + cs * 0.6); this.fov = 62;
     } else {
-      const off = { 1: [0.36, 1.14, -0.22], 2: [0, 1.02, 0.75], 4: [0, 0.55, 2.3], 7: [0, 0.95, -2.35] }[this.mode], back = this.mode === 7 ? Math.PI : 0;
+      const off = { 1: [0.36, 1.14, -0.22], 2: [0, U.hood[0] + 0.13, U.hood[1] - 0.02], 4: [0, 0.55, 2.3], 7: [0, 0.95, -2.35] }[this.mode], back = this.mode === 7 ? Math.PI : 0;
       const pos = new THREE.Vector3(off[0] + clamp(car.ay, -16, 16) * 0.0016 + jx * 0.6, off[1] + jy * 0.6, off[2] - clamp(car.ax, -14, 12) * 0.0025);
       c.updateMatrixWorld(true);
       cam.position.copy(this.body.localToWorld(pos));

@@ -11,11 +11,11 @@ const tyre = (slip, b) => Math.sin(1.4 * Math.atan(b * slip));
 export class Car {
   constructor(track) { this.track = track; this.wheelbase = L; this.spec = SPECS.road; this.reset(0); }
 
-  reset(s) {
-    const p = this.track.at(s);
+  reset(s, here = false) { // here: a fresh car in the same place
+    const p = here ? this : this.track.at(s);
     Object.assign(this, { x: p.x, z: p.z, y: p.y, psi: p.psi, vx: 0, vy: 0, r: 0, ax: 0, ay: 0,
       gear: 1, rpm: this.spec.idle, shiftT: 0, sinceShift: 1, steer: 0, slipF: 0, slipR: 0, skid: 0, grass: 0, kerb: 0,
-      impact: 0, gas: 0, align: 0, wheelSpin: 0, pitch: 0, roll: 0, wrongWay: false });
+      impact: 0, gas: 0, load: 0, running: this.spec.motor && this.spec.sound ? false : undefined, runT: 0, align: 0, wheelSpin: 0, pitch: 0, roll: 0, wrongWay: false });
     this.loc = this.track.locate(this.x, this.z);
     this.s = this.loc.s;
   }
@@ -23,7 +23,7 @@ export class Car {
   get speed() { return Math.hypot(this.vx, this.vy); }
 
   // Gear ratio to the wheels; 0 in neutral.
-  ratio(g) { const S = this.spec; return g ? S.gears[g < 0 ? 0 : g] * S.final : 0; }
+  ratio(g) { const S = this.spec; return g ? S.gears[g < 0 ? 0 : Math.min(g, this.top)] * S.final : 0; }
   get top() { return this.spec.gears.length - 1; }
 
   shift(dir, mode) {
@@ -45,17 +45,22 @@ export class Car {
     const at = (g) => Math.abs(this.vx) / RW * this.ratio(g) * RPM, k = this.spec.redline / 7400;
     const rpm = at(this.gear);
     let g = this.gear;
-    if (g < this.top && rpm > (calm ? 2700 + thr * 3300 : (4600 + thr * 2400) * k) && Math.abs(this.slipR) < 0.2) g++;
-    else if (g > 1 && rpm < (calm ? 1250 + thr * 1500 : (brk > 0.2 ? 3400 : 1900 + thr * 2000) * k) && at(g - 1) < 6300 * k) g--;
+    if (g < this.top && rpm > (calm ? this.spec.up[0] + thr * this.spec.up[1] : (4600 + thr * 2400) * k) && Math.abs(this.slipR) < 0.2) g++;
+    else if (g > 1 && rpm < (calm ? this.spec.down[0] + thr * this.spec.down[1] : (brk > 0.2 ? 3400 : 1900 + thr * 2000) * k) && at(g - 1) < 6300 * k) g--;
     if (g !== this.gear) { this.gear = g; this.shiftT = this.spec.shift; this.sinceShift = 0; }
   }
 
+  // One bad number would spread to everything that reads the car, so a step that produces one is undone and the car stopped.
   step(dt, c, opt) {
+    const { x, z, psi, gear } = this, was = [x, z, psi, gear, this.vx, this.vy, this.r, this.steer, this.rpm, this.load].map(String); this.move(dt, c, opt); if (Number.isFinite(this.x + this.z + this.psi + this.vx + this.vy + this.r + this.steer + this.rpm + this.load)) return;
+    console.error('The car had an impossible value and was stopped.', JSON.stringify([was, c, [this.x, this.z, this.vx, this.vy, this.r, this.steer, this.rpm, this.load].map(String), this.spec.name])); this.reset(0, true); Object.assign(this, { x, z, psi, gear: Math.min(gear, 1) });
+  }
+  move(dt, c, opt) {
     const t = this.track, loc = this.loc, S = this.spec, M = S.mass, IZ = M * 1.55, IDLE = S.idle, REDLINE = S.redline;
     let { throttle: thr, brake: brk } = c;
 
     // A long-travel pedal: most of the movement gives gentle power, and the engine takes a moment to answer.
-    if (opt.calm) { const want = thr ** 1.3; this.gas = want < this.gas ? Math.max(want, this.gas - dt * 6) : Math.min(want, (this.gas || 0) + dt * 1.6); thr = this.gas; }
+    if (opt.calm) { const want = thr ** 1.3; this.gas = want < this.gas ? Math.max(want, this.gas - dt * 6) : Math.min(want, (this.gas || 0) + dt * S.quick); thr = this.gas; }
 
     // ---- gearbox
     if (opt.gearbox === 'auto') {
@@ -100,21 +105,29 @@ export class Car {
     const geared = this.gear !== 0 && this.shiftT === 0;
     const ratio = this.ratio(this.gear) * Math.sign(this.gear || 1);
     const wheelRpm = Math.abs(vx / RW * ratio * RPM);
-    let drive = 0;
-    if (geared && clutch > 0.05) {
+    let drive = 0, tqNow = 0;
+    // An automatic creeps at walking pace as soon as the brake is let go (a setting can turn it off).
+    const creep = () => (opt.calm && opt.creep !== false && opt.gearbox === 'auto' && !c.handbrake && vx * Math.sign(ratio) < 1.7 ? Math.sign(ratio) * clamp((1.7 - vx * Math.sign(ratio)) * 1500 * M / 1260, 0, 1300 * M / 1260) * clamp(1 - brk / 0.08, 0, 1) : 0);
+    if (S.motor) { // one gear and no clutch: full pull from standstill, then limited by power; lifting off feeds the battery
+      const turn = wheelRpm / RPM, most = Math.min(S.torque, S.power / Math.max(turn, 1)) * (wheelRpm > (S.spin ?? S.redline) || this.gear < 0 && av > 7 ? 0 : 1); let tq = most * thr;
+      if (thr < 0.05) tq = -M * S.regen * RW / Math.abs(ratio) * clamp((av - 2.2) / 4, 0, 1) * (1 - thr / 0.05);
+      drive = tq * Math.abs(ratio) / RW * (tq < 0 ? dir : Math.sign(ratio)) + creep(); tqNow = tq / S.torque; if (tq > 0) tqNow = thr * most / Math.min(S.torque, S.power / Math.max(turn, 1));
+      if (S.sound) { // hybrid: the petrol engine joins in for hard work and higher speeds, and stays on for a few seconds
+        const need = thr > 0.42 || av > 15.5 && thr > 0.12; this.runT = need ? 2.5 : Math.max(0, this.runT - dt); this.running = this.runT > 0;
+        const want = this.running ? S.idle + 250 + thr * 2700 + av * 22 : 0; this.rpm += (want - this.rpm) * Math.min(1, dt * (want ? 3.5 : 5));
+      } else this.rpm = wheelRpm;
+    } else if (geared && clutch > 0.05) {
       const slipping = IDLE + thr * 2600 * REDLINE / 7400; // the clutch slips while pulling away
       const want = Math.max(wheelRpm, slipping);
       this.rpm += (want - this.rpm) * Math.min(1, dt * 22 * clutch);
       let tq = wheelRpm >= REDLINE ? 0 : S.torque * Math.max(0.15, 1 - ((this.rpm - S.peak) / S.width) ** 2) * thr * (opt.power ?? 1);
       if (thr < 0.05 && av > 1) tq -= (25 + 65 * Math.min(1.6, wheelRpm / REDLINE)) * (opt.calm ? 0.55 * clamp((av - 2) / 3, 0, 1) : 1);
-      drive = tq * Math.abs(ratio) * 0.88 / RW * clutch * (tq < 0 ? dir : Math.sign(ratio));
-      // An automatic creeps at walking pace as soon as the brake is let go (a setting can turn it off).
-      if (opt.calm && opt.creep !== false && opt.gearbox === 'auto' && !c.handbrake && vx * Math.sign(ratio) < 1.7) drive += Math.sign(ratio) * clamp((1.7 - vx * Math.sign(ratio)) * 1500, 0, 1300) * clamp(1 - brk / 0.08, 0, 1);
+      drive = tq * Math.abs(ratio) * 0.88 / RW * clutch * (tq < 0 ? dir : Math.sign(ratio)) + creep(); tqNow = thr;
     } else {
       const want = this.shiftT > 0 ? Math.max(IDLE, wheelRpm || this.rpm) : IDLE + thr * (REDLINE - IDLE);
       this.rpm += (want - this.rpm) * Math.min(1, dt * (want > this.rpm ? 7 : 3.5));
     }
-    this.rpm = clamp(this.rpm, IDLE * 0.9, REDLINE + 250);
+    if (!S.motor) this.rpm = clamp(this.rpm, IDLE * 0.9, REDLINE + 250); this.load += (tqNow - this.load) * Math.min(1, dt * 14);
 
     // ---- brakes and drive, limited by grip
     let bf = brk * S.brake * 0.68, br = brk * S.brake * 0.32;
@@ -159,7 +172,7 @@ export class Car {
       this.vy += (rk * B - this.vy) * k;
     }
     // Brakes and rolling resistance stop the car; they never push it backwards.
-    const pushing = Math.abs(drive) > 300;
+    const pushing = Math.abs(drive) > 300 && !(S.motor && av > 0.5 && thr < 0.05 && drive * dir < 0);
     if (!pushing && (brk > 0.02 || c.handbrake || thr < 0.03) && (Math.abs(this.vx) < 0.25 || (brk > 0.02 && vx * this.vx < 0))) {
       this.vx = 0; this.vy *= 0.9; this.r *= 0.9; ax = 0;
     }

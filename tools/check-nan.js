@@ -1,0 +1,5 @@
+// A bad number in the car must stop it, not spread or freeze the game. await import('/tools/check-nan.js'); checkNaN()
+await import('/tools/simulate.js'); const W = window.wheeldrive;
+window.checkNaN = () => { const out = {}, real = console.error; for (const k of ['vx', 'vy', 'r', 'steer', 'rpm', 'load', 'gear']) for (const bad of [NaN, Infinity]) { if (k === 'gear' && bad !== bad) continue; let said = 0; console.error = () => said++; W.startFree(); sim.rest(); sim.tick(30); W.car[k] = k === 'gear' ? 5 : bad; sim.tick(30); const c = W.car, ok = [c.x, c.z, c.psi, c.vx, c.rpm, c.load].every(Number.isFinite); out[`${k} ${bad}`] = ok ? 'ok' : 'NOT FINITE'; } W.startFree(); sim.rest(); sim.tick(30);
+  for (const i of [0, 2, 5]) { const v = sim.fake.axes[i]; sim.fake.axes[i] = NaN; sim.tick(20); const s = W.input.state; out[`axis ${i} sends rubbish`] = [s.steer, s.throttle, s.brake, W.car.x, W.car.vx].every(Number.isFinite) && s.throttle < 0.1 && Math.abs(s.steer) < 0.1 ? 'ok' : 'FAILED'; sim.fake.axes[i] = v; sim.tick(5); }
+  console.error = real; return out; };

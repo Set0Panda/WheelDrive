@@ -18,7 +18,7 @@ window.checkWheel = () => {
   f.id = old; sim.tick(5);
   sim.plug(false); sim.tick(60); I.pressed.add('pause'); W.tick(1 / 60, 0); sim.tick(60); ok('can go on with the keyboard', W.mode === 'drive' && I.state.keyboard); sim.plug(true); sim.tick(5);
   start(); gas(1); sim.tick(3); gas(0); sim.tick(10); ok('a spike on the throttle is ignored', !I.state.gasStuck && W.car.speed < 2.2 && I.jumps.throttle > 0);
-  gas(1); sim.tick(30); ok('one sudden stomp is not cut', !I.state.gasStuck && I.state.throttle === 1); ramp(gas, 1, 0); I.badGas = true;
+  I.badGas = false; I.jumps.throttle = 0; gas(1); sim.tick(30); ok('one sudden stomp is not cut', !I.state.gasStuck && I.state.throttle === 1); ramp(gas, 1, 0); I.badGas = true;
   gas(1); sim.tick(30); ok('on a pedal known to stick, a jump to full is cut', I.state.gasStuck && I.state.throttle === 0 && /stuck/.test($('msg').textContent));
   ramp(clutch, 0, 0.6); sim.tick(60); ok('clutch pedal takes over', I.spare && I.state.throttle > 0.5 && W.car.speed > 2 && I.state.clutch === 0);
   ramp(brake, 0, 0.7); ok('brake beats the throttle', I.state.throttle === 0); sim.tick(150); ok('and stops the car', W.car.speed < 0.3); ramp(brake, 0.7, 0); ramp(clutch, 0.6, 0);

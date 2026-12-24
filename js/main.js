@@ -1,7 +1,7 @@
 import { Input, buttonName, isG29 } from './input.js';
 import { Car } from './physics.js';
 import { World, CAMS } from './world.js';
-import { Sound } from './audio.js';
+import { Sound, prepare } from './audio.js';
 import { ForceFeedback } from './ffb.js';
 import { Setup } from './setup.js';
 import { Town } from './town.js';
@@ -14,19 +14,21 @@ import { Exam, FAULTS, LESSONS, lessonFor, verdict } from './exam.js';
 import { GRIP, needs, settle } from './weather.js';
 import { Gps, ICON, PLACES } from './gps.js';
 import { Crash } from './crash.js';
+import { SPECS } from './specs.js';
 import { speak, hush, hasSpanish } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
 const input = new Input();
 const S = input.settings, sound = new Sound(), ffb = new ForceFeedback(input.settings.ffb), setup = new Setup(input, ffb);
 S.test = { mode: 'practice', min: '4', en: true, voice: true, hints: true, map: true, ...S.test };
-S.dest ??= 'none'; S.gpsVoice ??= true;
+S.car = SPECS[S.car] && S.car !== 'road' ? S.car : 'petrol'; S.dest ??= 'none'; S.gpsVoice ??= true;
 let town = new Town(), roads = town.asTrack(), traffic = new Traffic(town), gps = new Gps(town), crash = new Crash(town, traffic), here = 'town'; // whichever place is in use
 const exam = new Exam(town, traffic), car = new Car(roads); let free = new FreeDrive(town, traffic, exam);
 const CITIES = { castellon: 'Castellón de la Plana', valencia: 'Valencia' }, realms = { town: { town, roads, traffic, gps, crash, free, view: null } };
 S.city = CITIES[S.city] ? S.city : 'town';
 const HIST = 'wheeldrive.tests.v1', LESS = 'wheeldrive.lessons.v1';
 let game = null, faultT = 0; // game: null, 'test' or 'free'
+const gears = () => (car.spec.motor ? 'auto' : S.gearbox); // electric and hybrid cars have no gears to change
 const inTown = () => game === 'test' || game === 'free';
 const STEP = 1 / 240;
 S.scene = { time: 'day', sky: 'clear', lamps: 'auto', ...S.scene };
@@ -120,7 +122,7 @@ const KEYS = { shiftUp: 'E', shiftDown: 'Q', handbrake: 'Space', indLeft: 'Z', i
 const leaveP = () => `You are in P. Hold the brake, then ${/paddle/.test(button('shiftUp')) ? 'pull the' : 'press'} ${button('shiftUp')} for D.`;
 function showHud() {
   const t = game === 'test';
-  $('mapBox').hidden = t && (S.test.mode === 'exam' || !S.test.map); $('where').hidden = $('xBar').hidden = false; street = null; $('hud').classList.toggle('testing', t); $('exam').hidden = !t && !(game === 'free' && gps.next); $('xHint').hidden = !t; $('xTime').hidden = $('xCount').hidden = !t; $('xLimit').hidden = false; $('xHint').textContent = ''; $('prnd').hidden = !inTown() || S.gearbox !== 'auto'; $('xFault').hidden = true;
+  $('mapBox').hidden = t && (S.test.mode === 'exam' || !S.test.map); $('where').hidden = $('xBar').hidden = false; street = null; $('hud').classList.toggle('testing', t); $('exam').hidden = !t && !(game === 'free' && gps.next); $('xHint').hidden = !t; $('xTime').hidden = $('xCount').hidden = !t; $('xLimit').hidden = false; $('xHint').textContent = ''; $('prnd').hidden = !inTown() || gears() !== 'auto'; $('xFault').hidden = true;
 }
 // ---- time of day and weather, for the test and free drive
 function conditions() { // dark, wet or foggy: automatic lights and wipers start on, otherwise that is up to the driver
@@ -147,7 +149,7 @@ function startFree() {
   }
   useRealm(S.city); fillDest();
   S.last = 'free'; input.save(); game = 'free'; conditions(); shown = null; lostT = 0; place(); traffic.count = +S.traffic;
-  mend(); free.start(car); putCar(free.safe); traffic.reset(car); gps.go(S.dest, car); world.snapCamera(); acc = 0; showHud(); resume(); say(WARN[scene.sky] || 'Drive wherever you like.', 4); if (S.gearbox === 'auto') say(`${WARN[scene.sky] || 'Drive wherever you like.'} ${leaveP()}`, 6);
+  mend(); free.start(car); putCar(free.safe); traffic.reset(car); gps.go(S.dest, car); world.snapCamera(); acc = 0; showHud(); resume(); say(WARN[scene.sky] || 'Drive wherever you like.', 4); if (gears() === 'auto') say(`${WARN[scene.sky] || 'Drive wherever you like.'} ${leaveP()}`, 6);
 }
 exam.onSay = (es, en, icon) => {
   $('xEs').textContent = es; $('xEn').textContent = S.test.en ? en : '';
@@ -184,7 +186,7 @@ function button(k) { return !input.pad ? KEYS[k] : input.profile.buttons[k] == n
 const keyNames = () => ({ ...(input.pad ? { lights: button('lights'), wipers: button('wipers'), left: button('indLeft'), right: button('indRight'), hand: button('handbrake'), up: button('shiftUp'), down: button('shiftDown') } : { lights: 'L', wipers: 'K', left: 'Z', right: 'X', hand: 'Space', up: 'E key', down: 'Q key' }), on: { lights: beams, wipers } });
 function openTest() {
   lampKeys();
-  const auto = S.gearbox === 'auto', p = input.pad && input.profile.buttons, n = button;
+  const auto = gears() === 'auto', p = input.pad && input.profile.buttons, n = button;
   $('tKeys').textContent = (p ? `Indicators: ${n('indLeft')} and ${n('indRight')}. Look left and right: ${n('lookLeft')} and ${n('lookRight')}. Handbrake: ${n('handbrake')}.` : 'Indicators: Z and X. Look left and right: F and G. Handbrake: Space.') + (auto ? ' To reverse, stop and use the left paddle (Q); right paddle (E) for forward.' : ' You have manual gears selected; choose Automatic in Settings if you cannot use them.');
   const h = history(), by = {}; h.forEach((x) => x.ids?.forEach((i) => { by[i] = (by[i] || 0) + 1; }));
   const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([i, c]) => `${FAULTS[i]?.[2]} (${c})`);
@@ -257,6 +259,10 @@ $('fCity').onchange = (e) => { S.city = e.target.value; S.dest = 'none'; input.s
 for (const id of ['fDest', 'mDest']) {
   $(id).onchange = (e) => { S.dest = $('fDest').value = $('mDest').value = e.target.value; input.save(); if (game === 'free') gps.go(S.dest, car); };
 }
+// ---- which car; shared by the test and free drive
+function setCar(id) { S.car = id; car.spec = SPECS[id]; car.reset(0, true); world.setCar(id); for (const e of ['fCar', 'tCar']) $(e).value = id; for (const e of document.querySelectorAll('.carNote')) e.textContent = SPECS[id].note; }
+for (const e of ['fCar', 'tCar']) { $(e).append(...Object.keys(SPECS).filter((k) => k !== 'road').map((k) => new Option(SPECS[k].name, k))); $(e).onchange = (v) => { setCar(v.target.value); input.save(); }; }
+setCar(S.car);
 $('fVoice').checked = S.gpsVoice; $('fVoice').onchange = (e) => { S.gpsVoice = e.target.checked; input.save(); };
 for (const e of scenes) e.onchange = () => { S.scene[e.dataset.scene] = e.value; input.save(); showScene(); };
 S.gfx ??= 'high'; $('oGfx').value = S.gfx; world.setQuality(S.gfx === 'high'); $('oGfx').onchange = (e) => { S.gfx = e.target.value; world.setQuality(S.gfx === 'high'); input.save(); };
@@ -281,17 +287,17 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && mod
 const map = $('map').getContext('2d');
 
 function hud(st) {
-  const f = Math.min(1, car.rpm / car.spec.redline);
+  const f = car.spec.motor ? Math.min(1, Math.abs(car.load)) : Math.min(1, car.rpm / car.spec.redline);
   const mph = S.units === 'mph' && game !== 'test'; // Spanish limits are in km/h, so the test always is
   $('speed').textContent = Math.round(car.speed * (mph ? 2.23694 : 3.6)); $('unit').textContent = mph ? 'mph' : 'km/h';
-  const auto = inTown() && S.gearbox === 'auto', sel = hold ? 'P' : car.gear < 0 ? 'R' : 'D';
+  const auto = inTown() && gears() === 'auto', sel = hold ? 'P' : car.gear < 0 ? 'R' : 'D';
   $('gear').textContent = auto ? sel : car.gear < 0 ? 'R' : car.gear || 'N';
   if (auto) for (const el of $('prnd').children) el.className = el.textContent === sel ? 'on' : '';
   $('aL').className = (hazard || exam.ind < 0) && blinkOn ? 'on' : ''; $('aR').className = (hazard || exam.ind > 0) && blinkOn ? 'on' : '';
   $('hud').classList.toggle('inside', world.mode === 1); // the dashboard already shows speed, gear and arrows
-  $('rpm').style.transform = `scaleX(${f})`; $('rpm').className = f > 0.92 ? 'hot' : '';
-  if (inTown()) $('gmode').textContent = { auto: 'Automatic', paddles: 'Paddles', h: 'H-pattern' }[S.gearbox] + (muted ? ', muted' : '');
-  else $('gmode').textContent = { auto: 'Automatic', paddles: 'Paddles', h: 'H-pattern' }[S.gearbox] + (S.aids ? '' : ', aids off') + (muted ? ', muted' : '');
+  $('rpm').style.transform = `scaleX(${f})`; $('rpm').className = !car.spec.motor && f > 0.92 ? 'hot' : car.spec.motor && car.load < 0 ? 'regen' : '';
+  if (inTown()) $('gmode').textContent = { auto: 'Automatic', paddles: 'Paddles', h: 'H-pattern' }[gears()] + (muted ? ', muted' : '');
+  else $('gmode').textContent = { auto: 'Automatic', paddles: 'Paddles', h: 'H-pattern' }[gears()] + (S.aids ? '' : ', aids off') + (muted ? ', muted' : '');
   $('iSteer').style.left = `${50 + st.steer * 48}%`;
   for (const [id, v] of [['iThr', st.throttle], ['iBrake', st.brake], ['iClutch', st.clutch]]) $(id).style.transform = `scaleY(${v})`;
   if (inTown()) {
@@ -321,7 +327,7 @@ function menuDevice() {
   else html = ['No wheel yet.', ' Press any button on it so the browser can see it, or use the keyboard.'];
   // A worn or loose pedal can report "fully pressed" with nobody touching it.
   if (!(pad && input.ready && input.pedal('throttle') > 0.95)) stuckAt = performance.now();
-  if (performance.now() - stuckAt > 4000) { html = ['Your throttle pedal reads as fully pressed.', ` If your foot is off it, tap it a few times and check its cable.${S.gearbox === 'auto' && input.profile.axes.clutch ? ' You can still drive: the clutch pedal works as the throttle.' : ''}`]; warn = true; }
+  if (performance.now() - stuckAt > 4000) { html = ['Your throttle pedal reads as fully pressed.', ` If your foot is off it, tap it a few times and check its cable.${gears() === 'auto' && input.profile.axes.clutch ? ' You can still drive: the clutch pedal works as the throttle.' : ''}`]; warn = true; }
   const t = html.join(''), help = pad && input.ready && input.profile.buttons.handbrake != null ? `On the wheel: ${isG29(pad.id) ? 'paddles or D-pad' : 'gear paddles or D-pad'} to move, ${button('handbrake')} to select, ${button('reset')} to go back.` : '';
   for (const el of document.querySelectorAll('#home .device, #menu .device')) if (el.textContent !== t) { const b = document.createElement('b'); b.textContent = html[0]; el.replaceChildren(b, html[1]); el.classList.toggle('warn', warn); }
   for (const el of document.querySelectorAll('.padhelp')) if (el.textContent !== help) el.textContent = help;
@@ -353,7 +359,7 @@ function tick(dt, now) {
     if (input.take('restart')) { if (game === 'test') { pause('Restart starts the test from the beginning.'); return st; } restart(); }
     if (wait > 0) { // everything holds still until the countdown ends
       wait -= dt; input.pressed.clear(); say(wait > 0 ? String(Math.ceil(wait)) : '', 0.3); hud(st);
-      sound.update(car, 0, 0, false); world.update(car, st, 0, view(st)); return st;
+      sound.update(car, 0, false); world.update(car, st, 0, view(st)); return st;
     }
     if (input.take('camera')) { world.cycle(1); setCam(); }
     if (input.take('cameraBack')) { world.cycle(-1); setCam(); }
@@ -364,8 +370,8 @@ function tick(dt, now) {
       if (!exam.exam || game !== 'test') { lostT = 0; world.snapCamera(); }
     }
     // Automatic: as in a real one, P only lets go while the brake is pressed; then the paddles choose D or R.
-    const auto = S.gearbox === 'auto', footOn = st.brake > 0.1; let locked = false;
-    for (const [n, d] of [['shiftUp', 1], ['shiftDown', -1]]) if (input.take(n)) { if (auto && hold) { if (footOn) { hold = false; car.shift(d, S.gearbox); } else locked = true; } else car.shift(d, S.gearbox); }
+    const auto = gears() === 'auto', footOn = st.brake > 0.1; let locked = false;
+    for (const [n, d] of [['shiftUp', 1], ['shiftDown', -1]]) if (input.take(n)) { if (auto && hold) { if (footOn) { hold = false; car.shift(d, gears()); } else locked = true; } else car.shift(d, gears()); }
     if (input.held.indLeft && input.held.indRight && (input.pressed.has('indLeft') || input.pressed.has('indRight')) || input.pressed.has('hazard')) { // both stalks together, or H
       for (const n of ['indLeft', 'indRight', 'hazard']) input.take(n); { hazard = !hazard; exam.ind = 0; }
     }
@@ -373,7 +379,7 @@ function tick(dt, now) {
     if (input.take('wipers') && inTown()) { wipers = !wipers; say(wipers ? 'Wipers on' : 'Wipers off', 1.2); }
     st.lights = beams; st.wipers = wipers;
     if (inTown()) { // the parking brake (P in an automatic) stays on when pressed at a standstill; with manual gears the throttle releases it
-      const hb = input.take('handbrake'); if (hb && car.speed < 1.5) { if (!hold) hold = true; else if (!auto || footOn) { hold = false; if (auto && car.gear < 1) car.shift(1, S.gearbox); } else locked = true; }
+      const hb = input.take('handbrake'); if (hb && car.speed < 1.5) { if (!hold) hold = true; else if (!auto || footOn) { hold = false; if (auto && car.gear < 1) car.shift(1, gears()); } else locked = true; }
       if (hold && st.throttle > 0.1) { if (auto) locked = true; else hold = false; }
       if (locked) say(leaveP(), 2);
       st.handbrake = car.speed < 1.5 ? +hold : st.handbrake;
@@ -384,11 +390,11 @@ function tick(dt, now) {
     } else bothT = 0;
     const kb = st.kbBrake || st.kbThrottle || !input.pad && !st.gap;
     if (st.spareNow) say('The clutch pedal is your throttle now. The throttle pedal works again too once it comes unstuck.', 4);
-    else if (st.gasStuck && !input.spare) say(`Your throttle pedal is stuck. Lift your foot and tap it${S.gearbox === 'auto' && input.profile?.axes.clutch ? ', or press the clutch pedal to use that instead.' : '. Still stuck? Open Wheel setup.'}`, 0.3);
-    if (S.gearbox === 'auto') st.clutch = 0; // automatic needs only throttle and brake
-    if (S.gearbox === 'h' && !st.hGear && st.throttle > 0.3 && car.speed < 1) say('In neutral. Pick a gear, or choose Automatic in Settings.', 0.5);
+    else if (st.gasStuck && !input.spare) say(`Your throttle pedal is stuck. Lift your foot and tap it${gears() === 'auto' && input.profile?.axes.clutch ? ', or press the clutch pedal to use that instead.' : '. Still stuck? Open Wheel setup.'}`, 0.3);
+    if (gears() === 'auto') st.clutch = 0; // automatic needs only throttle and brake
+    if (gears() === 'h' && !st.hGear && st.throttle > 0.3 && car.speed < 1) say('In neutral. Pick a gear, or choose Automatic in Settings.', 0.5);
     const c = { ...st, keyReverse: kb ? st.kbBrake : undefined, keyForward: st.kbThrottle }; if (hold && auto) c.throttle = 0; // in P the engine is not connected to the wheels
-    const opt = inTown() ? { ...S, aids: true, calm: true, wet: GRIP[scene.sky] } : S;
+    const opt = inTown() ? { ...S, gearbox: gears(), aids: true, calm: true, wet: GRIP[scene.sky] } : S;
     acc = Math.min(acc + dt, 0.1);
     while (acc >= STEP) {
       acc -= STEP; car.step(STEP, c, opt);
@@ -409,13 +415,13 @@ function tick(dt, now) {
     input.pressed.clear();
   }
   sound.rain = inTown() && scene.sky === 'rain';
-  sound.update(car, st.throttle, muted ? 0 : S.volume, mode === 'drive');
+  sound.update(car, muted ? 0 : S.volume, mode === 'drive', { inside: world.mode === 1, cars: traffic.cars });
   if (world.town) { const p = world.town.pin; p.visible = game === 'free' && !!gps.dest && !(gps.pause > 0); if (p.visible) p.position.set(gps.dest.x, 0, gps.dest.z); }
   world.update(car, st, mode === 'drive' ? dt : 0, view(st));
   return st;
 }
 function view(st) {
-  return { crash, units: game === 'test' ? 'kmh' : S.units, ind: exam.ind || 0, show: shown, blink: blinkOn, hazard, hold, auto: S.gearbox === 'auto', beams, wipers };
+  return { crash, units: game === 'test' ? 'kmh' : S.units, ind: exam.ind || 0, show: shown, blink: blinkOn, hazard, hold, auto: gears() === 'auto', beams, wipers };
 }
 
 let prev = performance.now(), oops = '';
@@ -426,7 +432,7 @@ function frame(now) {
   const dt = Math.min(0.1, Math.max(0, (now - prev) / 1000)); prev = now;
   try { tick(dt, now); world.render(); } catch (e) { if (oops !== e.message) { oops = e.message; console.error(e); } }
 }
-ffb.restore().catch(() => {});
+ffb.restore().catch(() => {}); prepare();
 setTimeout(() => { goHome(); tick(0, 0); world.render(); $('boot').hidden = true; try { sessionStorage.removeItem('wheeldrive.retry'); } catch { /* storage blocked */ } prev = performance.now(); requestAnimationFrame(frame); }, 60); // let the title appear before the town is built; a timer, because a tab in the background draws no frames
 
 // Handy from the console, and used for testing.

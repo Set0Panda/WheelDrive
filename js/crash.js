@@ -35,7 +35,7 @@ export class Crash {
   // How far a camera can go from (x, z) towards (dx, dz), a unit vector, before it is `pad` metres from a wall.
   // `low` cameras also stop at parked and moving cars.
   sight(x, z, dx, dz, far, pad, low = false) {
-    let best = far; const seen = new Set();
+    if (!Number.isFinite(x + z + dx + dz + far)) return 0; let best = far; const seen = new Set();
     const test = (o) => {
       if (seen.has(o)) return; seen.add(o); const sn = Math.sin(o.psi), cs = Math.cos(o.psi), ex = x - o.x, ez = z - o.z, p = [ex * sn + ez * cs, ex * cs - ez * sn], v = [dx * sn + dz * cs, dx * cs - dz * sn], h = [o.hl, o.hw];
       let m = pad; const gap = Math.max(Math.abs(p[0]) - h[0], Math.abs(p[1]) - h[1]); if (gap < 0) return; if (gap < pad) m = gap * 0.8; // already close to this one: only keep out of it

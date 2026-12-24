@@ -67,7 +67,7 @@ window.fuzz = (seed = 1, secs = 25) => {
       if (rnd() < 0.002) plugged = !plugged; if (!plugged && rnd() < 0.02) plugged = true;
       if (rnd() < 0.004 && W.mode !== 'drive') { const l = [...document.querySelectorAll(`#${W.mode} button`)].filter((b) => !b.disabled && b.offsetParent && !skip.test(b.id)); l[Math.floor(rnd() * l.length)]?.click(); }
       if (W.mode === 'home' && rnd() < 0.01) { if (rnd() < 0.5) W.startFree(); else W.startTest(); }
-      const s = sim.plug(plugged) || I.state; modes[W.mode] = (modes[W.mode] || 0) + 1;
+      localStorage.fuzzTrail = JSON.stringify([seed, n, W.mode, W.game, S.city, S.car, W.hold, c.x, c.z, c.psi, c.vx, c.gear, W.traffic.cars.length, W.traffic.peds.length, W.exam?.mode]); /* read this after a reload if a run never ends */ const s = sim.plug(plugged) || I.state; modes[W.mode] = (modes[W.mode] || 0) + 1;
       if (![s.steer, s.throttle, s.brake, s.clutch, c.x, c.z, c.psi, c.speed].every(Number.isFinite)) { note(`not a number in ${W.mode}`); break; }
       if (Math.abs(s.steer) > 1 || s.throttle < 0 || s.throttle > 1 || s.brake < 0 || s.brake > 1) note('control out of range'); if (c.speed > 75) note('impossible speed');
       if (W.hold && S.gearbox === 'auto' && W.mode === 'drive' && c.speed > 3) note('moving in P');

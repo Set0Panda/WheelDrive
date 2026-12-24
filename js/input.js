@@ -256,7 +256,8 @@ export class Input {
       this.lost = false;
     } else if (this.pad) this.lost = true;
     const short = this.missing; if (pad) pad = this.join(pad, pads); else this.missing = null;
-    this.pad = pad || null;
+    if (pad && !pad.axes.every(Number.isFinite)) pad = { id: pad.id, index: pad.index, mapping: pad.mapping, connected: true, axes: pad.axes.map((v, i) => (Number.isFinite(v) ? v : this.good?.[i] ?? 0)), buttons: pad.buttons, slots: pad.slots }; // a glitched reading: keep the last good one
+    if (pad) this.good = [...pad.axes]; this.pad = pad || null;
     if (this.ready) this.whole = true; if (short && !this.missing && pad) { this.g = {}; this.gasFree = this.clutchFree = false; }
   }
 
@@ -328,7 +329,7 @@ export class Input {
     const lim = clamp(38 / (speed * speed + 1) * 2.4 + 0.24, 0.24, 1);
     const target = (R - L) * lim;
     const rate = (target === 0 || Math.sign(target) !== Math.sign(this.kbSteer) ? 4.5 : 2.2) * dt;
-    this.kbSteer += clamp(target - this.kbSteer, -rate, rate);
+    this.kbSteer += clamp(target - this.kbSteer, -rate, rate); if (!Number.isFinite(this.kbSteer)) this.kbSteer = 0;
     this.kbThrottle += clamp(+up - this.kbThrottle, -6 * dt, 3.5 * dt);
     this.kbBrake += clamp(+dn - this.kbBrake, -8 * dt, 4 * dt);
 
