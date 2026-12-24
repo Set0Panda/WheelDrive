@@ -199,9 +199,10 @@ const satnavSays = (es) => { if (game === 'free' && S.gpsVoice && !muted) speak(
 gps.onSay = satnavSays;
 // You may ask the examiner to repeat, in an exam too; in free drive it is the satnav that does.
 function repeat() {
+  if (performance.now() < (repeat.quiet || 0)) return; repeat.quiet = performance.now() + 1500; // turning the dial gives several clicks
   const n = game === 'test' ? exam.last : gps.next; if (!n) { say('No destination yet. Choose one in the pause menu.', 2.5); return; }
-  if (game === 'test') { if (exam.again) return; exam.onSay(n.es, n.en, n.icon); } else if (S.gpsVoice && !muted) speak(n.es, S.volume);
-  if (muted || !S.volume || !hasSpanish() || !(game === 'test' ? S.test.voice : S.gpsVoice)) say(n.en, 3); // no voice: show it large instead
+  if (game === 'test' && !exam.again) exam.onSay(n.es, n.en, n.icon); else if ((game === 'test' ? S.test.voice : S.gpsVoice) && !muted) speak(n.es, S.volume);
+  say(game === 'test' && !S.test.en ? n.es : n.en, 3); // always shown as well: the voice may be off or too quiet
 }
 // The time and weather can change in the middle of a free drive. Only what was changed is drawn again by lot.
 function changeSky(k) {
@@ -210,7 +211,7 @@ function changeSky(k) {
 }
 function listKeys() {
   const row = (t, k) => { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = t; b.textContent = k; return [a, b]; }, two = (a, b) => `${button(a)} / ${button(b)}`, auto = gears() === 'auto';
-  $('mKeyList').replaceChildren(...[auto ? ['Drive / reverse', two('shiftUp', 'shiftDown')] : ['Shift up / down', two('shiftUp', 'shiftDown')], [auto ? 'Park (P)' : 'Handbrake', button('handbrake')], ['Indicators', two('indLeft', 'indRight')], ['Hazard lights', input.pad ? 'both indicators together' : 'H'], ['Look left / right', two('lookLeft', 'lookRight')], ['Headlights / wipers', two('lights', 'wipers')], ['Change camera', button('camera')], ['Repeat the instruction', button('repeat')], ['Volume down / up', two('volDown', 'volUp')], ['Back to the road', button('reset')]].flatMap(([t, k]) => row(t, k)));
+  $('mKeyList').replaceChildren(...[auto ? ['Drive / reverse', two('shiftUp', 'shiftDown')] : ['Shift up / down', two('shiftUp', 'shiftDown')], [auto ? 'Park (P)' : 'Handbrake', button('handbrake')], ['Indicators', two('indLeft', 'indRight')], ['Hazard lights', input.pad ? 'both indicators together' : 'H'], ['Look left / right', two('lookLeft', 'lookRight')], ['Headlights / wipers', two('lights', 'wipers')], ['Change camera', button('camera')], ['Repeat the instruction', input.pad && isG29(input.pad.id) && input.profile.buttons.repeat === 23 ? 'turn or press the red dial' : button('repeat')], ['Volume down / up', two('volDown', 'volUp')], ['Back to the road', button('reset')]].flatMap(([t, k]) => row(t, k)));
 }
 const SEV = { E: 'Eliminatoria', D: 'Deficiente', L: 'Leve' };
 exam.onFault = (f) => {
@@ -431,7 +432,7 @@ function menuDevice() {
   // A worn or loose pedal can report "fully pressed" with nobody touching it.
   if (!(pad && input.ready && input.pedal('throttle') > 0.95)) stuckAt = performance.now();
   if (performance.now() - stuckAt > 4000) { html = ['Your throttle pedal reads as fully pressed.', ` If your foot is off it, tap it a few times and check its cable.${gears() === 'auto' && input.profile.axes.clutch ? ' You can still drive: the clutch pedal works as the throttle.' : ''}`]; warn = true; }
-  const t = html.join(''), help = pad && input.ready && input.profile.buttons.handbrake != null ? `On the wheel: ${isG29(pad.id) ? 'paddles or D-pad' : 'gear paddles or D-pad'} to move, ${button('handbrake')} to select, ${button('reset')} to go back.` : '';
+  const t = html.join(''), help = pad && input.ready && input.profile.buttons.handbrake != null ? `On the wheel: ${isG29(pad.id) ? 'red dial, paddles or D-pad' : 'gear paddles or D-pad'} to move, ${button('handbrake')} to select, ${button('reset')} to go back.` : '';
   for (const el of document.querySelectorAll('#home .device, #menu .device')) if (el.textContent !== t) { const b = document.createElement('b'); b.textContent = html[0]; el.replaceChildren(b, html[1]); el.classList.toggle('warn', warn); }
   for (const el of document.querySelectorAll('.padhelp')) if (el.textContent !== help) el.textContent = help;
 }
@@ -439,7 +440,7 @@ function menuDevice() {
 // Menus from the wheel: move, change a setting, select, go back.
 function menuPad() {
   const hit = (n) => input.pressed.has(n) && input.held[n], fire = (el) => { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }; // held: presses from the keyboard do not count
-  const step = (hit('navDown') || hit('shiftUp') ? 1 : 0) - (hit('navUp') || hit('shiftDown') ? 1 : 0), side = (hit('navRight') ? 1 : 0) - (hit('navLeft') ? 1 : 0), ok = hit('handbrake');
+  const step = (hit('navDown') || hit('shiftUp') || hit('dialRight') ? 1 : 0) - (hit('navUp') || hit('shiftDown') || hit('dialLeft') ? 1 : 0), side = (hit('navRight') ? 1 : 0) - (hit('navLeft') ? 1 : 0), ok = hit('handbrake') || hit('dialPress');
   if (hit('reset') && mode !== 'home') { if (mode === 'menu') resume(); else leave(); return; }
   if (!step && !side && !ok) return;
   document.body.classList.add('pad');
@@ -480,7 +481,7 @@ function tick(dt, now) {
     if (input.held.indLeft && input.held.indRight && (input.pressed.has('indLeft') || input.pressed.has('indRight')) || input.pressed.has('hazard')) { // both stalks together, or H
       for (const n of ['indLeft', 'indRight', 'hazard']) input.take(n); { hazard = !hazard; exam.ind = 0; }
     }
-    if (input.take('repeat')) repeat();
+    if (['repeat', 'dialRight', 'dialLeft'].map((n) => input.take(n)).some(Boolean)) repeat();
     if (input.take('lights') && inTown()) { beams = !beams; say(beams ? 'Headlights on' : 'Headlights off', 1.2); }
     if (input.take('wipers') && inTown()) { wipers = !wipers; say(wipers ? 'Wipers on' : 'Wipers off', 1.2); }
     st.lights = beams; st.wipers = wipers;

@@ -47,7 +47,7 @@ const PAD = {
 export const isPs4 = (id) => /046d/i.test(id) && /c260/i.test(id);
 export const isG29 = (id) => !isPs4(id) && (/046d/i.test(id) && /c24f/i.test(id) || /\bG29\b/i.test(id));
 const sameWheel = (a, b) => a === b || isG29(a) && isG29(b); // the browser may name it differently after a replug
-const G29_NAMES = { 0: 'Cross', 1: 'Square', 2: 'Circle', 3: 'Triangle', 4: 'Right paddle', 5: 'Left paddle', 6: 'R2', 7: 'L2', 8: 'Share', 9: 'Options', 10: 'R3', 11: 'L3', 19: '+', 20: '-', 23: 'Dial centre' };
+const G29_NAMES = { 0: 'Cross', 1: 'Square', 2: 'Circle', 3: 'Triangle', 4: 'Right paddle', 5: 'Left paddle', 6: 'R2', 7: 'L2', 8: 'Share', 9: 'Options', 10: 'R3', 11: 'L3', 19: '+', 20: '-', 21: 'Dial right', 22: 'Dial left', 23: 'Dial centre' };
 // Pedals, shifters and handbrakes with their own USB plug are joined on to the wheel: their controls count from 100, 200 and so on.
 const SLOT = 100, OFF = { pressed: false, value: 0 };
 const shortId = (id) => (id || '').replace(/\s*\((?:STANDARD GAMEPAD )?Vendor.*$/i, '').slice(0, 28) || 'second device';
@@ -320,6 +320,9 @@ export class Input {
       if (Math.abs(this.pad.axes[9]) > 1.01 && this.pad.mapping !== 'standard') this.hat = true;
       const hat = isG29(this.pad.id) || this.hat ? this.pad.axes[9] : null, b = this.pad.mapping === 'standard' ? this.pad.buttons : null;
       [['navUp', -1, 12], ['navRight', -3 / 7, 15], ['navDown', 1 / 7, 13], ['navLeft', 5 / 7, 14]].forEach(([n, v, i]) => { now[n] = b ? !!b[i]?.pressed : hat != null && Math.abs(hat - v) < 0.06; });
+      // The G29's red dial: one short press per click, 21 to the right and 22 to the left, 23 in the centre. A click can bounce into the other direction.
+      if (isG29(this.pad.id)) for (const [n, i] of [['dialRight', 21], ['dialLeft', 22], ['dialPress', 23]]) now[n] = !!this.pad.buttons[i]?.pressed && (i === 23 || !Object.values(p.buttons).includes(i));
+      if (now.dialRight && now.dialLeft) { now.dialRight = !!this.held.dialRight; now.dialLeft = !!this.held.dialLeft; }
       for (let g = 1; g <= 6; g++) if (now['g' + g]) s.hGear = g;
       if (now.gR) s.hGear = -1;
       hand = now.handbrake ? 1 : 0;

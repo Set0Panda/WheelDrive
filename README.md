@@ -27,7 +27,7 @@ It is the same browser engine, so it uses about the same power as playing in a t
 
 The home screen has the two modes, *Settings*, *Wheel setup* and *Full screen*. Pausing (Options or Esc) offers resume, restart, a new satnav destination (free drive) and quit to the home screen.
 
-Menus work from the wheel: paddles or D-pad to move, D-pad left and right to change a setting, Cross to select, Circle to go back. In *Wheel setup* the buttons are being tested, so use Options to leave it.
+Menus work from the wheel: paddles, D-pad or the red dial to move, D-pad left and right to change a setting, Cross or the centre of the dial to select, Circle to go back. In *Wheel setup* the buttons are being tested, so use Options to leave it.
 
 The home screen starts on the mode you played last. Resuming while the car is moving counts down from three. During a test, *Restart* and *Quit* ask for a second press. The screen stays awake while you drive, and if you get stuck off the road the game shows which button puts you back.
 
@@ -46,7 +46,7 @@ The home screen starts on the mode you played last. Resuming while the car is mo
 | Hazard lights | L2 + R2 together | H |
 | Headlights / wipers | Square / Share | L / K |
 | Look left / right | L3 / R3 | F / G |
-| Repeat the examiner's or satnav's instruction | centre of the red dial | N |
+| Repeat the examiner's or satnav's instruction | turn or press the red dial | N |
 | Volume down / up | - / + | - / = |
 
 **Gears** (Settings): *Automatic* is the default and needs only throttle and brake, no gear stick or clutch. It behaves like a real automatic: the display shows P, R or D. You start in P: **hold the brake and pull the right paddle for D, or the left for R**. The car then creeps at walking pace when you let go of the brake, so hold the brake at a red light. If you would rather it stayed still, turn creeping off in Settings. To park, stop and press the handbrake for P. In reverse the centre screen in the cockpit shows a rear camera. *Paddles* and *H-pattern shifter* are the manual options.
