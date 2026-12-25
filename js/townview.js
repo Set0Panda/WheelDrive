@@ -45,11 +45,11 @@ const shadeM = () => (made.shade ??= Object.assign(L.decal(L.blob), { color: new
 const trimM = () => (made.trim ??= new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.6 }));
 // Lamps are hidden until lit: `lights(car, { brake, reverse, left, right })`.
 export function lights(car, on) { const u = car.userData; u.brake.visible = u.stop.visible = !!on.brake; u.reverse.visible = !!on.reverse; u.ind[0].visible = !!on.left; u.ind[1].visible = !!on.right; }
-export function makeHatch(color, learner = false, kind = 'hatch') {
+export function makeHatch(color, learner = false, kind = 'hatch', num = null) {
   const g = new THREE.Group(), shell = new THREE.Group(), B = bodyOf(kind), W = wheelOf(kind), P = B.paint, u = g.userData; g.add(shell); u.shell = shell; u.style = kind;
   const add = (geo, m, cast = false, to = shell) => { const o = new THREE.Mesh(geo, m); o.castShadow = cast; to.add(o); return o; };
   const plain = L.gloss(new THREE.MeshPhysicalMaterial({ color, roughness: 0.32, clearcoat: 1 }));
-  add(B.body, paint(color, B.tex), true); add(B.mirrors, plain, true); add(B.handles, plain); add(B.black, trimM()); add(B.wells, wellM()); if (B.spoiler) add(B.spoiler, plain, true);
+  u.body = add(B.body, paint(color, B.tex), true); u.small = [add(B.mirrors, plain, true), add(B.handles, plain), add(B.black, trimM()), add(B.wells, wellM())]; if (B.spoiler) u.small.push(add(B.spoiler, plain, true)); if (num !== null) { const q = B.plates.clone(); q.setAttribute('num', new THREE.Float32BufferAttribute(new Float32Array(q.attributes.position.count).fill(num), 1)); u.small.push(add(q, L.plateM())); }
   const [tail, nose] = learner ? B.sharp() : [B.tail, B.nose]; const lampT = learner ? P.tail.clone() : P.tail, lampN = learner ? P.nose.clone() : P.nose; if (learner) u.own = [lampT, lampN]; // the player's lights have their own switch
   add(tail, lampT).receiveShadow = true; add(nose, lampN).receiveShadow = true;
   add(B.stopBar, (made.stopOff ??= new THREE.MeshStandardMaterial({ color: 0x5c0b0a, roughness: 0.2 })));
@@ -65,6 +65,12 @@ export function makeHatch(color, learner = false, kind = 'hatch') {
   u.wheels = wheelsOf(kind).map(([x, z]) => { const o = add(W.g, W.m, true, g); o.position.set(x, L.wheelSize(kind), z); o.rotation.order = 'YXZ'; return o; });
   if (learner) school(shell, B, new THREE.Color(color).getHSL({}).l < 0.3); u.hood = B.hood;
   lights(g, {}); return g;
+}
+// A simpler model for a car far from the player. A dented one keeps its shape.
+const NEAR = 48;
+function detail(g, far) {
+  const u = g.userData; if (!u.small || u.far === far) return; u.far = far; const B = bodyOf(u.style), W = wheelOf(u.style);
+  if (!u.body.userData.whole) u.body.geometry = far ? B.far : B.body; for (const o of u.small) o.visible = !far; for (const w of u.wheels) w.geometry = far ? W.far : W.g;
 }
 // A driving school car: roof sign, green L plate and lettering on the doors.
 function taxi(car) { // a Spanish town taxi: white, with a lit sign on the roof
@@ -292,11 +298,16 @@ export class TownView {
     const at = (q, i, o) => { o.setMatrixAt(i, M.compose(V.set(q.x, 0, q.z), QQ.setFromAxisAngle(UP, q.psi), C.set(1, 1, 1))); };
     const col = (q, i, o) => { at(q, i, o); o.setColorAt(i, tint.setHex(q.color)); }, all = this.parked = T.parked.map((q, i) => { const n = i * 5 + q.tint, kind = styleOf(n); return { ...q, src: q, i, kind, color: tintOf(n, kind) }; });
     const still = this.still, near = this.near, keep = (o, P, put) => { if (big) near.push({ P, r: 170, list: [[o, put]] }); else still.push({ o, P, put }); return o; }; this.woken = new Map();
-    // lamps, plates and other small parts are only drawn on parked cars close to you
-    for (const k of KINDS) { const P = all.filter((q) => q.kind === k), B = bodyOf(k); keep(inst(B.body, paint(0xffffff, B.tex), P, col), P, col); const plain = L.gloss(new THREE.MeshPhysicalMaterial({ roughness: 0.32, clearcoat: 1 })); keep(inst(B.mirrors, plain, P, col), P, col); if (B.spoiler) keep(inst(B.spoiler, plain, P, col), P, col); near.push({ P, list: [[B.handles, plain, col], [B.tail, off(B.paint.tail), at], [B.nose, off(B.paint.nose), at], [B.black, trimM(), at], [B.wells, wellM(), at]].map(([g, m, put]) => { const o = inst(g, m, P, put, false); o.frustumCulled = false; return [o, put]; }) }); }
+    // Full models close to you, simpler ones further away; lamps and plates a little further than the small parts.
+    const FAR = big ? 170 : 600, see = (P, r, r0, parts) => near.push({ P, r, r0, list: parts.map(([g, m, put, shadow = false]) => { const o = inst(g, m, P, put, shadow); o.frustumCulled = false; return [o, put]; }) });
+    for (const k of KINDS) {
+      const P = all.filter((q) => q.kind === k), B = bodyOf(k), body = paint(0xffffff, B.tex), plain = L.gloss(new THREE.MeshPhysicalMaterial({ roughness: 0.32, clearcoat: 1 })); if (!P.length) continue;
+      see(P, NEAR, 0, [[B.body, body, col, true], [B.mirrors, plain, col, true], ...(B.spoiler ? [[B.spoiler, plain, col, true]] : []), [B.handles, plain, col], [B.black, trimM(), at], [B.wells, wellM(), at], [B.plates, L.plateM(), at]]);
+      see(P, FAR, NEAR, [[B.far, body, col, true]]); see(P, 95, 0, [[B.tail, off(B.paint.tail), at], [B.nose, off(B.paint.nose), at]]);
+    }
     const flat = (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q.x, 0.016, q.z), QQ.setFromAxisAngle(UP, q.psi), C.set(1, 1, 1))); keep(inst(shadeG, shadeM(), all, flat, false), all, flat);
     for (const k of KINDS) { const W = wheelOf(k), ws = all.filter((q) => q.kind === k).flatMap((q) => wheelsOf(k).map(([x, z]) => { const s = Math.sin(q.psi), c = Math.cos(q.psi); const a = [q.x + c * x + s * z, q.z - s * x + c * z, q.psi]; a.src = q.src; a.x = a[0]; a.z = a[1]; return a; }));
-    const roll = ([x, z, a], i, o) => o.setMatrixAt(i, M.compose(V.set(x, L.wheelSize(k), z), QQ.setFromAxisAngle(UP, a), C.set(1, 1, 1))); keep(inst(W.g, W.m, ws, roll, false), ws, roll); }
+    const roll = ([x, z, a], i, o) => o.setMatrixAt(i, M.compose(V.set(x, L.wheelSize(k), z), QQ.setFromAxisAngle(UP, a), C.set(1, 1, 1))); if (ws.length) { see(ws, NEAR, 0, [[W.g, W.m, roll]]); see(ws, FAR, NEAR, [[W.far, W.m, roll]]); } }
   }
 
   marker() {
@@ -310,7 +321,7 @@ export class TownView {
 
   // A parked car that gets hit stops being part of the scenery and becomes a model of its own.
   wake(src) {
-    let g = this.woken.get(src); if (g) return g; const q = this.parked.find((p) => p.src === src); g = makeHatch(q.color, false, q.kind); g.traverse((o) => { if (o.material && (o.material === bodyOf(q.kind).paint.tail || o.material === bodyOf(q.kind).paint.nose)) o.material = Object.assign(o.material.clone(), { emissiveIntensity: 0 }); });
+    let g = this.woken.get(src); if (g) return g; const q = this.parked.find((p) => p.src === src); g = makeHatch(q.color, false, q.kind, L.plateOf(q.x, q.z)); g.traverse((o) => { if (o.material && (o.material === bodyOf(q.kind).paint.tail || o.material === bodyOf(q.kind).paint.nose)) o.material = Object.assign(o.material.clone(), { emissiveIntensity: 0 }); });
     this.group.add(g); this.woken.set(src, g); this.nearT = 0; const zero = new THREE.Matrix4().makeScale(0, 0, 0);
     for (const { o, P } of this.still) { P.forEach((p, i) => { if (p.src === src) o.setMatrixAt(i, zero); }); o.instanceMatrix.needsUpdate = true; } return g;
   }
@@ -328,7 +339,7 @@ export class TownView {
   extras(blink, dt) {
     const H = this.traffic.hz, V = this.vans ??= new Map(), o = H.out;
     for (const [q, g] of V) if (!H.vans.includes(q)) { this.group.remove(g); V.delete(q); }
-    for (const q of H.vans) { let g = V.get(q); if (!g) { g = courier(makeHatch(0xf0f0ec, false, 'van')); this.group.add(g); V.set(q, g); } g.position.set(q.x, 0, q.z); g.rotation.y = q.psi; lights(g, { left: blink, right: blink }); }
+    for (const q of H.vans) { let g = V.get(q); if (!g) { g = courier(makeHatch(0xf0f0ec, false, 'van', V.size * 5 + 3 & 31)); this.group.add(g); V.set(q, g); } g.position.set(q.x, 0, q.z); g.rotation.y = q.psi; lights(g, { left: blink, right: blink }); }
     const D = H.now?.type === 'door' && !H.now.car.body ? H.now.car : null; if (this.doorCar && this.doorCar !== D) { if (!this.doorCar.body && this.doorCar !== o?.src) { lights(this.wake(this.doorCar), {}); this.rest(this.doorCar); } this.doorCar = null; } if (D) { this.doorCar = D; lights(this.wake(D), { brake: H.now.step === -1 }); }
     if (this.outSrc && this.outSrc !== o?.src) { this.rest(this.outSrc); this.outSrc = null; }
     if (o) { this.outSrc = o.src; const g = this.wake(o.src); lights(g, { brake: o.going && (o.a < -0.6 || o.v < 0.1), left: (o.ind < 0 || o.hazard) && blink, right: (o.ind > 0 || o.hazard) && blink }); for (const w of g.userData.wheels) w.rotation.x += o.v * dt / 0.31; }
@@ -343,14 +354,14 @@ export class TownView {
     const T = this.town, TR = this.traffic, blink = TR.time % 0.75 < 0.4;
     if ((this.nearT = (this.nearT ?? 0) - dt) <= 0 && TR.player) {
       this.nearT = 0.4; const c = TR.player;
-      for (const { P, list, r = 95 } of this.near) { let Q_ = P.filter((q) => Math.abs(q.x - c.x) < r && Math.abs(q.z - c.z) < r && !this.woken.has(q.src) && Math.hypot(q.x - c.x, q.z - c.z) < r); const cap = list[0][0].instanceMatrix.count; if (Q_.length > cap) Q_ = Q_.map((q) => [Math.hypot(q.x - c.x, q.z - c.z), q]).sort((a, b) => a[0] - b[0]).slice(0, cap).map((q) => q[1]); for (const [o, put] of list) { Q_.forEach((q, i) => put(q, i, o)); o.count = Q_.length; o.instanceMatrix.needsUpdate = true; if (o.instanceColor) o.instanceColor.needsUpdate = true; } }
+      for (const { P, list, r = 95, r0 = 0 } of this.near) { const N = list[0][0].userData; if (!N.some || Math.hypot(N.x - c.x, N.z - c.z) > 60) { N.x = c.x; N.z = c.z; N.some = P.filter((q) => Math.abs(q.x - c.x) < r + 62 && Math.abs(q.z - c.z) < r + 62); } const dist = (q) => Math.hypot(q.x - c.x, q.z - c.z); let Q_ = N.some.filter((q) => Math.abs(q.x - c.x) < r && Math.abs(q.z - c.z) < r && !this.woken.has(q.src) && dist(q) < r && dist(q) >= r0); const cap = list[0][0].instanceMatrix.count; if (Q_.length > cap) Q_ = Q_.map((q) => [dist(q), q]).sort((a, b) => a[0] - b[0]).slice(0, cap).map((q) => q[1]); if (N.last && N.last.length === Q_.length && Q_.every((q, i) => q === N.last[i])) continue; N.last = Q_; for (const [o, put] of list) { Q_.forEach((q, i) => put(q, i, o)); o.count = Q_.length; o.instanceMatrix.needsUpdate = true; if (o.instanceColor) o.instanceColor.needsUpdate = true; } }
     }
     for (const id in this.lamps) for (const a of [0, 1]) { const s = T.signal(T.nodes[id], a, TR.time), m = this.lamps[id][a]; m[0].emissiveIntensity = s === 'r' ? 2.4 : 0; m[1].emissiveIntensity = s === 'a' ? 2.2 : 0; m[2].emissiveIntensity = s === 'g' ? 1.8 : 0; }
     TR.cars.forEach((c, i) => {
       c.fuel = c.bus || c.lorry ? 1 : i % 7 === 4 ? 0 : FUEL[styleOf(i)]; // which engine js/audio.js plays: 0 petrol, 1 diesel, none for electric
       if (this.cars[i] && (!!this.cars[i].userData.bus !== !!c.bus || !!this.cars[i].userData.lorry !== !!c.lorry)) { this.group.remove(this.cars[i]); this.cars[i] = null; }
-      const g = this.cars[i] ??= (() => { if (c.bus) { const b = makeBus(); this.group.add(b); return b; } if (c.lorry) { const b = makeLorry(i); this.group.add(b); return b; } const kind = i % 7 === 4 ? 'saloon' : styleOf(i), h = makeHatch(i % 7 === 4 ? 0xefefec : tintOf(i, kind), false, kind); if (i % 7 === 4) taxi(h); this.group.add(h); return h; })(), u = g.userData;
-      g.position.set(c.x, 0, c.z); g.rotation.y = c.psi; lights(g, { brake: c.a < -0.6 || c.v < 0.1, left: (c.ind < 0 || c.hazard) && blink, right: (c.ind > 0 || c.hazard) && blink }); if (c.repaired) { c.repaired = false; repair(u.shell); } for (const w of u.wheels) w.rotation.x += c.v * dt / (c.bus || c.lorry ? 0.49 : 0.31); u.pitch = (u.pitch || 0) + (-c.a * (c.bus || c.lorry ? 0.002 : 0.006) - (u.pitch || 0)) * Math.min(1, dt * 6); u.shell.rotation.x = u.pitch;
+      const g = this.cars[i] ??= (() => { if (c.bus) { const b = makeBus(); this.group.add(b); return b; } if (c.lorry) { const b = makeLorry(i); this.group.add(b); return b; } const kind = i % 7 === 4 ? 'saloon' : styleOf(i), h = makeHatch(i % 7 === 4 ? 0xefefec : tintOf(i, kind), false, kind, i * 9 % L.PLATES); if (i % 7 === 4) taxi(h); this.group.add(h); return h; })(), u = g.userData;
+      g.position.set(c.x, 0, c.z); g.rotation.y = c.psi; lights(g, { brake: c.a < -0.6 || c.v < 0.1, left: (c.ind < 0 || c.hazard) && blink, right: (c.ind > 0 || c.hazard) && blink }); if (c.repaired) { c.repaired = false; repair(u.shell); } detail(g, !!TR.player && Math.hypot(c.x - TR.player.x, c.z - TR.player.z) > NEAR + (u.far ? 0 : 4)); for (const w of u.wheels) w.rotation.x += c.v * dt / (c.bus || c.lorry ? 0.49 : 0.31); u.pitch = (u.pitch || 0) + (-c.a * (c.bus || c.lorry ? 0.002 : 0.006) - (u.pitch || 0)) * Math.min(1, dt * 6); u.shell.rotation.x = u.pitch; const turn = Math.sin(c.psi - (u.psi ?? c.psi)) / Math.max(dt, 1e-3); u.psi = c.psi; if (dt > 0 && !c.bus && !c.lorry) u.shell.rotation.z += (Math.max(-0.045, Math.min(0.045, c.v * turn * 0.009)) - u.shell.rotation.z) * Math.min(1, dt * 5); // leans a little in bends
     });
     this.cars.forEach((g, i) => { g.visible = i < TR.cars.length; });
     this.crowd.update(TR.peds, dt, this.kerbH); this.surprises.update(TR.hz, dt, this.kerbH);

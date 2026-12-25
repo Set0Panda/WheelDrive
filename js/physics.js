@@ -154,8 +154,9 @@ export class Car {
     const Fx = Fr + Ff * Math.cos(delta) - Fyf * Math.sin(delta) - M * G * slope;
     const resist = drag;
     let ax = (Fx - (av > 0.05 ? resist : 0)) / M;
-    let ay = (Fyf * Math.cos(delta) + Ff * Math.sin(delta) + Fyr) / M;
-    let dr = (A * (Fyf * Math.cos(delta) + Ff * Math.sin(delta)) - B * Fyr) / IZ;
+    const side = Ff * Math.sin(delta) * (1 - low); // at a crawl the car follows its wheels: a braked wheel that is turned must not drag it sideways
+    let ay = (Fyf * Math.cos(delta) + side + Fyr) / M;
+    let dr = (A * (Fyf * Math.cos(delta) + side) - B * Fyr) / IZ;
     if (opt.aids && v > 6) { // stability control: bleed off more yaw than the grip can hold
       const rmax = mu * (Nf + Nr) / M / v * (S.slide > 0.2 ? 1.6 : 1.15), extra = this.r - clamp(this.r, -rmax, rmax);
       dr -= extra * 7;
@@ -174,7 +175,7 @@ export class Car {
     // Brakes and rolling resistance stop the car; they never push it backwards.
     const pushing = Math.abs(drive) > 300 && !(S.motor && av > 0.5 && thr < 0.05 && drive * dir < 0);
     if (!pushing && (brk > 0.02 || c.handbrake || thr < 0.03) && (Math.abs(this.vx) < 0.25 || (brk > 0.02 && vx * this.vx < 0))) {
-      this.vx = 0; this.vy *= 0.9; this.r *= 0.9; ax = 0;
+      this.vx = this.vy = this.r = 0; ax = ay = 0; // standing still: turning the wheel only turns the tyres
     }
 
     this.psi += this.r * dt;

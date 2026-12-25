@@ -620,10 +620,11 @@ let seatT = 11, topY = 0;
 let prev = performance.now(), oops = '';
 // Browsers keep sound off until the page is clicked or a key is pressed; a wheel button may not count.
 for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { if (sound.ctx?.state === 'suspended') sound.ctx.resume(); });
+let drawnAt = 0, drawnIn = ''; // a menu lies over a picture that stands still, so it is drawn 20 times a second and the graphics card can rest
 function frame(now) {
   requestAnimationFrame(frame); // first, so that one bad frame can never freeze the game
   const dt = Math.min(0.1, Math.max(0, (now - prev) / 1000)); pace((now - prev) / 1000); prev = now;
-  try { tick(dt, now); world.render(); } catch (e) { if (oops !== e.message) { oops = e.message; console.error(e); } }
+  try { tick(dt, now); if (mode === 'drive' || mode !== drawnIn || now - drawnAt > 48) { drawnAt = now; drawnIn = mode; world.render(); } } catch (e) { if (oops !== e.message) { oops = e.message; console.error(e); } }
 }
 ffb.restore().catch(() => {}); prepare();
 setTimeout(() => { goHome(); tick(0, 0); world.render(); $('boot').hidden = true; try { sessionStorage.removeItem('wheeldrive.retry'); } catch { /* storage blocked */ } prev = performance.now(); requestAnimationFrame(frame); }, 60); // let the title appear before the town is built; a timer, because a tab in the background draws no frames

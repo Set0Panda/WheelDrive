@@ -262,7 +262,7 @@ export class World {
       const pos = new THREE.Vector3(off[0] + clamp(car.ay, -16, 16) * 0.0016 + jx * 0.6, off[1] + jy * 0.6, off[2] - clamp(car.ax, -14, 12) * 0.0025);
       c.updateMatrixWorld(true);
       cam.position.copy(this.body.localToWorld(pos));
-      const look = clamp(-car.steer * 0.25 + car.r * -0.05, -0.2, 0.2); // glance into the bend
+      const look = clamp(-car.steer * 0.25 + car.r * -0.05, -0.2, 0.2) * clamp((car.speed - 0.3) / 3, 0, 1); // glance into the bend, but never while standing
       cam.quaternion.setFromRotationMatrix(c.matrixWorld).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(this.mode === 1 ? -0.045 : -0.03, Math.PI - look - this.glance * 1.15, 0, 'YXZ')));
       this.fov = (this.mode === 1 ? seat.view : 66) + car.speed * 0.1; if (this.seatMoved) { this.seatMoved = false; cam.fov = this.fov; cam.updateProjectionMatrix(); } // seen at once while paused
       if (this.mode === 1) this.drawGauge(car, opt);
