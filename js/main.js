@@ -8,6 +8,7 @@ import { Town } from './town.js';
 import { Traffic, NORMAL } from './traffic.js';
 import { FreeDrive } from './free.js';
 import { TownView } from './townview.js';
+import { DESTINATIONS } from './destinations.js';
 import { TOWNS, district, farEnd, heading, isTrip, wayTo } from './places.js';
 import { City, CityGps, CityTraffic } from './city.js';
 import { CityView } from './cityview.js';
@@ -403,9 +404,9 @@ S.traffic ??= '15'; S.risk ??= '1';
 for (const [id, k] of [['oSteer', 'citySteer'], ['oTraffic', 'traffic'], ['fTraffic', 'traffic'], ['oRisk', 'risk'], ['fRisk', 'risk']]) { if (id[0] === 'f') $(id).innerHTML = $('o' + id.slice(1)).innerHTML; $(id).value = S[k]; $(id).onchange = (e) => { S[k] = e.target.value; input.save(); $('fTraffic').value = $('oTraffic').value = S.traffic; $('fRisk').value = $('oRisk').value = S.risk; }; }
 const scenes = document.querySelectorAll('[data-scene]'), showScene = () => { for (const e of scenes) e.value = S.scene[e.dataset.scene]; }; showScene(); // the test and free drive share these
 function groups(l) { const all = Object.entries(l), box = (label, list) => { const g = document.createElement('optgroup'); g.label = label; g.append(...list.map(([k, p]) => new Option(p[1], k))); return g; }, far = all.filter(([k]) => isTrip(k)), near = all.filter(([k]) => !isTrip(k)); return far.length ? [box('Here', near), box('Other towns, by motorway', far)] : near.map(([k, p]) => new Option(p[1], k)); }
-function fillDest() { // the places on offer depend on the map
-  if (S.city in SIDES && here !== S.city) realms[S.city]?.town.face(S.city); const l = S.city === 'town' ? PLACES : realms[S.city]?.town.places; if (l && !l[S.dest] && S.dest !== 'random') S.dest = 'none';
-  for (const id of ['fDest', 'mDest']) { $(id).replaceChildren(new Option('No destination', 'none'), new Option('Surprise me, one after another', 'random'), ...groups(l || {})); $(id).value = l || S.dest === 'random' ? S.dest : 'none'; }
+function fillDest() { // the places on offer depend on the map; the list is there before the map itself is loaded
+  const l = S.city === 'town' ? PLACES : Object.fromEntries(Object.entries(DESTINATIONS[S.city] || {}).map(([k, n]) => [k, [n, n]])); if (!l[S.dest] && S.dest !== 'random') S.dest = 'none';
+  for (const id of ['fDest', 'mDest']) { $(id).replaceChildren(new Option('No destination', 'none'), new Option('Surprise me, one after another', 'random'), ...groups(l)); $(id).value = S.dest; }
   $('fMapNote').hidden = S.city === 'town'; $('osm').hidden = S.city === 'town';
 }
 $('fCity').append(new Option('Villar del Toro, the practice town', 'town'), ...Object.entries(CITIES).map(([k, n]) => new Option(WAYS[k] || TOWNS[k].menu || `${n}, real streets`, k))); $('fCity').value = S.city; fillDest();
