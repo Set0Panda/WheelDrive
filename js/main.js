@@ -111,7 +111,7 @@ function mend() { if (accident) { accident = null; traffic.hz.tidy(); $('acciden
 // Real cities are loaded the first time they are chosen; everything else uses the practice town.
 function useRealm(id) { if (here === id) return; mend(); here = id; ({ town, roads, traffic, gps, crash, free } = realms[id]); }
 async function loadCity(id) {
-  const r = await fetch(`cities/${id}.json`); if (!r.ok) throw new Error(`The map did not load (${r.status}).`); const d = await r.json(); place();
+  const r = await whole(`cities/${id}.json`); if (!r.ok) throw new Error(`The map did not load (${r.status}).`); const d = await r.json(); place();
   const t = new City(d), tr = new CityTraffic(t), g = new CityGps(t), c = new Crash(t, tr); g.onSay = satnavSays; const v = new CityView(t, tr, realms.town.view); c.posts(v.solid.filter(([x, z, r]) => t.clear(x, z, 0.92 + r))); for (const w of v.walls) c.wall(...w);
   realms[id] = { town: t, roads: t.asTrack(), traffic: tr, gps: g, crash: c, free: new FreeDrive(t, tr, exam), view: v };
 }

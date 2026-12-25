@@ -8,6 +8,39 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#14171a">
+<script>
+// A download can stall: it never fails, it just stops. One that brings nothing for 6 seconds is dropped and asked for again.
+async function whole(url, tries = 5) { // the same code is in sw.js, for later visits
+  for (let n = 1; ; n++) {
+    const stop = new AbortController(); let timer; const alive = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(), 6000); };
+    try {
+      alive(); const r = await fetch(url, { signal: stop.signal, cache: n > 1 ? 'reload' : 'default' }), parts = [], from = r.body?.getReader(); if (!r.ok) throw new Error(`${url}: ${r.status}`);
+      for (let p; from && !(p = await from.read()).done;) { alive(); parts.push(p.value); }
+      return new Response(new Blob(parts), { status: r.status, headers: r.headers });
+    } catch (e) { stop.abort(); if (n >= tries) throw e; whole.again?.(url); await new Promise((r) => setTimeout(r, 200 * n)); } finally { clearTimeout(timer); }
+  }
+}
+// Fetch the game's files this way first. The browser then starts it from its own copy of them.
+(async () => {
+  const note = (t) => { const e = document.querySelector('#boot span'); if (e) e.textContent = t; }, seen = new Set(); let done = 0, slow = '';
+  const show = () => note(`Loading the town… ${done} of ${seen.size} files.${slow}`); whole.again = () => { slow = ' A download got stuck, so it is being tried again.'; show(); };
+  const get = async (url) => {
+    if (seen.has(url)) return; seen.add(url); const text = await (await whole(url)).text(); done++; show();
+    await Promise.all([...text.matchAll(/^\s*(?:import|export)\b[^'";=(]*?['"](\.[^'"]+)['"]/gm)].map((m) => get(new URL(m[1], url).href)));
+  };
+  // A stuck style sheet would hold everything up as well.
+  setTimeout(async () => { const l = document.querySelector('link[rel=stylesheet]'); if (!l || l.sheet) return; l.remove(); document.head.append(Object.assign(document.createElement('style'), { textContent: await (await whole('style.css')).text() })); }, 6000);
+  try { await get(new URL('js/main.js', document.baseURI).href); } catch (e) { console.warn('Preloading failed:', e.message); } // the browser has a go itself, and says so below if that fails too
+  const go = () => document.body.append(Object.assign(document.createElement('script'), { type: 'module', src: 'js/main.js' })); if (document.readyState === 'loading') addEventListener('DOMContentLoaded', go); else go();
+})();
+// If the game's files do not fit together (an update arriving halfway, a dropped connection), load it again before giving up.
+addEventListener('error', (e) => {
+  const boot = document.getElementById('boot'); if (window.wheeldrive || !boot || boot.hidden) return;
+  if (!(e.target?.tagName === 'SCRIPT' || /SyntaxError|import|module/i.test(e.message || ''))) return;
+  let n = 9; try { n = +sessionStorage.getItem('wheeldrive.retry') || 0; sessionStorage.setItem('wheeldrive.retry', n + 1); } catch { /* storage blocked: do not loop */ }
+  if (n < 2) setTimeout(() => location.reload(), 400 + n * 1500); else { try { sessionStorage.removeItem('wheeldrive.retry'); } catch { /* same */ } boot.append(Object.assign(document.createElement('p'), { textContent: 'The game did not load completely. Check your connection, then press Ctrl+F5.' })); }
+}, true);
+</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -199,15 +232,5 @@
     <details><summary>Raw signals from the controller</summary><div id="raw"></div></details>
   </section>
 </main>
-<script>
-// If the game's files do not fit together (an update arriving halfway, a dropped connection), load it again before giving up.
-addEventListener('error', (e) => {
-  const boot = document.getElementById('boot'); if (window.wheeldrive || !boot || boot.hidden) return;
-  if (!(e.target?.tagName === 'SCRIPT' || /SyntaxError|import|module/i.test(e.message || ''))) return;
-  let n = 9; try { n = +sessionStorage.getItem('wheeldrive.retry') || 0; sessionStorage.setItem('wheeldrive.retry', n + 1); } catch { /* storage blocked: do not loop */ }
-  if (n < 2) setTimeout(() => location.reload(), 400 + n * 1500); else { try { sessionStorage.removeItem('wheeldrive.retry'); } catch { /* same */ } boot.append(Object.assign(document.createElement('p'), { textContent: 'The game did not load completely. Check your connection, then press Ctrl+F5.' })); }
-}, true);
-</script>
-<script type="module" src="js/main.js"></script>
 </body>
 </html>
