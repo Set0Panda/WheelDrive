@@ -62,7 +62,11 @@ export class World {
       const dx = e.x - car.x, dz = e.z - car.z, s = Math.sin(car.psi), c = Math.cos(car.psi); dent(this.hatch.userData.shell, dx * c - dz * s, dx * s + dz * c, -(nx * c - nz * s), -(nx * s + nz * c), Math.min(0.26, (e.v - 1.2) * 0.03));
     }
   }
-  mend() { if (this.hatch) repair(this.hatch.userData.shell); this.town?.settle(); this.debris.clear(); }
+  scrape(car, o) { // sparks where the side meets the barrier, and paint and metal worn away bit by bit
+    const s = Math.sin(car.psi), c = Math.cos(car.psi), dx = o.x - car.x, dz = o.z - car.z, v = car.speed; (this.sparks ??= new Debris(this.scene, true)).burst(o.x, o.z, o.nx, o.nz, Math.min(8, v * 0.4), Math.min(6, 2 + (v / 7 | 0)), [(s * car.vx) * 0.8, (c * car.vx) * 0.8]);
+    if (v > 6) dent(this.hatch.userData.shell, dx * c - dz * s, dx * s + dz * c + (Math.random() - 0.5) * 1.6, o.nx * c - o.nz * s, o.nx * s + o.nz * c, 0.018);
+  }
+  mend() { this.sparks?.clear(); if (this.hatch) repair(this.hatch.userData.shell); this.town?.settle(); this.debris.clear(); }
 
   setPlace(town, sky = { time: 'day', sky: 'clear' }) { // which town or city to show
     if (town && this.town !== town) { if (this.town) this.town.group.visible = false; this.town = town; if (!town.group.parent) this.scene.add(town.group); this.weather.town(town); this.weather.now = null; }
@@ -271,7 +275,7 @@ export class World {
     this.sky.position.copy(cam.position);
     this.sun.target.position.set(car.x + sn * 14, car.y, car.z + cs * 14);
     this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDir, 120);
-    this.debris.update(dt); this.weather.update(dt, car, { lights: opt.beams, wipers: opt.wipers }, mode, true); const own = this.hatch.userData.own; if (own) for (const m of own) m.emissiveIntensity = opt.beams ? 2.4 : opt.show != null || this.weather.time === 'day' ? 1 : 0.25;
+    this.debris.update(dt); this.sparks?.update(dt); this.weather.update(dt, car, { lights: opt.beams, wipers: opt.wipers }, mode, true); const own = this.hatch.userData.own; if (own) for (const m of own) m.emissiveIntensity = opt.beams ? 2.4 : opt.show != null || this.weather.time === 'day' ? 1 : 0.25;
   }
 
   // The cockpit view as a small picture for the Seat page, whatever camera is in use.

@@ -13,7 +13,7 @@ import json, math, sys, collections
 
 CITIES = {  # name, boxes (south, west, north, east), where a drive starts (lat, lon), where you leave for the motorway and come back (lat, lon)
     'castellon': ('Castellón de la Plana', [(39.9775, -0.0500, 39.9945, -0.0265), (39.9675, -0.0270, 39.9875, 0.0040), (39.9600, 0.0030, 39.9865, 0.0290)], (39.9872, -0.0395), (39.9776, -0.0411)),
-    'borriana': ('Borriana', [(39.8810, -0.0960, 39.8970, -0.0730)], (39.8895, -0.0845), (39.88367, -0.09627)),
+    'borriana': ('Borriana', [(39.8810, -0.0960, 39.8970, -0.0730), (39.8615, -0.0860, 39.8815, -0.0535), (39.8810, -0.0735, 39.8865, -0.0535)], (39.8895, -0.0845), (39.88367, -0.09627)),
     'vallduixo': ("La Vall d'Uixó", [(39.8130, -0.2420, 39.8330, -0.2040)], (39.8235, -0.2290), (39.83266, -0.20393)),
     'sagunto': ('Sagunto', [(39.6690, -0.2860, 39.6870, -0.2560)], (39.6795, -0.2725), (39.68700, -0.26384)),
     'pucol': ('Puçol', [(39.6060, -0.3150, 39.6220, -0.2900)], (39.6150, -0.3030), (39.61491, -0.31512)),
@@ -21,7 +21,7 @@ CITIES = {  # name, boxes (south, west, north, east), where a drive starts (lat,
     'pobla': ('La Pobla de Farnals', [(39.5615, -0.3400, 39.5860, -0.3170)], (39.5790, -0.3270), (39.57539, -0.31708)),
     'valencia': ('Valencia', [(39.4610, -0.3860, 39.4790, -0.3630)], (39.4668, -0.3750), None),
 }
-EXTRA = {'pobla': [('el centro', 'Town centre', 39.5790, -0.3270)], 'castellon': [('el puerto del Grau', 'El Grau, the port', 39.9698, 0.0135), ('la playa del Grau', 'El Grau, the beach', 39.97953, 0.02288)]}  # places without a point of their own on the map
+EXTRA = {'borriana': [('el Grao de Burriana', 'El Grau de Borriana', 39.8775, -0.0568), ('la playa de Burriana', 'Borriana beach', 39.8684, -0.0677), ('el puerto de Burriana', 'Borriana port', 39.8668, -0.0724)], 'pobla': [('el centro', 'Town centre', 39.5790, -0.3270)], 'castellon': [('el puerto del Grau', 'El Grau, the port', 39.9698, 0.0135), ('la playa del Grau', 'El Grau, the beach', 39.97953, 0.02288)]}  # places without a point of their own on the map
 CLASS = {'motorway': 7, 'trunk': 6, 'primary': 5, 'secondary': 4, 'tertiary': 3, 'unclassified': 2, 'residential': 1, 'living_street': 0}
 KIND = {'townhall': ('el ayuntamiento', 'Town hall'), 'hospital': ('el hospital', 'Hospital'), 'station': ('la estación', 'Railway station'), 'bus_station': ('la estación de autobuses', 'Bus station'),
         'marketplace': ('el mercado', 'Market'), 'theatre': ('el teatro', 'Theatre'), 'library': ('la biblioteca', 'Library'), 'museum': ('el museo', 'Museum'), 'university': ('la universidad', 'University'),
@@ -214,7 +214,7 @@ if LAND:
                     for v in range(-r, r + 1):
                         if math.hypot((ci + u + 0.5) * O - x, (cj + v + 0.5) * O - z) < w - 0.3: taken.add((ci + u, cj + v))
     import random; R = random.Random(7); added = 0
-    small = len(boxes) == 1
+    small = cid != 'castellon'
     for e in sorted(edges, key=lambda e: -e['c']):
         if e['c'] > 5 or e['ring'] or e['link']: continue
         q = [pos[n] for n in e['n']]; back = (e['f'] + e['b']) * 1.55 + (2.2 if parks(e) else 0) + 2.5
@@ -384,7 +384,7 @@ for e in els:
     if t.get('natural') == 'water': water.append(D(q))
     elif t.get('leisure') in ('garden', 'park') or t.get('landuse') in ('grass', 'farmland', 'orchard'): green.append(D(q))
 sand = [D(q) for q in polys('beach', 'sand') if len(q) > 2 and any(inside(p, 200) for p in q)]; paved = [D(q) for q in homes + works if len(q) > 2] if LAND else None
-if paved is not None and len(boxes) > 1: paved.append(D([(rects[0][0], rects[0][2]), (rects[0][1], rects[0][2]), (rects[0][1], rects[0][3]), (rects[0][0], rects[0][3])]))
+if paved is not None and cid == 'castellon': paved.append(D([(rects[0][0], rects[0][2]), (rects[0][1], rects[0][2]), (rects[0][1], rects[0][3]), (rects[0][0], rects[0][3])]))
 sea, shore = [], []
 coast = [(e['nodes'], geo(e)) for e in LAND if e.get('tags', {}).get('natural') == 'coastline']
 if coast:  # one line from south to north, land on its left; then closed far out at sea
@@ -397,7 +397,7 @@ if coast:  # one line from south to north, land on its left; then closed far out
     q = [line[1][0]]
     for p in line[1][1:]:
         if dist(p, q[-1]) > 1.5: q.append(p)
-    far = min(p[0] for p in q) - 6000; shore = [D(q)]; edge = [p for p in q if p[1] > -900]; sand += [D(edge + [(p[0] + 118, p[1]) for p in edge[::-1]])]; sea = [D(q + [(far, q[-1][1]), (far, q[0][1])])]; print('coast', len(q), 'points,', len(coast), 'pieces left over', q[0], q[-1])
+    far = min(p[0] for p in q) - 6000; shore = [D(q)]; edge = [p for p in q if p[1] > -900]; sand += [D(edge + [(p[0] + 118, p[1]) for p in edge[::-1]])] if cid == 'castellon' else []; sea = [D(q + [(far, q[-1][1]), (far, q[0][1])])]; print('coast', len(q), 'points,', len(coast), 'pieces left over', q[0], q[-1])
 trees = [round(v * 10) for e in els if e['type'] == 'node' and e.get('tags', {}).get('natural') == 'tree' for v in P(e['lat'], e['lon'])] + [round(v * 10) for p in grove for v in p]
 places, had = [], set()
 rank = list(KIND)

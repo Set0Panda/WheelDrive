@@ -119,9 +119,9 @@ function carryOn() {
 let accident = null; // someone was knocked down, or a hard crash: the car stops, and you see what happened
 const WHO = { child: 'You hit a child.', person: 'You hit a pedestrian.', cyclist: 'You hit a cyclist.', scooter: 'You hit an e-scooter rider.', dog: 'You hit a dog.' };
 function startAccident(kind, v, hit) {
-  if (accident) return; accident = { kind, hit, t: 0 }; bumped(); const kmh = Math.round(v * 3.6), person = kind !== 'dog' && kind !== 'crash';
+  if (accident) return; accident = { kind, hit, t: 0 }; bumped(); const kmh = Math.round(v * 3.6), person = !['dog', 'crash', 'scrape'].includes(kind);
   $('aTitle').textContent = person ? 'ATROPELLO' : 'COLISIÓN'; $('aWhat').textContent = kind === 'crash' ? `You crashed at ${kmh} km/h.` : WHO[kind]; $('aTip').textContent = person ? `You were doing ${kmh} km/h. In the driving test this is an instant fail. In real life: make the area safe, call 112, then help.` : 'Slow down earlier and leave more space.';
-  $('accident').className = ''; $('accident').hidden = false; if (person) sound.crash(Math.min(5, v)); gps.pause = Math.max(gps.pause || 0, 0);
+  if (kind === 'scrape') { $('aWhat').textContent = `You wrecked the car along the ${town.next ? 'barrier' : 'wall'}.`; $('aTip').textContent = 'Look far ahead, and steer gently back to the middle of your lane as soon as you drift.'; } $('accident').className = ''; $('accident').hidden = false; if (person) sound.crash(Math.min(5, v)); gps.pause = Math.max(gps.pause || 0, 0);
 }
 function accidentStep(dt) { // returns true while it lasts
   if (!accident) return false; traffic.update(dt); bump(dt); accident.t += dt; if (accident.t > 5.4) $('accident').className = 'dark'; return accident.t < 5.9;
@@ -374,13 +374,16 @@ function banner(n) { // the satnav's next instruction, in the examiner's place
 }
 function heavy(hit) { // is this one bad enough to stop for?
   const s = crash.struck; if (s && s.kind !== 'door') { startAccident(s.kind, s.v, s.kind === 'dog' ? 'crash' : hit); return true; }
-  if (s) say('You took the door off. Leave a metre and a half beside parked cars.', 3.5); const v = Math.max(0, ...crash.events.filter((e) => e.a === car || e.b === car).map((e) => e.v)); if (!s && v > 6.5) { startAccident('crash', v, 'crash'); return true; } return false;
+  if (s) say('You took the door off. Leave a metre and a half beside parked cars.', 3.5); const v = Math.max(0, ...crash.events.filter((e) => e.a === car || e.b === car).map((e) => e.v)); if (!s && v > 6.5) { startAccident('crash', v, 'crash'); return true; } if (crash.scraped > 60 && car.speed > 8) { startAccident('scrape', car.speed, 'crash'); return true; } return false;
 }
 function bump(dt) { // collisions, with their dents and noise
   const hit = crash.step(dt, car); let v = 0; for (const e of crash.events) { wrecked = true; if (e.v > 0.8) world.crash(car, e); v = Math.max(v, e.v); }
   if (v > 0.8 && performance.now() > (bump.quiet || 0)) { if (!accident) bumped(); sound.crash(v); bump.quiet = performance.now() + 120; }
+  if (car.scrape && !accident) { bumped(); wrecked = true; if (crash.scraped > 1.5) say(`Scraping the ${town.next ? 'barrier' : 'wall'}! Brake gently and steer away.`, 1.5); }
+  if (car.scrape && (scrapeT += dt) > 0.07) { scrapeT = 0; world.scrape(car, crash.rub); }
   return hit;
 }
+let scrapeT = 0;
 function testStep(dt, st) {
   if (input.take('indLeft')) exam.setInd(-1);
   if (input.take('indRight')) exam.setInd(1);
@@ -510,7 +513,7 @@ function hud(st) {
     } else gps.fixed = null;
     if (!$('mapBox').hidden && (mapT ^= 1)) { map.fillStyle = '#1a2227'; map.fillRect(0, 0, 640, 640); gps.draw(map, car, traffic.movers, { mx: 320, my: 410, k: 2.1, pin, names: true }); }
     // The name of the street, once you have been on it for a moment: short links between streets would make it flicker.
-    const name = w.edge ? gps.street(w.edge) : ''; if (!name || name === street) nameT = 0; else if (street == null || (nameT += 1) > 25) { street = name; nameT = 0; $('wStreet').textContent = name; $('wTown').textContent = district(here, car.x) || CITIES[here] || 'Villar del Toro'; }
+    const name = w.edge ? gps.street(w.edge) : ''; if (!name || name === street) nameT = 0; else if (street == null || (nameT += 1) > 25) { street = name; nameT = 0; $('wStreet').textContent = name; $('wTown').textContent = district(here, car.x, car.z) || CITIES[here] || 'Villar del Toro'; }
     if (world.mode === 1 && (navT -= 1) <= 0) { navT = 8; gps.screen(world.nav.image.getContext('2d'), car, traffic.movers, w, { next, pin }); world.nav.needsUpdate = true; }
     return;
   }

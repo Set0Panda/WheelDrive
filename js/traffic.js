@@ -260,7 +260,7 @@ export class Traffic {
           if (z.mid) { // they step out as soon as it looks safe
             const eta = (b) => { if (b.w?.edge !== e) return 99; const d = b.w.sense > 0 ? z.s - b.w.u : b.w.u - z.s; return d < -3 ? 99 : d < 3 ? 0 : b.v < 1.2 ? 99 : d / b.v; };
             go = this.bodies().every((b) => eta(b) > 3);
-          } else { const c = (this.time + z.node.offset) % 38, k = z.dir % 2 ? (c + 19) % 38 : c; go = k > 19 && k < 26 && this.lookFirst(z); } // this arm is held on red
+          } else { const k = T.clock(z.node, z.dir, this.time); go = k > 19 && k < 26 && this.lookFirst(z); } // this arm is held on red
           if (go) { p.wait = false; p.on = true; }
         }
         if (p.on || p.done) { p.q += p.speed * dt; if (p.q > e.hw + 0.4) { p.on = false; p.done = true; } }
@@ -270,5 +270,18 @@ export class Traffic {
     }
   }
 
-  update(dt) { this.time += dt; this.player.w = this.town.where(this.player.x, this.player.z, this.player.psi); this.walk(dt); this.people.update(dt); for (const c of this.cars) this.drive(c, dt); this.hz.update(dt); }
+  redAhead() {
+    const T = this.town, w = this.player.w, n = w?.dest; if (!w?.edge || n?.type !== 'lights' || w.rem > 45 || T.signal(n, w.dir, this.time) !== 'r') return null;
+    const age = T.clock(n, w.dir + 1, this.time); return age < 14 && {
+      age, cut: () => { n.offset += 14 - age; }, walking: T.zebras.some((z) => z.node === n && !z.mid && z.peds.some((p) => p.on)),
+      needed: this.bodies().some((b) => b !== this.player && b.w?.edge && b.w.dest === n && (b.w.dir - w.dir) % 2 && b.w.rem < 35) };
+  }
+  // Real lights notice who is waiting. If you stand at red and nobody is using the other street's green, it ends early; with
+  // traffic there, it still ends once you have waited a while. It always goes through amber, and never while somebody is crossing.
+  hurry(dt) {
+    const r = this.player.v < 1.5 ? this.redAhead() : null; if (r === null) { this.held = 0; return; } this.held = (this.held || 0) + dt;
+    if (r && r.age > 6 && !r.walking && (!r.needed || this.held > 11)) r.cut();
+  }
+
+  update(dt) { this.time += dt; this.player.w = this.town.where(this.player.x, this.player.z, this.player.psi); this.hurry(dt); this.walk(dt); this.people.update(dt); for (const c of this.cars) this.drive(c, dt); this.hz.update(dt); }
 }

@@ -17,7 +17,7 @@ const psiOf = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]);
 
 export class City {
   constructor(d) {
-    this.id = d.id; this.name = d.name; this.source = d.source; this.data = d; this.real = true; this.paths = new Map(); this.buildings = []; this.zebras = [];
+    this.id = d.id; this.name = d.name; this.source = d.source; this.data = d; this.real = true; this.skip = []; this.paths = new Map(); this.buildings = []; this.zebras = [];
     const m = (v) => v / 10, pts = (l) => { const o = []; for (let i = 0; i < l.length; i += 2) o.push([l[i] / 10, l[i + 1] / 10]); return o; };
     this.box = d.box.map(m); this.bounds = d.bounds?.map((v, i) => m(v) + (i % 2 ? 30 : -30)) || /* streets run a little past the edge */ [-this.box[0], this.box[0], -this.box[1], this.box[1]]; this.paved = d.paved?.map(pts); this.sand = (d.sand || []).map(pts); this.sea = (d.sea || []).map(pts); this.shore = (d.shore || []).map(pts);
     this.nodes = []; for (let i = 0; i < d.nodes.length; i += 2) this.nodes.push({ id: i / 2, x: m(d.nodes[i]), z: m(d.nodes[i + 1]), out: [], ends: [], ban: [] });
@@ -51,7 +51,7 @@ export class City {
       const [a, b] = [e.pts[i - 1], e.pts[i]], r = e.hw + 6; for (let x = Math.floor((Math.min(a[0], b[0]) - r) / CELL); x <= (Math.max(a[0], b[0]) + r) / CELL; x++) for (let z = Math.floor((Math.min(a[1], b[1]) - r) / CELL); z <= (Math.max(a[1], b[1]) + r) / CELL; z++) { const k = x * 4096 + z; if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(e, i); }
     }
     this.houses = d.builds.map(([lv, l]) => ({ lv, p: pts(l) })); this.green = d.green.map(pts); this.water = d.water.map(pts); this.walk = d.walk.map(pts); this.trees = pts(d.trees).filter(([x, z]) => !this.isRoad(x, z, 0.6));
-    this.places = Object.fromEntries(d.places.map(([name, kind, e, s], i) => [`p${i}`, [spelled(name), tidy(/^(El Grau|Town centre)/.test(kind) ? kind : `${kind}: ${name}`), this.edges[e], m(s)]]).filter(([, p]) => p[1]));
+    this.places = Object.fromEntries(d.places.map(([name, kind, e, s], i) => [`p${i}`, [spelled(name), tidy(/^(El Grau|Borriana|Town centre)/.test(kind) ? kind : `${kind}: ${name}`), this.edges[e], m(s)]]).filter(([, p]) => p[1]));
     if (d.gate) { // the street that leaves the map for the motorway, the one you come back in on, and everywhere it leads
       const [out, os, into, is] = d.gate, e = this.edges[out], far = farEnd(d.id), at = os > 0 ? e.len - 11 : 11, km = this.kms = ROADS[d.id], short = (o) => TOWNS[o].short || TOWNS[o].name;
       this.way = { edge: e, sense: os, into: this.edges[into], is, mid: Object.keys(this.places).find((k) => /^Town/.test(this.places[k][1])) || Object.keys(this.places)[0] };
@@ -115,7 +115,8 @@ export class City {
   isRoad(x, z, more = 0) { return this.shape.at(x, z) >= (more ? level(more) : 0.5); }
 
   // ---- lights: two phases, with a moment of red for everyone in between
-  light(q, t) { const c = (t + q.group * 13.7 + q.phase * CYCLE / 2) % CYCLE; return c < 17.5 ? 'g' : c < 20.5 ? 'a' : 'r'; }
+  clock(q, t, phase = q.phase) { return (t + q.group * 13.7 + (this.skip[q.group] || 0) + phase * CYCLE / 2) % CYCLE; } // skip: green time cut short because nobody was using it
+  light(q, t) { const c = this.clock(q, t); return c < 17.5 ? 'g' : c < 20.5 ? 'a' : 'r'; }
 
   placeParked() {
     let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; this.parked = []; this.gaps = [];
@@ -225,6 +226,12 @@ export class CityTraffic extends Traffic {
 
   addPed(z, side) { const e = z.edge, half = (side > 0) ? e.wl : e.wr, p = { zebra: z, side, q: -(half + 0.9), wait: true, on: false, t: 0, speed: 1.15 + Math.random() * 0.4, off: (Math.random() - 0.5) * 1.6, end: side > 0 ? e.wr : e.wl }; z.peds.push(p); this.placePed(p); return p; }
   placePed(p) { const { x, z, psi } = p.zebra, l = p.q * p.side, s = Math.sin(psi), c = Math.cos(psi); p.x = x - c * l + s * p.off; p.z = z + s * l + c * p.off; p.psi = Math.atan2(-c * p.side, s * p.side); }
+  redAhead() { // the red light you are waiting at: how long the other street has had green, and whether anyone there needs it
+    const T = this.town, w = this.player.w; if (!w?.edge) return null; const q = w.edge.stops[w.sense].find((o) => o.kind === 3 && o.s - w.s > -4 && o.s - w.s < 45); if (!q || T.light(q, this.time) !== 'r') return null;
+    const age = T.clock(q, this.time, 1 - q.phase); return age < 17.5 && {
+      age, cut: () => { T.skip[q.group] = (T.skip[q.group] || 0) + 17.5 - age; }, walking: (this.busy || []).some((p) => p.on && p.zebra.signal?.group === q.group),
+      needed: this.bodies().some((b) => b !== this.player && b.w?.edge && b.w.edge.stops[b.w.sense].some((o) => o.kind === 3 && o.group === q.group && o.phase !== q.phase && o.s - b.w.s > -3 && o.s - b.w.s < 35)) };
+  }
   get peds() { return [...this.busy || [], ...this.people.list, ...this.hz.kids]; }
   walk(dt) {
     const T = this.town, P = this.player; if (!this.count) { this.busy = []; return; } if (!(this.nearZ && Math.hypot(P.x - this.nearX, P.z - this.nearZz) < 20)) { this.nearZ = T.zebras.filter((z) => Math.hypot(z.x - P.x, z.z - P.z) < 120 || z.peds.length); this.nearX = P.x; this.nearZz = P.z; }
@@ -234,7 +241,7 @@ export class CityTraffic extends Traffic {
       if (!z.peds.length && n < 11 && ahead > 26 && ahead < 95 && z.cool < this.time) { z.cool = this.time + 14; if (Math.random() < 0.45 && this.arrive(z, pick([1, -1]))) n++; }
       for (const p of z.peds) {
         p.t += dt; if (p.fall) continue;
-        if (p.wait && p.t > 0.8) { const eta = (b) => { if (b.w?.edge !== e) return 99; const d = b.w.sense > 0 ? z.s - b.w.u : b.w.u - z.s; return d < -3 ? 99 : d < 3 ? 0 : b.v < 1.2 ? 99 : d / b.v; }, c = z.signal && (this.time + z.signal.group * 13.7 + z.signal.phase * CYCLE / 2) % CYCLE; if (z.signal ? c > 21.5 && c < 34 && this.lookFirst(z) : this.bodies().every((b) => eta(b) > 3)) { p.wait = false; p.on = true; } }
+        if (p.wait && p.t > 0.8) { const eta = (b) => { if (b.w?.edge !== e) return 99; const d = b.w.sense > 0 ? z.s - b.w.u : b.w.u - z.s; return d < -3 ? 99 : d < 3 ? 0 : b.v < 1.2 ? 99 : d / b.v; }, c = z.signal && T.clock(z.signal, this.time); if (z.signal ? c > 21.5 && c < 34 && this.lookFirst(z) : this.bodies().every((b) => eta(b) > 3)) { p.wait = false; p.on = true; } }
         if (p.on || p.done) { p.q += p.speed * dt; if (p.q > p.end + 0.4) { p.on = false; p.done = true; } } this.placePed(p);
       }
       if (z.peds.length) { if (Math.hypot(z.x - P.x, z.z - P.z) > 160) z.peds = z.peds.filter((p) => p.fall); this.crossed(z, (p) => p.end); } out.push(...z.peds);
@@ -242,7 +249,7 @@ export class CityTraffic extends Traffic {
     this.busy = out;
   }
   reset(player) { this.pool = this.nearZ = null; this.busy = []; super.reset(player); }
-  update(dt) { this.time += dt; const P = this.player; P.w = this.town.where(P.x, P.z, P.psi, P.w?.edge); this.walk(dt); this.people.update(dt); for (const c of this.cars) this.drive(c, dt); this.hz.update(dt); }
+  update(dt) { this.time += dt; const P = this.player; P.w = this.town.where(P.x, P.z, P.psi, P.w?.edge); this.hurry(dt); this.walk(dt); this.people.update(dt); for (const c of this.cars) this.drive(c, dt); this.hz.update(dt); }
 }
 
 // ---- satnav

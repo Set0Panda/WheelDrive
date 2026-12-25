@@ -151,11 +151,12 @@ export class Town {
   }
 
   // ---- signals: 'g', 'a' or 'r' for a direction of travel
+  clock(n, dir, t) { return (t + n.offset + (dir % 2 ? 19 : 0)) % 38; }
   signal(n, dir, t) {
-    const c = (t + n.offset) % 38, k = dir % 2 ? (c + 19) % 38 : c;
+    const k = this.clock(n, dir, t);
     return k < 14 ? 'g' : k < 17 ? 'a' : 'r';
   }
-  amberAge(n, dir, t) { const c = (t + n.offset) % 38, k = dir % 2 ? (c + 19) % 38 : c; return k - 14; }
+  amberAge(n, dir, t) { return this.clock(n, dir, t) - 14; }
 
   placeParked() {
     this.parked = []; this.gaps = [];

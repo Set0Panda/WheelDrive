@@ -106,17 +106,19 @@ The map at the top left turns with the car and names the streets around you; the
 
 In free drive, pick a destination before you start or from the pause menu. The route shows on the map at the top left and the dashboard screen, with spoken directions in Spanish and the same in English on screen. It keeps to one-way streets and turn bans, and finds a new way if you miss a turn.
 
+**Traffic lights** notice you: if you stand at red and nobody is using the other street's green, it ends early, and with traffic there it still ends once you have waited a while. Standing at a light that has just turned red takes about 14 seconds.
+
 ## Collisions
 
-Cars, buildings, trees, lamp posts and signs are solid. Hits dent the car, push parked cars and knock others off course. In free drive you carry on. A hard crash, or hitting someone, stops the drive. You then start again parked at the kerb close by, with room in front, so you can pull out when it is clear (on the motorway: on the hard shoulder; if there is no space within about 250 m: back in your lane). In a practice test the crash is marked and you restart the same way; in an exam it is an eliminatoria. If another car runs into the back of you, that is not marked.
+Cars, buildings, trees, lamp posts and signs are solid. Hits dent the car, push parked cars and knock others off course. In free drive you carry on. Sliding along a barrier or a wall takes the speed off quickly, throws sparks and wears the side of the car in; stay on it at speed for a few seconds and the car is wrecked. A hard crash, or hitting someone, stops the drive. You then start again parked at the kerb close by, with room in front, so you can pull out when it is clear (on the motorway: on the hard shoulder; if there is no space within about 250 m: back in your lane). In a practice test the crash is marked and you restart the same way; in an exam it is an eliminatoria. If another car runs into the back of you, that is not marked.
 
 ## Real cities
 
 Streets, one-way rules, traffic lights, crossings, building outlines and many street names come from [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, available under the [Open Database License](https://opendatacommons.org/licenses/odbl/). The files in `cities/` are derived from it and are under the same licence.
 
-Each map covers the middle of the town, about 2 km across, and the way to its motorway exit, not the whole province. Castellón's also runs 6 km down to the sea. Valencia's port is not included. Building fronts, signs and parked cars are invented, everything is flat, and roadworks or recent changes will be missing, so **do not use it to learn a real route by heart**. The driving test stays in the practice town, where the marking is checked.
+Each map covers the middle of the town, about 2 km across, and the way to its motorway exit, not the whole province. Castellón's also runs 6 km down to the sea, and Borriana's takes in its port, the beach and El Grau de Borriana. Valencia's port is not included. Building fronts, signs and parked cars are invented, everything is flat, and roadworks or recent changes will be missing, so **do not use it to learn a real route by heart**. The driving test stays in the practice town, where the marking is checked.
 
-Many houses are missing from OpenStreetMap in El Grau, La Vall d'Uixó and parts of the other towns. There, the streets are real but rows of houses are invented along them. The orange trees are invented too, and in very narrow old streets the fronts are set back a little so that a car fits.
+Many houses are missing from OpenStreetMap in El Grau, Borriana's port, La Vall d'Uixó and parts of the other towns. There, the streets are real but rows of houses are invented along them. The orange trees are invented too, and in very narrow old streets the fronts are set back a little so that a car fits.
 
 To add a town, see `tools/build-city.py`: it turns an OpenStreetMap download into a file for `cities/`.
 

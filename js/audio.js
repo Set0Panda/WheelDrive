@@ -36,7 +36,7 @@ export class Sound {
     const room = c.createBuffer(2, c.sampleRate * 0.09 | 0, c.sampleRate); for (let k = 0; k < 2; k++) { const r = room.getChannelData(k); for (let i = 0; i < r.length; i++) r[i] = (Math.random() * 2 - 1) * Math.exp(-i / c.sampleRate / 0.016); }
     const box = c.createConvolver(); box.buffer = room; this.boom.connect(box).connect(gain(0.3, this.mine)); // a small space around you
     const noise = (type, f, q, to = this.mine) => { const s = c.createBufferSource(), b = filt(type, f, q), g = gain(0, to); s.buffer = buf; s.loop = true; s.connect(b).connect(g); s.start(t, Math.random() * 2); return { b, g }; };
-    this.roar = noise('lowpass', 210, 0.6); this.hiss = noise('bandpass', 850, 0.5); this.wind = noise('bandpass', 480, 0.4, this.around); this.rumble = noise('lowpass', 130, 1); this.patter = noise('highpass', 1700, 0.3, this.around); this.wet = noise('bandpass', 2600, 0.5, this.around); this.scrub = noise('bandpass', 1500, 1.4); this.blow = noise('bandpass', 1900, 2.5);
+    this.roar = noise('lowpass', 210, 0.6); this.hiss = noise('bandpass', 850, 0.5); this.wind = noise('bandpass', 480, 0.4, this.around); this.rumble = noise('lowpass', 130, 1); this.patter = noise('highpass', 1700, 0.3, this.around); this.wet = noise('bandpass', 2600, 0.5, this.around); this.scrub = noise('bandpass', 1500, 1.4); this.blow = noise('bandpass', 1900, 2.5); this.grind = noise('bandpass', 2300, 2.2);
     const osc = (type, to) => { const o = c.createOscillator(), g = gain(0, to); o.type = type; o.connect(g); o.start(t); return { o, g }; };
     const tone = filt('bandpass', 1050, 1.1); tone.connect(this.mine); this.squeal = [1, 1.013, 1.49].map((m) => ({ m, ...osc('sawtooth', tone) })); // tyres sliding
     this.whine = [[6, 0.5], [12, 0.34], [24, 0.13], [36.4, 0.05]].map(([m, k]) => ({ m, k, ...osc('sine', this.mine) })); // an electric motor and its gears
@@ -75,8 +75,9 @@ export class Sound {
     // tyres on the road, wind, sliding
     const r = clamp(v / 28, 0, 1.4); set(this.roar.g.gain, r ** 1.15 * (inside ? 0.75 : 0.5)); set(this.roar.b.frequency, 150 + v * 7); set(this.hiss.g.gain, r ** 1.4 * (inside ? 0.09 : 0.22)); set(this.wind.g.gain, clamp(v / 50, 0, 1) ** 2 * 0.32);
     const k = clamp(car.skid, 0, 1) ** 1.4; for (const q of this.squeal) { set(q.o.frequency, (560 + v * 6 + k * 90 + Math.random() * 26) * q.m, 0.02); set(q.g.gain, k * 0.1); } set(this.scrub.g.gain, k * 0.3);
+    const z = car.scrape || 0; set(this.grind.g.gain, z * (0.55 + Math.random() * 0.35), 0.02); set(this.grind.b.frequency, 1500 + v * 35 + Math.random() * 500, 0.03); // along a barrier
     set(this.patter.g.gain, this.rain ? 0.09 : 0, 0.3); set(this.wet.g.gain, this.rain ? clamp(v / 18, 0, 1) * 0.14 : 0); // rain on the roof, spray from the tyres
-    set(this.rumble.g.gain, clamp((car.grass * 0.9 + car.kerb * 1.1) * Math.min(1, v / 14) + car.impact * 3, 0, 2.5));
+    set(this.rumble.g.gain, clamp((car.grass * 0.9 + car.kerb * 1.1) * Math.min(1, v / 14) + car.impact * 3 + (car.scrape || 0) * 0.7, 0, 2.5));
     // the three nearest cars: louder close by, on their own side, a little higher as they come than as they go
     const near = cars.map((o) => ({ o, d: Math.hypot(o.x - car.x, o.z - car.z) })).filter((q) => q.d < 45).sort((a, b) => a.d - b.d).slice(0, 3), sn = Math.sin(car.psi), cs = Math.cos(car.psi);
     for (let i = 0; i < 3; i++) {

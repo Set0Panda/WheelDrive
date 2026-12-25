@@ -21,12 +21,12 @@ export function dent(shell, px, pz, dx, dz, depth) {
 export function repair(shell) { shell.traverse((m) => { if (m.userData.whole) { m.geometry.dispose(); m.geometry = m.userData.whole; m.userData.whole = null; } }); }
 
 export class Debris {
-  constructor(scene) {
-    this.n = 70; this.bits = []; this.at = 0; this.M = new THREE.Matrix4(); this.Q = new THREE.Quaternion(); this.E = new THREE.Euler(); this.V = new THREE.Vector3(); this.S = new THREE.Vector3();
-    const o = this.o = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.012, 0.035), new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.3 }), this.n); o.frustumCulled = false; o.visible = false; const c = new THREE.Color();
-    for (let i = 0; i < this.n; i++) { this.bits.push({ life: 0 }); o.setColorAt(i, c.setHex([0xdfe6ea, 0x1b1c1e, 0xb3140f, 0xcfd6db, 0xff8a1c][i % 5])); } scene.add(o);
+  constructor(scene, sparks = false) {
+    this.n = 70; this.last = sparks ? 0.45 : 6; this.bits = []; this.at = 0; this.M = new THREE.Matrix4(); this.Q = new THREE.Quaternion(); this.E = new THREE.Euler(); this.V = new THREE.Vector3(); this.S = new THREE.Vector3();
+    const o = this.o = new THREE.InstancedMesh(sparks ? new THREE.BoxGeometry(0.16, 0.035, 0.035) : new THREE.BoxGeometry(0.05, 0.012, 0.035), sparks ? new THREE.MeshBasicMaterial() : new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.3 }), this.n); o.frustumCulled = false; o.visible = false; const c = new THREE.Color();
+    for (let i = 0; i < this.n; i++) { this.bits.push({ life: 0 }); o.setColorAt(i, c.setHex(sparks ? [0xffd27a, 0xffa030, 0xfff0c0][i % 3] : [0xdfe6ea, 0x1b1c1e, 0xb3140f, 0xcfd6db, 0xff8a1c][i % 5])); } scene.add(o);
   }
-  burst(x, z, nx, nz, v, count) { for (let i = 0; i < count; i++) { const b = this.bits[this.at = (this.at + 1) % this.n], a = (Math.random() - 0.5) * 2.4, k = (0.4 + Math.random()) * Math.min(5, v * 0.45), c = Math.cos(a), s = Math.sin(a), side = Math.random() < 0.5 ? 1 : -1; Object.assign(b, { life: 6, x, y: 0.35 + Math.random() * 0.4, z, vx: (nx * c - nz * s) * k * side, vz: (nz * c + nx * s) * k * side, vy: 1 + Math.random() * 2.2, a: Math.random() * 6, w: Math.random() * 16 }); } this.o.visible = true; }
+  burst(x, z, nx, nz, v, count, [cx, cz] = [0, 0]) { for (let i = 0; i < count; i++) { const b = this.bits[this.at = (this.at + 1) % this.n], a = (Math.random() - 0.5) * 2.4, k = (0.4 + Math.random()) * Math.min(5, v * 0.45), c = Math.cos(a), s = Math.sin(a), side = Math.random() < 0.5 ? 1 : -1; Object.assign(b, { life: this.last, x, y: 0.35 + Math.random() * 0.4, z, vx: (nx * c - nz * s) * k * side + cx, vz: (nz * c + nx * s) * k * side + cz, vy: 1 + Math.random() * 2.2, a: Math.random() * 6, w: Math.random() * 16 }); } this.o.visible = true; }
   clear() { for (const b of this.bits) b.life = 0; this.o.visible = false; }
   update(dt) {
     if (!this.o.visible) return; let any = false;

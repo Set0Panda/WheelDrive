@@ -19,14 +19,14 @@ export function overlap(a, b) {
 
 export class Crash {
   constructor(town, traffic) {
-    this.town = town; this.traffic = traffic; traffic.crash = this; this.events = []; this.struck = null; this.solids = new Map(); this.shoved = new Set();
+    this.town = town; this.traffic = traffic; traffic.crash = this; this.events = []; this.struck = null; this.scraped = 0; this.rubT = 0; this.touch = null; this.solids = new Map(); this.shoved = new Set();
     this.walls = town.buildings.map((b) => ({ x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2, psi: 0, hl: (b.z1 - b.z0) / 2, hw: (b.x1 - b.x0) / 2, im: 0, ii: 0, vX: 0, vZ: 0, r: 0 }));
   }
   wall(x, z, psi, hl, hw) { const k = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`; if (!this.solids.has(k)) this.solids.set(k, []); this.solids.get(k).push({ x, z, psi, hl, hw, im: 0, ii: 0, vX: 0, vZ: 0, r: 0 }); }
   posts(list) { for (const [x, z, r] of list) { const k = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`; if (!this.solids.has(k)) this.solids.set(k, []); this.solids.get(k).push({ x, z, psi: 0, hl: r, hw: r, im: 0, ii: 0, vX: 0, vZ: 0, r: 0 }); } }
 
   reset() { // everything back where it was
-    for (const q of this.shoved) { Object.assign(q, q.home); q.body = null; } this.shoved.clear(); this.events.length = 0;
+    for (const q of this.shoved) { Object.assign(q, q.home); q.body = null; } this.shoved.clear(); this.events.length = 0; this.scraped = this.rubT = 0;
     const H = this.traffic.hz; if (H.out) { H.goHome(); if (H.now?.type === 'out') H.end(); } if (H.now?.torn) H.end();
     for (const c of this.traffic.cars) if (c.loose) { c.loose = null; c.hazard = false; this.traffic.spawn(c); }
   }
@@ -57,7 +57,7 @@ export class Crash {
   }
 
   hit(a, b) { // push two bodies apart and pass on the blow; returns how hard they met, in m/s
-    const o = overlap(a, b); if (!o) return 0; const { nx, nz } = o, sum = a.im + b.im; if (!sum) return 0;
+    const o = overlap(a, b); if (!o) return 0; if (!b.im && !b.who && b.hl > 0.6) this.touch = o; const { nx, nz } = o, sum = a.im + b.im; if (!sum) return 0;
     a.x += nx * o.depth * a.im / sum; a.z += nz * o.depth * a.im / sum; b.x -= nx * o.depth * b.im / sum; b.z -= nz * o.depth * b.im / sum;
     const ax = o.x - a.x, az = o.z - a.z, bx = o.x - b.x, bz = o.z - b.z, rel = () => [a.vX + a.r * az - b.vX - b.r * bz, a.vZ - a.r * ax - b.vZ + b.r * bx];
     const mass = (x, z) => sum + (az * x - ax * z) ** 2 * a.ii + (bz * x - bx * z) ** 2 * b.ii, push = (x, z, j) => { a.vX += x * j * a.im; a.vZ += z * j * a.im; a.r += (az * x - ax * z) * j * a.ii; b.vX -= x * j * b.im; b.vZ -= z * j * b.im; b.r -= (bz * x - bx * z) * j * b.ii; };
@@ -85,7 +85,7 @@ export class Crash {
     const sn = Math.sin(car.psi), cs = Math.cos(car.psi), me = { who: car, x: car.x, z: car.z, psi: car.psi, hl: HL, hw: HW, im: 1 / M, ii: 1 / (M * 1.7), vX: sn * car.vx + cs * car.vy, vZ: cs * car.vx - sn * car.vy, r: car.r };
     const wrapCar = (c, v) => ({ who: c, x: c.x, z: c.z, psi: c.psi, hl: c.hl || HL, hw: c.hw || HW, im: c.lorry ? IM / 16 : c.bus ? IM / 7 : c.van ? IM / 1.7 : IM, ii: c.lorry ? II / 200 : c.bus ? II / 40 : c.van ? II / 2 : II, vX: 0, vZ: 0, r: 0, ...v });
     const autos = TR.hz.out ? [...TR.cars, TR.hz.out] : TR.cars, loose = autos.filter((c) => c.loose), movers = [me, ...loose.map((c) => wrapCar(c, c.loose)), ...[...this.shoved].map((q) => wrapCar(q, q.body))], out = new Map(movers.map((m) => [m.who, m]));
-    let worst = 0, mine = false, rear = false; this.struck = null; this.rammed = false; const D = TR.hz.doors[0];
+    let worst = 0, mine = false, rear = false; let rub = null; this.struck = null; this.rammed = false; const D = TR.hz.doors[0];
     if (D && speed > 1.5 && Math.hypot(D.x - me.x, D.z - me.z) < 5) { const o = overlap(me, D); if (o) { TR.hz.tear(D, car); this.events.push({ a: car, b: null, x: o.x, z: o.z, nx: o.nx, nz: o.nz, v: speed }); me.vX *= 0.82; me.vZ *= 0.82; worst = speed; this.struck = { kind: 'door', v: speed }; } }
     movers.forEach((m, i) => {
       if (m !== me && !(Math.abs(m.vX) + Math.abs(m.vZ) + Math.abs(m.r) > 0.02)) return;
@@ -96,12 +96,13 @@ export class Crash {
       if (m === me) list.push(...TR.hz.doors);
       for (const q of T.parked) if (!q.body && !q.out && close(q, 5)) list.push(wrapCar(q)); for (const q of TR.hz.vans) if (!q.body && close(q, 6)) list.push(wrapCar(q));
       for (const c of autos) if (!c.loose && close(c, c.hl > 6 ? 12 : c.hl ? 8 : 5)) list.push(wrapCar(c, { vX: Math.sin(c.psi) * c.v, vZ: Math.cos(c.psi) * c.v }));
-      for (let pass = 0; pass < 2; pass++) for (const o of list) { const v = this.hit(m, o); if (!v) continue; if (m === me || o === me) { worst = Math.max(worst, v); const q = m === me ? o : m, w = q.who, f = (q.x - me.x) * sn + (q.z - me.z) * cs; if (w?.path && f < -1.5 && speed0 >= -0.2 && (w.v || 0) * Math.cos(w.psi - car.psi) > speed0) rear = true; else mine = true; } if (o.im) out.set(o.who, o); }
+      for (let pass = 0; pass < 2; pass++) for (const o of list) { this.touch = null; const v = this.hit(m, o); if (m === me && this.touch) rub = this.touch; if (!v) continue; if (m === me || o === me) { worst = Math.max(worst, v); const q = m === me ? o : m, w = q.who, f = (q.x - me.x) * sn + (q.z - me.z) * cs; if (w?.path && f < -1.5 && speed0 >= -0.2 && (w.v || 0) * Math.cos(w.psi - car.psi) > speed0) rear = true; else mine = true; } if (o.im) out.set(o.who, o); }
     });
     this.rammed = rear && !mine; // somebody drove into the back of us
     if (worst) { // hand the result back to the driving model
       car.x = me.x; car.z = me.z; car.vx = me.vX * sn + me.vZ * cs; car.vy = me.vX * cs - me.vZ * sn; car.r = Math.max(-5, Math.min(5, me.r)); car.impact = Math.max(car.impact, Math.min(1, worst / 14));
     } else if (me.x !== car.x || me.z !== car.z) { car.x = me.x; car.z = me.z; }
+    this.scrape(dt, car, rub);
     for (const [who, m] of out) {
       if (m === me) continue; const v = Math.hypot(m.vX, m.vZ), slow = Math.max(0, 1 - 6.5 * dt / Math.max(v, 1e-6)), b = { vX: m.vX * slow, vZ: m.vZ * slow, r: Math.sign(m.r) * Math.max(0, Math.abs(m.r) - 5 * dt) }; // tyres scrubbing sideways
       if (who.path && !who.loose && Math.hypot(m.vX - Math.sin(who.psi) * who.v, m.vZ - Math.cos(who.psi) * who.v) < 0.35) continue; // a touch: they carry on
@@ -115,6 +116,13 @@ export class Crash {
     if (speed > 0.4 && this.person(car)) { return 'ped'; }
     if (speed > 0.4 && this.rider(car)) { return 'rider'; }
     return worst > 0.12 && speed > 0.25 ? 'crash' : null;
+  }
+
+  // Sliding along a wall or a barrier: metal on metal takes the speed off and wears the side of the car away.
+  scrape(dt, car, rub) {
+    if (rub && car.speed > 2) { this.rubT = 0.2; this.rub = rub; } const v = car.speed;
+    if (this.rubT > 0 && v > 0.5) { this.rubT -= dt; this.free = 0; this.scraped += v * dt; const k = Math.max(0, 1 - 4.5 * dt / v); car.vx *= k; car.vy *= k; car.scrape = Math.min(1, 0.2 + v / 18); }
+    else { car.scrape = 0; if ((this.free = (this.free || 0) + dt) > 1.5) this.scraped = 0; }
   }
 
   rider(c) { // only while the car is moving into them
