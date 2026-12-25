@@ -1,32 +1,43 @@
 """Turns OpenStreetMap data into a city the game can load.
 
-    py tools/build-city.py castellon map.json
+    py tools/build-city.py castellon map.json land.json
 
 map.json is an Overpass answer ("out body geom") for the area; the query is at the
-bottom of this file. Writes cities/<id>.json. Map data (c) OpenStreetMap
+bottom of this file. land.json: built-up areas, beaches and coastline. Where a built-up area has
+streets but nobody has mapped its houses yet, plausible ones are added along the streets.
+Writes cities/<id>.json. Map data (c) OpenStreetMap
 contributors, ODbL. Lengths are in decimetres. x points west and z north, because
 that is how the game's right-handed world lies when seen from above.
 """
 import json, math, sys, collections
 
-CITIES = {  # name, box (south, west, north, east), where a drive starts (lat, lon)
-    'castellon': ('Castellón de la Plana', (39.9775, -0.0500, 39.9945, -0.0265), (39.9872, -0.0395)),
-    'valencia': ('Valencia', (39.4610, -0.3860, 39.4790, -0.3630), (39.4668, -0.3750)),
+CITIES = {  # name, boxes (south, west, north, east), where a drive starts (lat, lon), where you leave for the motorway and come back (lat, lon)
+    'castellon': ('Castellón de la Plana', [(39.9775, -0.0500, 39.9945, -0.0265), (39.9675, -0.0270, 39.9875, 0.0040), (39.9600, 0.0030, 39.9865, 0.0290)], (39.9872, -0.0395), (39.9776, -0.0411)),
+    'borriana': ('Borriana', [(39.8810, -0.0960, 39.8970, -0.0730)], (39.8895, -0.0845), (39.88367, -0.09627)),
+    'vallduixo': ("La Vall d'Uixó", [(39.8130, -0.2420, 39.8330, -0.2040)], (39.8235, -0.2290), (39.83266, -0.20393)),
+    'sagunto': ('Sagunto', [(39.6690, -0.2860, 39.6870, -0.2560)], (39.6795, -0.2725), (39.68700, -0.26384)),
+    'pucol': ('Puçol', [(39.6060, -0.3150, 39.6220, -0.2900)], (39.6150, -0.3030), (39.61491, -0.31512)),
+    'alboraya': ('Alboraia', [(39.4910, -0.3620, 39.5080, -0.3380)], (39.5000, -0.3510), (39.50786, -0.34286)),
+    'pobla': ('La Pobla de Farnals', [(39.5615, -0.3400, 39.5860, -0.3170)], (39.5790, -0.3270), (39.57539, -0.31708)),
+    'valencia': ('Valencia', [(39.4610, -0.3860, 39.4790, -0.3630)], (39.4668, -0.3750), None),
 }
+EXTRA = {'pobla': [('el centro', 'Town centre', 39.5790, -0.3270)], 'castellon': [('el puerto del Grau', 'El Grau, the port', 39.9698, 0.0135), ('la playa del Grau', 'El Grau, the beach', 39.97953, 0.02288)]}  # places without a point of their own on the map
 CLASS = {'motorway': 7, 'trunk': 6, 'primary': 5, 'secondary': 4, 'tertiary': 3, 'unclassified': 2, 'residential': 1, 'living_street': 0}
 KIND = {'townhall': ('el ayuntamiento', 'Town hall'), 'hospital': ('el hospital', 'Hospital'), 'station': ('la estación', 'Railway station'), 'bus_station': ('la estación de autobuses', 'Bus station'),
         'marketplace': ('el mercado', 'Market'), 'theatre': ('el teatro', 'Theatre'), 'library': ('la biblioteca', 'Library'), 'museum': ('el museo', 'Museum'), 'university': ('la universidad', 'University'),
         'police': ('la policía', 'Police'), 'fuel': ('la gasolinera', 'Petrol station'), 'driving_school': ('la autoescuela', 'Driving school'), 'school': ('el colegio', 'School'), 'attraction': ('el monumento', 'Landmark')}
 
 cid, src = sys.argv[1], sys.argv[2]
-name, (S, W, N, E), start = CITIES[cid]
+name, boxes, start, gate = CITIES[cid]; S, W, N, E = boxes[0]  # the first box is the centre, and the middle of the map
 els = json.load(open(src, encoding='utf-8'))['elements']
 la0, lo0 = (S + N) / 2, (W + E) / 2
 kx, kz = 111320 * math.cos(math.radians(la0)), 110950
 P = lambda la, lo: (-(lo - lo0) * kx, (la - la0) * kz)
 geo = lambda e: [P(g['lat'], g['lon']) for g in e['geometry'] if g]
 bx, bz = (E - W) / 2 * kx, (N - S) / 2 * kz
-inside = lambda p, m=0: abs(p[0]) < bx + m and abs(p[1]) < bz + m
+rects = [(P(n, e)[0], P(n, w)[0], P(s, e)[1], P(n, e)[1]) for s, w, n, e in boxes]
+inside = lambda p, m=0: any(a - m < p[0] < b + m and c - m < p[1] < d + m for a, b, c, d in rects)
+LAND = json.load(open(sys.argv[3], encoding='utf-8'))['elements'] if len(sys.argv) > 3 and sys.argv[3] != 'gates' else []
 dist = lambda a, b: math.hypot(a[0] - b[0], a[1] - b[1])
 num = lambda v, d=None: int(float(v)) if v and v.replace('.', '', 1).isdigit() else d
 
@@ -115,6 +126,15 @@ for _ in range(40):
     s = min(left, key=lambda n: dist(pos[n], (0, 0))); c = reach(s, out) & reach(s, inn); left -= c
     if len(c) > len(best): best = c
 
+# Where the bigger streets leave the map: candidates for the way to the motorway (py tools/build-city.py <id> map.json gates).
+if sys.argv[3:] == ['gates']:
+    deg = collections.Counter(n for e in edges for n in (e['n'][0], e['n'][-1]))
+    for k, e in sorted(enumerate(edges), key=lambda q: -q[1]['c']):
+        for n, o in ((e['n'][0], -1), (e['n'][-1], 1)):
+            p = pos[n]
+            if not inside(p, -30) and deg[n] == 1 and e['c'] >= 2: la, lo = p[1] / kz + la0, -p[0] / kx + lo0; print(f"{la:.5f},{lo:.5f} c{e['c']} {'one-way out' if e['one'] and o > 0 else 'one-way in' if e['one'] else 'two-way'} {e['name']} {e['ref']} lanes {e['f']}+{e['b']} inner {e['n'][0 if o > 0 else -1] in best}")
+    print(name, len(edges), 'streets', sum(e['type'] == 'way' and 'building' in e.get('tags', {}) for e in els), 'buildings', f'{2*bx:.0f} x {2*bz:.0f} m', 'connected', len(best), 'of', len(pos)); sys.exit()
+
 ids = {}
 nodes = []
 for e in edges:
@@ -166,6 +186,69 @@ for e in els:
         lv = 1 if small else 2 + int(r * 2) if big or t['building'] in ('church', 'school', 'industrial', 'retail', 'house') else 3 + int(r * r * 5)
     builds.append((max(1, min(25, lv)), q))
 
+# ---- houses where the map has none yet: rows of plots along the streets of a built-up area
+polys = lambda *kinds: [tidy(geo(e)) for e in LAND if e['type'] == 'way' and (e.get('tags', {}).get('landuse') in kinds or e.get('tags', {}).get('natural') in kinds)]
+grove = []
+homes, works = polys('residential', 'retail', 'commercial'), polys('industrial')
+if LAND:
+    O, taken = 1.5, set(); occ = lambda p: (int(p[0] // O), int(p[1] // O)); mapped = collections.Counter((int(q[0][0] // 150), int(q[0][1] // 150)) for _, q in builds)
+    X0, X1, Z0, Z1 = min(r[0] for r in rects), max(r[1] for r in rects), min(r[2] for r in rects), max(r[3] for r in rects)
+    def fill(q):
+        x0, x1, z0, z1 = min(p[0] for p in q), max(p[0] for p in q), min(p[1] for p in q), max(p[1] for p in q)
+        x0, x1, z0, z1 = max(x0, X0 - 30), min(x1, X1 + 30), max(z0, Z0 - 30), min(z1, Z1 + 30)
+        for j in range(int(z0 // O), int(z1 // O) + 1):  # row by row, between the sides
+            z = (j + 0.5) * O; cut = sorted((b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0] for a, b in zip(q, q[1:] + q[:1]) if (a[1] > z) != (b[1] > z))
+            for l, r in zip(cut[::2], cut[1::2]): taken.update((i, j) for i in range(math.ceil(max(l, x0) / O - 0.5), math.floor(min(r, x1) / O - 0.5) + 1))
+    for _, q in builds: fill(q)
+    for e in els:
+        t = e.get('tags', {})
+        if e['type'] == 'way' and (t.get('leisure') or t.get('natural') == 'water' or t.get('landuse') == 'grass' or t.get('amenity') in ('school', 'parking', 'hospital', 'grave_yard')) and len(e['nodes']) > 3: fill(geo(e))
+    parks = lambda e: e['c'] in (1, 2, 3) and not e['ring'] and not e['link']
+    for e in edges:
+        q = [pos[n] for n in e['n']]; w = (e['f'] + e['b']) * 1.55 + (2.2 if parks(e) else 0) + 2.2
+        for a, b in zip(q, q[1:]):
+            d = dist(a, b); k = max(1, int(d / 1.2)); r = int(w // O) + 1
+            for i in range(k + 1):
+                x, z = a[0] + (b[0] - a[0]) * i / k, a[1] + (b[1] - a[1]) * i / k; ci, cj = occ((x, z))
+                for u in range(-r, r + 1):
+                    for v in range(-r, r + 1):
+                        if math.hypot((ci + u + 0.5) * O - x, (cj + v + 0.5) * O - z) < w - 0.3: taken.add((ci + u, cj + v))
+    import random; R = random.Random(7); added = 0
+    small = len(boxes) == 1
+    for e in sorted(edges, key=lambda e: -e['c']):
+        if e['c'] > 5 or e['ring'] or e['link']: continue
+        q = [pos[n] for n in e['n']]; back = (e['f'] + e['b']) * 1.55 + (2.2 if parks(e) else 0) + 2.5
+        for a, b in zip(q, q[1:]):
+            d = dist(a, b)
+            if d < 9: continue
+            ux, uz = (b[0] - a[0]) / d, (b[1] - a[1]) / d
+            for side in (1, -1):
+                nx, nz = -uz * side, ux * side; s = 0.5; deep = R.uniform(9.5, 13)
+                while s < d - 7:
+                    wide = min(R.uniform(8, 15), d - s); at = lambda u, v: (a[0] + ux * u + nx * v, a[1] + uz * u + nz * v); mid = at(s + wide / 2, back + deep / 2); job = any(hit(mid, p) for p in works)
+                    if mapped[(int(mid[0] // 150), int(mid[1] // 150))] > 11 or not inside(mid, 20) or not (job or any(hit(mid, p) for p in homes)): s += wide; continue
+                    if job: wide = min(wide * 2, d - s)
+                    cells = {occ(at(s + 0.7 + (wide - 1.4) * i / 8, back + 0.5 + (deep - 1) * j / 7)) for i in range(9) for j in range(8)}
+                    if cells & taken: s += 2; continue
+                    taken |= cells; r = R.random(); box = [at(s, back), at(s + wide, back), at(s + wide, back + deep), at(s, back + deep)]
+                    if area(box) > 0: box = box[::-1]
+                    builds.append((1 + int(r * 2) if job else 2 + int(r * r * (3 if small else 5)), box)); added += 1; s += wide
+    print(added, 'houses added where none are mapped')
+    # Orange groves beside the bigger roads outside the built-up areas: some plots with trees in rows, others left open.
+    for q in homes + works: fill(q)
+    for e in edges:
+        if e['c'] < 3 or e['ring']: continue
+        q = [pos[n] for n in e['n']]
+        for a, b in zip(q, q[1:]):
+            d = dist(a, b); ux, uz = ((b[0] - a[0]) / d, (b[1] - a[1]) / d) if d else (0, 0)
+            for side in (1, -1):
+                for i in range(int(d / 5.5)):
+                    for j in range(4):
+                        u, v = (i + 0.5) * 5.5, 13 + j * 5; p = (a[0] + ux * u - uz * side * v, a[1] + uz * u + ux * side * v); plot = (int(p[0] // 90), int(p[1] // 90))
+                        if (plot[0] * 73856093 ^ plot[1] * 19349663) % 5 > 2 or not inside(p) or occ(p) in taken: continue
+                        c = occ(p); taken.update((c[0] + x, c[1] + y) for x in (-1, 0, 1) for y in (-1, 0, 1)); grove.append(p)
+    print(len(grove), 'orange trees')
+
 # ---- how much room each street has between the houses
 walls = collections.defaultdict(list)
 def put(a, b, tag):
@@ -209,9 +292,32 @@ for i, e in enumerate(edges):
     low = lambda v: sorted(v)[int(len(v) * 0.12)] if v else 6
     l, r, n = low(L), low(R), e['f'] + e['b']
     want = 3.4 if n == 1 else 3.1
-    lw = max(2.4, min(want, 2 * (min(l, r) - 0.7) / n)); half = lw * n / 2
+    lw = max(2.4 if n == 1 else 2.1, min(want, 2 * (min(l, r) - 0.7) / n)); half = lw * n / 2
     park = [int(e['c'] in (1, 2, 3) and not e['ring'] and not e['link'] and tot > 45 and not (cnt > 0.3 * len(R)) and room > half + 2.15 + 1.5) for room, cnt in ((r, pr), (l, pl))]
     streets.append((lw, park, l, r))
+# Where an old street is narrower than the narrowest lane, the fronts step back just clear of it.
+segs = collections.defaultdict(list)
+for e, (lw, *_) in zip(edges, streets):
+    need = lw * (e['f'] + e['b']) / 2 + 0.3; q = [pos[n] for n in e['n']]
+    for a, b in zip(q, q[1:]):
+        for c in {cell((a[0] + (b[0] - a[0]) * t / 12 + x, a[1] + (b[1] - a[1]) * t / 12 + z)) for t in range(13) for x in (-8, 8) for z in (-8, 8)} if dist(a, b) < 200 else {cell((a[0] + (b[0] - a[0]) * t / 80 + x, a[1] + (b[1] - a[1]) * t / 80 + z)) for t in range(81) for x in (-8, 8) for z in (-8, 8)}: segs[c].append((a, b, need))
+def push(p):
+    for _ in range(3):
+        worst = None
+        for a, b, need in segs.get(cell(p), ()):
+            L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 or 1; t = max(0, min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / L2)); m = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t); d = dist(p, m)
+            if d < need - 0.05 and d > 0.01 and (not worst or need - d > worst[0]): worst = (need - d, m, d, need)
+        if not worst: break
+        _, m, d, need = worst; p = (m[0] + (p[0] - m[0]) / d * need, m[1] + (p[1] - m[1]) / d * need)
+    return p
+moved = 0
+for i, (lv, q) in enumerate(builds):
+    fine = [(a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k) for a, b in zip(q, q[1:] + q[:1]) for k in [max(1, math.ceil(dist(a, b) / 2))] for j in range(k)]
+    new = [push(p) for p in fine]
+    if any(dist(a, b) > 0.06 for a, b in zip(fine, new)):
+        new = tidy(new)
+        if len(new) > 2 and area(new) < -8: builds[i] = (lv, new); moved += 1
+print(moved, 'fronts set back from narrow streets')
 
 # ---- lights, signs and crossings on the streets
 where = {}
@@ -277,7 +383,22 @@ for e in els:
     if area(q) > 0: q = q[::-1]
     if t.get('natural') == 'water': water.append(D(q))
     elif t.get('leisure') in ('garden', 'park') or t.get('landuse') in ('grass', 'farmland', 'orchard'): green.append(D(q))
-trees = [round(v * 10) for e in els if e['type'] == 'node' and e.get('tags', {}).get('natural') == 'tree' for v in P(e['lat'], e['lon'])]
+sand = [D(q) for q in polys('beach', 'sand') if len(q) > 2 and any(inside(p, 200) for p in q)]; paved = [D(q) for q in homes + works if len(q) > 2] if LAND else None
+if paved is not None and len(boxes) > 1: paved.append(D([(rects[0][0], rects[0][2]), (rects[0][1], rects[0][2]), (rects[0][1], rects[0][3]), (rects[0][0], rects[0][3])]))
+sea, shore = [], []
+coast = [(e['nodes'], geo(e)) for e in LAND if e.get('tags', {}).get('natural') == 'coastline']
+if coast:  # one line from south to north, land on its left; then closed far out at sea
+    line = coast.pop(0); more = True
+    while more:
+        more = False
+        for c in coast:
+            if c[0][0] == line[0][-1]: line = (line[0] + c[0][1:], line[1] + c[1][1:]); coast.remove(c); more = True; break
+            if c[0][-1] == line[0][0]: line = (c[0] + line[0][1:], c[1] + line[1][1:]); coast.remove(c); more = True; break
+    q = [line[1][0]]
+    for p in line[1][1:]:
+        if dist(p, q[-1]) > 1.5: q.append(p)
+    far = min(p[0] for p in q) - 6000; shore = [D(q)]; edge = [p for p in q if p[1] > -900]; sand += [D(edge + [(p[0] + 118, p[1]) for p in edge[::-1]])]; sea = [D(q + [(far, q[-1][1]), (far, q[0][1])])]; print('coast', len(q), 'points,', len(coast), 'pieces left over', q[0], q[-1])
+trees = [round(v * 10) for e in els if e['type'] == 'node' and e.get('tags', {}).get('natural') == 'tree' for v in P(e['lat'], e['lon'])] + [round(v * 10) for p in grove for v in p]
 places, had = [], set()
 rank = list(KIND)
 for e in sorted(els, key=lambda e: rank.index(next((e.get('tags', {}).get(k) for k in ('amenity', 'railway', 'tourism') if e.get('tags', {}).get(k) in KIND), 'attraction'))):
@@ -295,6 +416,29 @@ for e in sorted(els, key=lambda e: rank.index(next((e.get('tags', {}).get(k) for
             s += L
     if b[0] < 130: had.add(t['name']); places.append([t['name'], KIND[k][1], b[1], round(max(12, min(edges[b[1]]['len'] - 12, b[2])) * 10), k])
 
+for title, kind, la, lo in EXTRA.get(cid, []) + ([] if places and places[0][1] == 'Town hall' else [('el centro', 'Town centre', *start)]):
+    c = P(la, lo); b = (1e9,)
+    for i, x in enumerate(edges):
+        if x['n'][0] not in best or x['n'][-1] not in best or x['ring'] or x['len'] < 25: continue
+        s = 0; r = [pos[n] for n in x['n']]
+        for u, v in zip(r, r[1:]):
+            L = dist(u, v) or 1e-6; f = max(0, min(1, ((c[0] - u[0]) * (v[0] - u[0]) + (c[1] - u[1]) * (v[1] - u[1])) / L / L)); d = math.hypot(u[0] + (v[0] - u[0]) * f - c[0], u[1] + (v[1] - u[1]) * f - c[1])
+            if d < b[0]: b = (d, i, s + f * L)
+            s += L
+    places.insert(0 if title == 'el centro' else 1, [title, kind, b[1], round(max(12, min(edges[b[1]]['len'] - 12, b[2])) * 10), 'x'])
+# The way to the motorway: a street that leaves the map near the given point, and the one you come back in on.
+way = None
+if gate:
+    g = P(*gate); deg = collections.Counter(n for e in edges for n in (e['n'][0], e['n'][-1]))
+    def door(leaving):
+        l = []
+        for i, e in enumerate(edges):
+            for s, near, far in ((1, e['n'][0], e['n'][-1]), (-1, e['n'][-1], e['n'][0])):  # drawn direction leads out, or in
+                if deg[far] == 1 and near in best and not (e['one'] and s != (1 if leaving else -1)): l.append((dist(pos[far], g), i, s if leaving else -s))
+        return min(l)
+    o, n = door(True), door(False); way = [o[1], o[2], n[1], n[2]]; print('motorway road', edges[o[1]]['name'], round(o[0]), 'm from the point given, back in on', edges[n[1]]['name'], round(n[0]))
+isway = lambda i: way and i in (way[0], way[2])
+
 names = sorted({e['name'] for e in edges}); wid = {}
 bans = []
 for f, v, to, only in ban:
@@ -304,11 +448,12 @@ for f, v, to, only in ban:
     if fr and tt: bans += [[i, ids[v], j, int(only)] for i in fr for j in tt]
 sx = P(*start)
 data = dict(id=cid, name=name, source='© OpenStreetMap contributors, ODbL', box=[round(bx * 10), round(bz * 10)], start=[round(v * 10) for v in sx], names=names, nodes=[round(v * 10) for n in nodes for v in pos[n]],
-    edges=[[ids[e['n'][0]], ids[e['n'][-1]], names.index(e['name']), e['c'], int(e['one']), e['f'], e['b'], e['lim'], int(e['ring']), int(e['n'][0] in best and e['n'][-1] in best), round(st[0] * 100), st[1][0], st[1][1], round(min(st[2], 14) * 10), round(min(st[3], 14) * 10), D([pos[n] for n in e['n']])] for e, st in zip(edges, streets)],
-    stops=stops, zebras=zebras, bans=bans, builds=[[lv, D(q)] for lv, q in builds], green=green, water=water, walk=plaza, trees=trees, places=[p[:4] for p in places])
+    edges=[[ids[e['n'][0]], ids[e['n'][-1]], names.index(e['name']), e['c'], int(e['one']), e['f'], e['b'], e['lim'], int(e['ring']), int(e['n'][0] in best and e['n'][-1] in best or bool(isway(i))), round(st[0] * 100), st[1][0], st[1][1], round(min(st[2], 14) * 10), round(min(st[3], 14) * 10), D([pos[n] for n in e['n']])] for i, (e, st) in enumerate(zip(edges, streets))],
+    stops=stops, zebras=zebras, bans=bans, builds=[[lv, D(q)] for lv, q in builds], green=green, water=water, walk=plaza, trees=trees, places=[p[:4] for p in places], gate=way, bounds=[round(v * 10) for v in (min(r[0] for r in rects), max(r[1] for r in rects), min(r[2] for r in rects), max(r[3] for r in rects))], paved=paved, sand=sand, sea=sea, shore=shore)
 import os; os.makedirs('cities', exist_ok=True)
 json.dump(data, open(f'cities/{cid}.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 print(f"{name}: {len(edges)} streets ({sum(e['len'] for e in edges)/1000:.1f} km, {sum(e['n'][0] in best and e['n'][-1] in best for e in edges)} connected), {len(nodes)} junctions, {len(builds)} buildings ({over} left out because a street runs through), {lights} signal lines in {len(groups)} junctions, {len(stops)-lights} stop/yield, {len(zebras)} crossings, {len(bans)} banned turns, {len(trees)//2} trees, places: {', '.join(p[0] for p in places)}, {os.path.getsize(f'cities/{cid}.json')//1024} KB")
 
 # The Overpass query, with the box filled in:
-# [out:json][timeout:120][bbox:S,W,N,E];(way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|pedestrian)$"];way["building"];way["leisure"~"^(park|garden|pitch)$"];way["natural"="water"];way["landuse"~"^(grass|farmland|orchard)$"];node["highway"~"^(traffic_signals|crossing|stop|give_way|street_lamp)$"];node["natural"="tree"];node["amenity"];way["amenity"];node["railway"="station"];node["tourism"~"^(museum|attraction)$"];way["tourism"~"^(museum|attraction)$"];relation["type"="restriction"];);out body geom qt;
+# [out:json][timeout:120][bbox:S,W,N,E];(way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|pedestrian)$"];way["building"];way["leisure"~"^(park|garden|pitch)$"];way["natural"~"^(water|beach)$"];way["landuse"~"^(grass|farmland|orchard)$"];node["highway"~"^(traffic_signals|crossing|stop|give_way|street_lamp)$"];node["natural"="tree"];node["amenity"];way["amenity"];node["railway"="station"];node["tourism"~"^(museum|attraction)$"];way["tourism"~"^(museum|attraction)$"];relation["type"="restriction"];);out body geom qt;
+# And for land.json: (way["landuse"~"^(residential|commercial|retail|industrial)$"];way["natural"~"^(beach|sand)$"];way["natural"="coastline"];);out body geom;  (the coastline in a wider box, so that it is one line)

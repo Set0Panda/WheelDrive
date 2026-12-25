@@ -95,7 +95,7 @@ export class World {
   }
   drawInset() {
     if (!this.inset) return; const R = this.renderer, w = innerWidth, h = innerHeight, I = this.insetScene ??= (() => { const s = new THREE.Scene(), cam = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1), rim = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x0b0d0e, depthTest: false })), pic = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.mirrors[0].rt.texture, depthTest: false })); pic.renderOrder = 1; s.add(rim, pic); return { s, cam, rim, pic }; })();
-    const W = Math.min(w * 0.29, 520), H = W * 0.075 / 0.27, x = w - 16 - W / 2, y = h - 16 - H / 2; Object.assign(I.cam, { right: w, top: h }); I.cam.updateProjectionMatrix(); I.rim.position.set(x, y, 0); I.rim.scale.set(W + 10, H + 10, 1); I.pic.position.set(x, y, 0); I.pic.scale.set(W, H, 1);
+    const W = Math.min(w * 0.29, 520), H = W * 0.075 / 0.27, x = this.insetMid ? w / 2 : w - 16 - W / 2, y = h - 16 - H / 2; Object.assign(I.cam, { right: w, top: h }); I.cam.updateProjectionMatrix(); I.rim.position.set(x, y, 0); I.rim.scale.set(W + 10, H + 10, 1); I.pic.position.set(x, y, 0); I.pic.scale.set(W, H, 1);
     const auto = R.autoClear, sh = R.shadowMap.autoUpdate; R.autoClear = R.shadowMap.autoUpdate = false; R.render(I.s, I.cam); R.autoClear = auto; R.shadowMap.autoUpdate = sh;
   }
 
@@ -229,7 +229,7 @@ export class World {
     this.body.visible = !chase; this.hatch.visible = chase;
     if (chase) { const u = U; lights(this.hatch, { brake: braking, reverse: car.gear < 0, left: (ind < 0 || hz) && blink, right: (ind > 0 || hz) && blink }); u.shell.rotation.set(car.pitch * 1.8, 0, car.roll * 1.8); u.wheels.forEach((w, i) => { w.rotation.x = car.wheelSpin; if (i < 2) w.rotation.y = car.steer; }); }
     this.arrows[0].visible = (ind < 0 || hz) && blink; this.arrows[1].visible = (ind > 0 || hz) && blink;
-    this.backView.visible = car.gear < 0; this.inset = this.wantInset(opt);
+    this.backView.visible = car.gear < 0; this.inset = this.wantInset(opt); this.insetMid = opt.mirrorAt !== 'right'; this.insetH = Math.min(innerWidth * 0.29, 520) * 0.075 / 0.27 + 28;
     this.glance += ((ctl.look || 0) - this.glance) * Math.min(1, dt * 10);
     if (this.town) this.town.update(dt);
     this.cockpit.visible = mode === 1;

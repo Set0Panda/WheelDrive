@@ -1,8 +1,8 @@
 // The outline of all the streets of a city as one smooth shape. The streets are painted
 // white on black, wide ones narrowing gradually into narrow ones, and then blurred: where
 // the result is more than half white there is road. That rounds every corner and closes
-// thin slivers between streets. js/cityview.js draws it and City.isRoad() reads it.
-const N = 4096, SOFT = 1.4, SLOPE = 0.24, MOST = 3.6; // SOFT: metres of blur
+// thin slivers between streets. It is kept in square sheets, only where there are streets. js/cityview.js draws it and City.isRoad() reads it.
+const N = 2048, RIM = 12, SCALE = 1.95, SOFT = 1.4, SLOPE = 0.24, MOST = 3.6; // SOFT: metres of blur
 const erf = (x) => { const t = 1 / (1 + 0.3275911 * Math.abs(x)), y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return x < 0 ? -y : y; };
 export const level = (more) => 0.5 - 0.5 * erf(more / SOFT / Math.SQRT2); // how white it is `more` metres outside the kerb line
 
@@ -19,15 +19,26 @@ function widths(T) {
 }
 
 export function roadShape(T) {
-  widths(T); const size = 2 * Math.max(...T.box) + 90, k = N / size, o = size / 2, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, N, N); g.setTransform(k, 0, 0, k, o * k, o * k); g.fillStyle = '#fff';
+  widths(T); const k = SCALE, S = (N - 2 * RIM) / k, sheets = new Map(), near = (l, r, x0, z0) => l.x1 + r > x0 && l.x0 - r < x0 + S && l.z1 + r > z0 && l.z0 - r < z0 + S;
+  const [X0, X1, Z0, Z1] = T.bounds, cv = document.createElement('canvas'), soft = document.createElement('canvas'); cv.width = cv.height = soft.width = soft.height = N; const g = cv.getContext('2d'), h = soft.getContext('2d', { willReadFrequently: true }); h.filter = `blur(${(SOFT * k).toFixed(2)}px)`;
+  for (let I = Math.floor((X0 - 45) / S); I * S < X1 + 45; I++) for (let J = Math.floor((Z0 - 45) / S); J * S < Z1 + 45; J++) {
+    const x0 = I * S, z0 = J * S, streets = T.edges.filter((e) => near(e, e.hw + 8, x0, z0)); if (!streets.length) continue;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, N, N); g.setTransform(k, 0, 0, k, RIM - x0 * k, RIM - z0 * k); g.fillStyle = '#fff'; paint(g, streets, T.nodes.filter((n) => n.x > x0 - 40 && n.x < x0 + S + 40 && n.z > z0 - 40 && n.z < z0 + S + 40), T);
+    h.drawImage(cv, 0, 0); const px = h.getImageData(0, 0, N, N).data, data = new Uint8Array(N * N); for (let i = 0; i < data.length; i++) data[i] = px[i * 4]; sheets.set(I * 1024 + J, { x: x0, z: z0, data });
+  }
+  cv.width = soft.width = 1;
+  return { sheets: [...sheets.values()], N, RIM, k, S, at(x, z) { const I = Math.floor(x / S), J = Math.floor(z / S), q = sheets.get(I * 1024 + J); if (!q) return 0; const u = (x - q.x) * k + RIM - 0.5, v = (z - q.z) * k + RIM - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, p = j * N + i, d = q.data; return ((d[p] * (1 - a) + d[p + 1] * a) * (1 - b) + (d[p + N] * (1 - a) + d[p + N + 1] * a) * b) / 255; } };
+}
+
+function paint(g, streets, nodes, T) {
   const poly = (l) => { g.beginPath(); l.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.fill(); }, disc = (x, z, r) => { g.beginPath(); g.arc(x, z, r, 0, 7); g.fill(); };
-  for (const e of T.edges) {
+  for (const e of streets) {
     const w = (s, j) => Math.max(j ? e.wr : e.wl, e.ends[0][j] - s * SLOPE, e.ends[1][j] - (e.len - s) * SLOPE), at = [...new Set([...e.cum, ...[4, 9, 15].flatMap((q) => (q < e.len ? [q, e.len - q] : []))])].sort((a, b) => a - b), L = [], R = [];
     at.forEach((s, i) => { const [x, z] = T.along(e, s), a = T.along(e, Math.max(0, s - 0.02))[2], b = T.along(e, Math.min(e.len, s + 0.02))[2], d = Math.atan2(Math.sin(b - a), Math.cos(b - a)) / 2, h = a + d, m = 1 / Math.max(0.6, Math.cos(d)), c = Math.cos(h) * m, q = Math.sin(h) * m; L.push([x + c * w(s, 0), z - q * w(s, 0)]); R.push([x - c * w(s, 1), z + q * w(s, 1)]); if (i && i < at.length - 1) disc(x, z, Math.min(w(s, 0), w(s, 1))); });
     for (let i = 1; i < L.length; i++) poly([L[i - 1], L[i], R[i], R[i - 1]]);
     g.lineWidth = 0.3; g.strokeStyle = '#fff'; g.beginPath(); e.pts.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.stroke();
   }
-  for (const n of T.nodes) {
+  for (const n of nodes) {
     const arms = n.ends.map(([e, s]) => { const w = e.ends[s > 0 ? 0 : 1]; return { h: T.leave(e, s), l: w[s > 0 ? 0 : 1], r: w[s > 0 ? 1 : 0], len: e.len }; }).sort((a, b) => a.h - b.h); if (!arms.length) continue;
     disc(n.x, n.z, Math.min(...arms.map((a) => Math.min(a.l, a.r))) + (arms.length > 1 ? 0 : 0.3)); if (arms.length < 2) continue;
     arms.forEach((a, i) => { // round the corner between neighbours, and fill the outside of a bend
@@ -37,7 +48,4 @@ export function roadShape(T) {
       const I = [n.x + da[0] * u + db[0] * v, n.z + da[1] * u + db[1] * v], r = Math.max(0.5, Math.min(4.2, a.len - u, b.len - v)), P = []; for (let j = 0; j <= 8; j++) { const t = j / 8, p = (1 - t) ** 2, m = t * t; P.push([I[0] + r * (da[0] * p + db[0] * m), I[1] + r * (da[1] * p + db[1] * m)]); } poly([[n.x, n.z], ...P]); poly([I, ...P]);
     });
   }
-  const soft = document.createElement('canvas'); soft.width = soft.height = N; const h = soft.getContext('2d'); h.filter = `blur(${(SOFT * k).toFixed(2)}px)`; h.drawImage(cv, 0, 0); cv.width = 1;
-  const px = h.getImageData(0, 0, N, N).data, data = new Uint8Array(N * N); for (let i = 0; i < data.length; i++) data[i] = px[i * 4]; soft.width = 1;
-  return { data, N, k, o, at(x, z) { const u = (x + o) * k - 0.5, v = (z + o) * k - 0.5, i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i > N - 2 || j > N - 2) return 0; const a = u - i, b = v - j, p = j * N + i; return ((data[p] * (1 - a) + data[p + 1] * a) * (1 - b) + (data[p + N] * (1 - a) + data[p + N + 1] * a) * b) / 255; } };
 }

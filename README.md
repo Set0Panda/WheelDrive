@@ -5,7 +5,7 @@
 A 3D driving simulator that helps you learn to drive and prepare for the Spanish driving test, made for a Logitech G29. It has two modes:
 
 - **Driving test in Spain**: drive an automatic through a Spanish town while an examiner gives directions in Spanish and marks you with the DGT's fault list.
-- **Free drive in the city**: no examiner and no marks. Drive the practice town, or the real streets of the centre of **Castellón de la Plana** or **Valencia**, or the motorway between them. Traffic can be empty, quiet, normal or busy, and a satnav can guide you.
+- **Free drive in the city**: no examiner and no marks. Drive the practice town, or real streets: **Castellón de la Plana** all the way to **El Grau** and its beach, the centre of **Valencia**, six towns between them, or the motorway that joins them all. Traffic can be empty, quiet, normal or busy, and a satnav can guide you.
 
 Both let you pick the car, the time of day and the weather.
 
@@ -62,7 +62,7 @@ Resuming while the car is moving counts down from three. During a test, *Restart
 
 **Cameras:** cockpit, bonnet, chase and far chase, plus a parking view from above that is offered below 10 km/h and goes back to your driving view when you speed up. The game remembers your choice. The outside cameras move closer to the car instead of going into a building or a balcony.
 
-**Rear-view mirror:** the cockpit has its own three mirrors. In the bonnet and chase views the rear-view mirror is at the top right of the screen. *Settings > Rear-view mirror* can show it always or never.
+**Rear-view mirror:** the cockpit has its own three mirrors. In the bonnet and chase views the rear-view mirror is at the top middle of the screen. *Settings > Rear-view mirror* can show it always or never, and *Mirror position* can move it to the top right.
 
 **Graphics** (Settings): *Automatic* starts high and turns the detail down by itself if it stutters for several seconds. You can also fix it at *High* or *Fast*.
 
@@ -114,13 +114,28 @@ Cars, buildings, trees, lamp posts and signs are solid. Hits dent the car, push 
 
 Streets, one-way rules, traffic lights, crossings, building outlines and many street names come from [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, available under the [Open Database License](https://opendatacommons.org/licenses/odbl/). The files in `cities/` are derived from it and are under the same licence.
 
-Each city is an area of about 2 km across the centre, not the whole province. Building fronts, signs and parked cars are invented, everything is flat, and roadworks or recent changes will be missing, so **do not use it to learn a real route by heart**. The driving test stays in the practice town, where the marking is checked.
+Each map covers the middle of the town, about 2 km across, and the way to its motorway exit, not the whole province. Castellón's also runs 6 km down to the sea. Valencia's port is not included. Building fronts, signs and parked cars are invented, everything is flat, and roadworks or recent changes will be missing, so **do not use it to learn a real route by heart**. The driving test stays in the practice town, where the marking is checked.
+
+Many houses are missing from OpenStreetMap in El Grau, La Vall d'Uixó and parts of the other towns. There, the streets are real but rows of houses are invented along them. The orange trees are invented too, and in very narrow old streets the fronts are set back a little so that a car fits.
 
 To add a town, see `tools/build-city.py`: it turns an OpenStreetMap download into a file for `cities/`.
 
 ## The motorway
 
-**From city to city in one drive:** in Castellón or Valencia, set the satnav to the other city *by motorway*, or to the round trip. It guides you out of the city, the screen goes dark for a moment while you change map, and you carry on along the motorway and to the town hall at the other end. There is no menu on the way. The streets between the city centre and the motorway are left out.
+**From town to town in one drive:** in any real town, set the satnav to another one *by motorway*. It guides you out of town, the screen goes dark for a moment while you change map, and you carry on along the motorway, off at the right exit, and to the middle of the other town. There is no menu on the way. In Castellón and Valencia you can also choose the round trip.
+
+These exits lead into a real town; the others bring you back to the motorway:
+
+| Town | Exit |
+|---|---|
+| Borriana | 444 |
+| La Vall d'Uixó | 455 |
+| Sagunto | 302 (from the north), 1A (from the south) |
+| Puçol | 1 (from the north), 2 (from the south) |
+| La Pobla de Farnals and Massamagrell | 7 |
+| Alboraia | 14 (from the north), 15 (from the south) |
+
+The roads between the edge of each map and the motorway are left out.
 
 Under *Place*, choose *Motorway: Castellón to Valencia* or the other way round. It is the whole route of about 62 km (AP-7, A-7 and V-21) with its real bends, lanes, speed limits, exits and bridges. You start on a slip road: speed up, indicate left and join.
 
@@ -176,7 +191,7 @@ Browsers have no standard force feedback for wheels. The setup screen can send L
 - `js/physics.js` car, `js/world.js` graphics, `js/audio.js` sound, `js/main.js` game loop
 - `js/town.js` streets and rules, `js/traffic.js` cars and pedestrians, `js/exam.js` the examiner and fault list, `js/free.js` free drive, `js/townview.js` town graphics, `js/weather.js` time of day, rain, fog and lamps, `js/looks.js` sky, reflections, textures, cars and trees, `js/voice.js` Spanish voice
 - `js/motorway.js` and `js/motorwayview.js` the motorway, `js/lorry.js` the lorries
-- `js/city.js` and `js/cityview.js` real cities, `js/roadshape.js` smooth road outlines, `js/gps.js` satnav, `js/crash.js` and `js/damage.js` collisions and dents, `cities/` map data
+- `js/places.js` the real towns and their motorway exits, `js/city.js` and `js/cityview.js` real cities, `js/roadshape.js` smooth road outlines, `js/gps.js` satnav, `js/crash.js` and `js/damage.js` collisions and dents, `cities/` map data
 - `manifest.webmanifest`, `icons/` and `sw.js` the installable app and its offline copy; add new files to the list in `sw.js`. `index.html` and `sw.js` both drop a download that brings nothing for 6 seconds and ask for it again
 - `tools/` pretend wheel, autopilot and checks (instructions inside). Run them at <http://localhost:8141/>, which has separate storage, so your own settings are never touched
 - `vendor/` Three.js r188 (MIT)

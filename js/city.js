@@ -8,23 +8,23 @@ import { Traffic, extra, spots } from './traffic.js';
 import { Gps } from './gps.js';
 import { clamp } from './input.js';
 import { level, roadShape } from './roadshape.js';
+import { TOWNS, farEnd, isTrip, others } from './places.js';
 
+const ROADS = { castellon: 0, borriana: 8, vallduixo: 19, sagunto: 41, pucol: 45, pobla: 52, alboraya: 58, valencia: 62 }; // kilometres along the motorway
 const pick = (a) => a[Math.floor(Math.random() * a.length)], CELL = 24, CYCLE = 46;
 const psiOf = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]);
 
-// Street out and its direction, street in and its direction, the motorway they lead to, the city at the other end, the place in the middle.
-const WAYS = { castellon: [128, -1, 128, 1, 'apv', 'Valencia', 'p0'], valencia: [968, 1, 961, 1, 'apc', 'Castellón', 'p1'] };
 
 export class City {
   constructor(d) {
     this.id = d.id; this.name = d.name; this.source = d.source; this.data = d; this.real = true; this.paths = new Map(); this.buildings = []; this.zebras = [];
     const m = (v) => v / 10, pts = (l) => { const o = []; for (let i = 0; i < l.length; i += 2) o.push([l[i] / 10, l[i + 1] / 10]); return o; };
-    this.box = d.box.map(m); this.bounds = [-this.box[0], this.box[0], -this.box[1], this.box[1]];
+    this.box = d.box.map(m); this.bounds = d.bounds?.map((v, i) => m(v) + (i % 2 ? 30 : -30)) || /* streets run a little past the edge */ [-this.box[0], this.box[0], -this.box[1], this.box[1]]; this.paved = d.paved?.map(pts); this.sand = (d.sand || []).map(pts); this.sea = (d.sea || []).map(pts); this.shore = (d.shore || []).map(pts);
     this.nodes = []; for (let i = 0; i < d.nodes.length; i += 2) this.nodes.push({ id: i / 2, x: m(d.nodes[i]), z: m(d.nodes[i + 1]), out: [], ends: [], ban: [] });
     this.edges = d.edges.map(([a, b, name, c, one, f, back, limit, ring, ok, lw, pr, pl, left, right, line], i) => {
       const p = pts(line), cum = [0]; for (let k = 1; k < p.length; k++) cum.push(cum[k - 1] + Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]));
       const n = f + back, half = n * lw / 100 / 2;
-      return { id: i, i, a: this.nodes[a], b: this.nodes[b], name: d.names[name], c, oneway: one ? 1 : 0, f, back, lanes: f, limit, ring: !!ring, ok: !!ok, lw: lw / 100, half, park: [!!pr, !!pl], wr: half + (pr ? 2.15 : 0), wl: half + (pl ? 2.15 : 0), room: [m(right), m(left)], pts: p, cum, len: cum.at(-1), stops: { 1: [], '-1': [] }, zebras: [],
+      return { id: i, i, a: this.nodes[a], b: this.nodes[b], name: d.names[name], c, oneway: one ? 1 : 0, f, back, lanes: f, limit, ring: !!ring, rural: c > 5, ok: !!ok, lw: lw / 100, half, park: [!!pr, !!pl], wr: half + (pr ? 2.15 : 0), wl: half + (pl ? 2.15 : 0), room: [m(right), m(left)], pts: p, cum, len: cum.at(-1), stops: { 1: [], '-1': [] }, zebras: [],
         x0: Math.min(...p.map((q) => q[0])), x1: Math.max(...p.map((q) => q[0])), z0: Math.min(...p.map((q) => q[1])), z1: Math.max(...p.map((q) => q[1])) };
     });
     for (const e of this.edges) { e.hw = Math.max(e.wr, e.wl); e.a.out.push([e, 1]); if (!e.oneway) e.b.out.push([e, -1]); e.a.ends.push([e, 1]); e.b.ends.push([e, -1]); }
@@ -51,15 +51,16 @@ export class City {
       const [a, b] = [e.pts[i - 1], e.pts[i]], r = e.hw + 6; for (let x = Math.floor((Math.min(a[0], b[0]) - r) / CELL); x <= (Math.max(a[0], b[0]) + r) / CELL; x++) for (let z = Math.floor((Math.min(a[1], b[1]) - r) / CELL); z <= (Math.max(a[1], b[1]) + r) / CELL; z++) { const k = x * 4096 + z; if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(e, i); }
     }
     this.houses = d.builds.map(([lv, l]) => ({ lv, p: pts(l) })); this.green = d.green.map(pts); this.water = d.water.map(pts); this.walk = d.walk.map(pts); this.trees = pts(d.trees).filter(([x, z]) => !this.isRoad(x, z, 0.6));
-    this.places = Object.fromEntries(d.places.map(([name, kind, e, s], i) => [`p${i}`, [name, `${kind}: ${name}`, this.edges[e], m(s)]]));
-    if (WAYS[d.id]) { // where the street to the motorway leaves the map, and where you come back in
-      const [out, os, into, is, to, name, mid] = WAYS[d.id], e = this.edges[out], w = this.way = { edge: e, sense: os, into: this.edges[into], is, to, name, mid }, s = os > 0 ? e.len - 11 : 11, es = `${name} por la autopista`;
-      this.places = { way: [es, `${name}, by motorway (62 km)`, e, s], round: [es, `${name} and back, by motorway (124 km)`, e, s], ...this.places };
+    this.places = Object.fromEntries(d.places.map(([name, kind, e, s], i) => [`p${i}`, [name, /^(El Grau|Town centre)/.test(kind) ? kind : `${kind}: ${name}`, this.edges[e], m(s)]]));
+    if (d.gate) { // the street that leaves the map for the motorway, the one you come back in on, and everywhere it leads
+      const [out, os, into, is] = d.gate, e = this.edges[out], far = farEnd(d.id), at = os > 0 ? e.len - 11 : 11, km = this.kms = ROADS[d.id], short = (o) => TOWNS[o].short || TOWNS[o].name;
+      this.way = { edge: e, sense: os, into: this.edges[into], is, mid: Object.keys(this.places)[d.places.findIndex((p) => /Town/.test(p[1]))] || 'p0' };
+      this.places = { ...this.places, ...Object.fromEntries(others(d.id).map((o) => [`to_${o}`, [`${short(o)} por la autopista`, `${TOWNS[o].name}, by motorway (${Math.abs(ROADS[o] - km)} km)`, e, at]])), round: [`${short(far)} por la autopista`, `${TOWNS[far].name} and back, by motorway (${2 * Math.abs(ROADS[far] - km)} km)`, e, at] };
     }
     this.driven(); this.trees = this.trees.filter(([x, z]) => this.clear(x, z, 1.4)); this.placeParked(); this.start = this.findStart(d.start.map(m));
   }
 
-  over(w) { const G = this.way; return G && w?.edge === G.edge && w.sense === G.sense && w.rem < 13 ? { way: G.to, name: G.name } : null; } // left the city by the street to the motorway
+  over(w) { const G = this.way; return !!G && w?.edge === G.edge && w.sense === G.sense && w.rem < 13 ? { out: this.id } : null; } // left the city by the street to the motorway
   get entry() { const G = this.way; return this.point(G.into, G.is, 12, this.laneLat(G.into, 0)); }
 
   // ---- geometry along a street
@@ -145,7 +146,7 @@ export class CityTraffic extends Traffic {
     const T = this.town, P = this.player, now = performance.now();
     if (!this.pool || now - this.poolT > 1500) { this.poolT = now; this.pool = T.edges.filter((e) => e.ok && e.len > 18 && Math.hypot(clamp(P.x, e.x0, e.x1) - P.x, clamp(P.z, e.z0, e.z1) - P.z) < 210); }
     for (let tries = 0; tries < 50 || !c.path && tries < 500; tries++) { // a bus needs a wide street, and there may be none close by
-      const e = pick(this.pool.length && tries < 45 ? this.pool : T.edges), sense = e.oneway || pick([1, -1]); if (e.c < 1 && (c.bus || Math.random() < 0.7) || !e.ok) continue; const path = T.lanePath(e, sense, c.rider || c.bus ? 0 : Math.floor(Math.random() * T.count(e, sense))), s = Math.random() * Math.max(0, path.len - 8);
+      const e = pick(this.pool.length && tries < 45 ? this.pool : T.edges), sense = e.oneway || pick([1, -1]); if (e.c < 1 && (c.bus || Math.random() < 0.7) || !e.ok || e.rural && (c.rider || c.bus)) continue; const path = T.lanePath(e, sense, c.rider || c.bus ? 0 : Math.floor(Math.random() * T.count(e, sense))), s = Math.random() * Math.max(0, path.len - 8);
       Object.assign(c, { loose: null, hazard: false, ease: 0, repaired: true, path, s, v: 4, a: 0, stuck: 0, waited: 0, ind: 0, next: null, q: null, pass: null, back: null, served: null, dwell: 0 }); this.place(c);
       const d = Math.hypot(c.x - P.x, c.z - P.z); if (d > (P.v > 0 || tries > 30 ? 85 : 45) && d < (c.rider ? 190 : 260) && this.movers.every((o) => o === c || Math.hypot(o.x - c.x, o.z - c.z) > 13 + extra(o) + extra(c)) && !this.hz.vans.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 26 + extra(c))) break;
     }
@@ -156,12 +157,12 @@ export class CityTraffic extends Traffic {
   // Junctions here are often chains of very short streets, so cars know their way for the next 45 m.
   plan(c) {
     if (c.next == null || !c.q) c.q = []; else if (c.q[0] === c.path) c.q.shift(); let len = c.q.reduce((s, p) => s + p.len, 0);
-    while (len < 45 && c.q.length < 16) { const p = this.follow(c.q.at(-1) || c.path, c.bus); if (!p) break; c.q.push(p); len += p.len; }
+    while (len < 45 && c.q.length < 16) { const p = this.follow(c.q.at(-1) || c.path, c.bus, c.rider); if (!p) break; c.q.push(p); len += p.len; }
     c.next = c.q[0] || null; c.rel = c.next?.turn ? c.next.rel : 0; // to the left is positive
   }
-  follow(p, bus) {
+  follow(p, bus, rider) {
     const T = this.town; if (p.turn) return p.to;
-    const n = T.dest(p.edge, p.sense), all = T.exits(n, 0, p.edge); if (!all.length) return null;
+    const n = T.dest(p.edge, p.sense), any = T.exits(n, 0, p.edge), town = bus || rider ? any.filter((o) => !o[1].rural) : any, all = town.length ? town : any; if (!all.length) return null;
     const N = T.count(p.edge, p.sense), rel = (o) => wrap(o[0] - p.psi1), fit = all.filter((o) => { const r = rel(o); return N === 1 || !(r < -0.6 && p.lane === N - 1 && all.some((q) => rel(q) > -0.6)) && !(r > 0.6 && p.lane === 0 && all.some((q) => rel(q) < 0.6)); });
     const wide = bus ? (fit.length ? fit : all).filter((o) => o[1].c >= 1 && Math.abs(rel(o)) < 1.9) : [];
     const weigh = (wide.length ? wide : fit.length ? fit : all).flatMap((o) => Array(1 + o[1].c * 2 + (Math.abs(rel(o)) < 0.5 ? (bus ? 20 : 3) : 0)).fill(o)), [, e, s] = pick(weigh), r = rel([wrap(T.leave(e, s))]), M = T.count(e, s), lane = r > 0.6 ? M - 1 : r < -0.6 ? 0 : Math.min(p.lane, M - 1);
@@ -245,6 +246,8 @@ export class CityTraffic extends Traffic {
 }
 
 // ---- satnav
+// What a turn is worth in metres: a tight one between narrow streets is worth a small detour.
+const toll = (a, from, to) => (a < 0.6 ? 0 : from.ring || to.ring || a < 1.25 ? 12 : 12 + (Math.min(from.half, to.half) < 2.2 ? 90 : 0) + (a > 2 ? 150 : 0));
 export class CityGps extends Gps {
   get places() { return this.town.places; }
   street(e) { return e.name; }
@@ -254,7 +257,7 @@ export class CityGps extends Gps {
     const goal = (e, s, from) => { if (e !== D.edge) return Infinity; const at = s > 0 ? D.s : e.len - D.s; return at >= from ? at - from : Infinity; }, done = new Set(); let best = null, limit = 9000;
     const add = (e, sense, cost, from, prev, node) => { const g = goal(e, sense, from), q = { e, sense, cost, from, prev, node }; if (cost + g < (best?.cost ?? Infinity)) best = { cost: cost + g, q }; const n = T.dest(e, sense); q.f = cost + e.len - from + Math.hypot(n.x - D.x, n.z - D.z); push(q); };
     add(w.edge, w.sense, 0, w.s, null, null);
-    while (H.length && limit--) { const q = pop(); if (best && q.f >= best.cost) break; const k = q.e.i * 2 + (q.sense > 0 ? 1 : 0); if (q.prev && done.has(k)) continue; if (q.prev) done.add(k); const n = T.dest(q.e, q.sense), cost = q.cost + q.e.len - q.from; let l = T.exits(n, 0, q.e); if (!l.length) l = T.exits(n, 0).filter(([e]) => e === q.e); if (!l.length) l = T.exits(n, 0); /* a dead end: turn round */ for (const [, e, s] of l) if (!done.has(e.i * 2 + (s > 0 ? 1 : 0))) add(e, s, cost + (Math.abs(wrap(T.leave(e, s) - T.dir(q.e, q.sense))) > 0.6 ? 12 : 0), 0, q, n); }
+    while (H.length && limit--) { const q = pop(); if (best && q.f >= best.cost) break; const k = q.e.i * 2 + (q.sense > 0 ? 1 : 0); if (q.prev && done.has(k)) continue; if (q.prev) done.add(k); const n = T.dest(q.e, q.sense), cost = q.cost + q.e.len - q.from; let l = T.exits(n, 0, q.e); if (!l.length) l = T.exits(n, 0).filter(([e]) => e === q.e); if (!l.length) l = T.exits(n, 0); /* a dead end: turn round */ for (const [, e, s] of l) if (!done.has(e.i * 2 + (s > 0 ? 1 : 0))) add(e, s, cost + toll(Math.abs(wrap(T.leave(e, s) - T.dir(q.e, q.sense))), q.e, e), 0, q, n); }
     if (!best) return null; const steps = []; let len = 0; for (let q = best.q; q; q = q.prev) { len += q.e.len - q.from; if (q.prev) steps.unshift({ node: q.node, edge: q.e, sense: q.sense, from: q.prev.e, fs: q.prev.sense, rel: wrap(T.leave(q.e, q.sense) - T.dir(q.prev.e, q.prev.sense)) }); }
     const last = best.q; len -= last.e.len - (last.sense > 0 ? D.s : last.e.len - D.s); return { cost: len, steps };
   }
@@ -265,7 +268,7 @@ export class CityGps extends Gps {
     const T = this.town, key = `${w.edge.i},${w.sense},${this.dest.id}`; if (this.at !== key || this.dest.edge === w.edge) { const old = this.route; this.at = key; this.route = this.plan(w); if (this.route) { this.route.s = w.s; this.route.total = this.route.cost; } else this.route = old; }
     const r = this.route; if (!r) { this.next = null; return; } this.left = Math.max(0, r.total - (w.s - r.s)); if (w.wrong) { this.wrongWay(w.edge); return; } this.warned = null;
     if (this.fresh) { this.fresh = false; this.onSay(`Vamos a ${this.dest.es}.`); }
-    if (w.edge === this.dest.edge && !r.steps.length && this.left < 10 && !['way', 'round'].includes(this.dest.id)) { /* the motorway is not an arrival: the trip goes on */ this.onSay('Ha llegado a su destino.'); this.next = { icon: 'pin', es: 'Ha llegado a su destino.', en: `You have arrived: ${this.dest.es}.`, d: 0 }; this.pause = 5; this.route = null; return; }
+    if (w.edge === this.dest.edge && !r.steps.length && this.left < 10 && !isTrip(this.dest.id)) { /* the motorway is not an arrival: the trip goes on */ this.onSay('Ha llegado a su destino.'); this.next = { icon: 'pin', es: 'Ha llegado a su destino.', en: `You have arrived: ${this.dest.es}.`, d: 0 }; this.pause = 5; this.route = null; return; }
     // Every street at a junction, no-entry ones too, as the driver sees them: a fork needs a word even when it hardly bends.
     const seen = (s) => s.node.ends.filter(([e]) => e !== s.from && e !== s.edge).map(([e, k]) => wrap(T.leave(e, k) - T.dir(s.from, s.fs))), fork = (s) => { const o = seen(s).filter((a) => Math.abs(a) < 0.95 && Math.abs(a) <= Math.abs(s.rel) + 0.2); return o.length ? (o.some((a) => a < s.rel) ? o.some((a) => a > s.rel) ? null : 'left' : 'right') : null; };
     let d = w.edge.len - w.s, step = null, outs = 0, i = 0;

@@ -9,6 +9,7 @@ import { Crash } from './crash.js';
 import { Gps } from './gps.js';
 import { FreeDrive } from './free.js';
 import { clamp } from './input.js';
+import { TOWNS, townAt } from './places.js';
 
 const LANE = 3.6, CELL = 40, REACH = 75, smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 export const RAMP = 270, AUX = 5.4; // length of a slip road; where the extra lane beside it runs
@@ -36,7 +37,7 @@ export class Motorway {
 
   face(id) { this.side = SIDES[id] ?? 0; } // which way this drive goes
   get start() { const e = this.edges[this.side]; return { edge: e, sense: 1, s: e.slips[0].s - 200 }; } // on a slip road, so that you begin by joining
-  get places() { const e = this.edges[this.side], o = {}; e.slips.forEach((q, i) => { if (q.kind === 'x' && q.ref) o[`x${i}`] = [`la salida ${q.ref}, ${q.name}`, `Exit ${q.ref}: ${q.name}`, e, q.s]; }); o.end = [e.name, `${e.name}, the end of the motorway`, e, e.to]; return o; }
+  get places() { const e = this.edges[this.side], o = {}; e.slips.forEach((q, i) => { if (q.kind === 'x' && q.ref) o[`x${i}`] = [`la salida ${q.ref}, ${q.name}`, `Exit ${q.ref}: ${this.townOf(q) ? TOWNS[this.townOf(q)].name : q.name}`, e, q.s]; }); o.end = [e.name, `${e.name}, the end of the motorway`, e, e.to]; return o; }
 
   // ---- along the road
   seg(e, s) { let k = clamp(Math.floor(s / 10), 1, e.cum.length - 1); while (k > 1 && e.cum[k - 1] > s) k--; while (k < e.cum.length - 1 && e.cum[k] < s) k++; return k; }
@@ -81,6 +82,12 @@ export class Motorway {
     if (!w?.edge) return null; if (w.slip?.q.kind === 'x' && w.slip.u > 185) return { exit: w.slip.q }; if (w.s > w.edge.to - 40) return { city: ENDS[w.edge.i][0], name: ENDS[w.edge.i][1] }; return null;
   }
   next(q) { const e = q.edge, i = e.slips.find((o) => o.kind === 'i' && o.s > q.s) || e.slips[0], s = i.s - 200, r = this.ramp(e, s), p = this.point(e, 1, s, r.lat); return { ...p, psi: p.psi + Math.atan(60 * 200 / 67600) }; } // back on at the junction after exit q
+  get way() { return this.side ? 'apc' : 'apv'; }
+  townOf(q) { return townAt(q.edge.i ? 'apc' : 'apv', q.ref); } // the real town behind an exit, if the game has it
+  placeOf(id) { const i = this.edges[this.side].slips.findIndex((q) => q.kind === 'x' && this.townOf(q) === id); return i < 0 ? 'end' : `x${i}`; } // the satnav's name for the way to a town
+  entryFrom(id, goal) { // on the slip road by that town, and before the exit you are going to
+    const l = this.edges[this.side].slips, at = l.find((q) => q.kind === 'x' && this.townOf(q) === id); if (!at) return this.entry; const to = l.find((q) => q.kind === 'x' && q.s > at.s && this.townOf(q) === goal), on = l.filter((q) => q.kind === 'i' && (!to || q.s < to.s - 1200)), i = on.find((q) => q.s > at.s) || on.at(-1); return this.next({ edge: at.edge, s: i.s - 1 });
+  }
   get entry() { const g = this.start, r = this.ramp(g.edge, g.s), p = this.point(g.edge, 1, g.s, r.lat); return { ...p, psi: p.psi + Math.atan(60 * r.u / 67600) }; }
   asTrack() { return { halfWidth: 1e6, barrier: 1e9, length: 1, slopeAlong: () => 0, at: () => ({ x: 0, y: 0, z: 0, psi: 0 }), locate: () => ({ i: 0, s: 0, lat: 0, psi: 0, grade: 0, kerb: false, y: 0 }) }; }
 }

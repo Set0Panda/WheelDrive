@@ -18,10 +18,10 @@ window.tripRobot = () => {
 };
 // The robot really drives to the edge of the city, from step k of the route on empty roads: await fromStep('castellon', -1, 30000)
 window.fromStep = async (id, k, ms) => {
-  await openPlace(id); const T = W.town, G = W.gps; W.traffic.setCount(0); G.go('way', c); sim.tick(3); const S = G.route.steps, s = S[k];
+  await openPlace(id); const T = W.town, G = W.gps; W.traffic.setCount(0); G.go(Object.keys(T.places).find((q) => q.startsWith('to_')), c); sim.tick(3); const S = G.route.steps, s = S[k];
   if (s) { const p = T.point(s.edge, s.sense, Math.min(4, s.edge.len / 2), T.laneLat(s.edge, 0)); Object.assign(c, { x: p.x, z: p.z, psi: p.psi, vx: 3, vy: 0, r: 0 }); W.free.w = null; sim.tick(2); }
   const tk = sim.tick, st = performance.now(), ev = new Map(), go = G.go; let n = 0, still = 0, why = '', r = '';
   sim.tick = (q = 1) => { if (away()) why = 'reached the motorway'; else if (performance.now() - st > ms) why = 'time'; else if ((still = Math.abs(c.speed) < 0.05 ? still + 1 : 0) > 4000) why = 'stuck'; if (why) throw new Error(why); n++; tk(q); for (const e of W.crash.events) { const b = e.b === c ? e.a : e.b, l = b ? `${b.x | 0},${b.z | 0} ${b.path ? 'car' : ''}` : 'wall'; ev.set(l, (ev.get(l) || 0) + 1); } };
-  G.go = () => {}; try { r = cityDrive(['way'], 900); } catch (e) { r = e.message; } G.go = go; sim.tick = tk; sim.rest();
+  G.go = () => {}; try { r = cityDrive([Object.keys(W.town.places).find((q) => q.startsWith('to_'))], 900); } catch (e) { r = e.message; } G.go = go; sim.tick = tk; sim.rest();
   return JSON.stringify([id, `${k}/${S.length}`, r, `${Math.round(n / 60)} s`, `${Math.round(G.left)} m left`, [c.x | 0, c.z | 0], c.w?.edge?.name, [...ev]]);
 };

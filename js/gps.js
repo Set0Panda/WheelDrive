@@ -1,5 +1,6 @@
 // The satnav: shortest legal route through the town, spoken turns, and the map
 // drawn both in the corner of the screen and on the car's own display.
+import { isTrip } from './places.js';
 import { DIR, mod4 } from './town.js';
 
 const ROWS = ['Calle del Río', 'Avenida de España', 'Calle Mayor', 'Calle del Olmo'], COLS = { A: 'Paseo de la Estación', B: 'Calle Cervantes', C: 'Calle Estrecha', D: 'Ronda del Este' };
@@ -18,7 +19,7 @@ export class Gps {
   street(e) { return streetName(e); }
   go(id, car) { // 'none', 'random' or a place
     this.roam = id === 'random'; this.key = null; this.route = this.next = null; this.told = null; this.pause = 0; this.rest = null;
-    if (this.roam) { const here = this.dest?.id, ids = Object.keys(this.places).filter((k) => { const p = this.spot(k); return k !== here && k !== 'way' && k !== 'round' && (!car || Math.hypot(p.x - car.x, p.z - car.z) > 90); }); id = ids[Math.floor(Math.random() * ids.length)]; }
+    if (this.roam) { const here = this.dest?.id, ids = Object.keys(this.places).filter((k) => { const p = this.spot(k); return k !== here && !isTrip(k) && (!car || Math.hypot(p.x - car.x, p.z - car.z) > 90); }); id = ids[Math.floor(Math.random() * ids.length)]; }
     this.dest = this.places[id] ? this.spot(id) : null; this.fresh = !!this.dest; this.planned = null; this.warned = null;
   }
   spot(id) { const [es, en, edge, s] = PLACES[id], e = this.town.edges.find((q) => q.id === edge), p = this.town.point(e, 1, s, 0); return { id, es, en, edge: e, s, x: p.x, z: p.z }; }

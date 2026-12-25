@@ -26,9 +26,9 @@ export class Flat { // faces lying on the ground, always looking up
     });
   }
   rect(x, z, psi, hl, hw) { const s = Math.sin(psi), c = Math.cos(psi), q = (l, w) => [x + s * l - c * w, z + c * l + s * w]; this.fan([q(-hl, -hw), q(-hl, hw), q(hl, hw), q(hl, -hw)]); }
-  mesh(m, order, G) {
+  mesh(m, order, G, more = {}) {
     if (!this.i.length) return; const g = new THREE.BufferGeometry(), n = new Float32Array(this.p.length); for (let i = 1; i < n.length; i += 3) n[i] = 1;
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2)); g.setIndex(this.i);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2)); g.setIndex(this.i); for (const k in more) g.setAttribute(k, new THREE.Float32BufferAttribute(more[k], 3));
     m.depthTest = m.depthWrite = false; const o = new THREE.Mesh(g, m); o.renderOrder = order; o.receiveShadow = true; G.add(o);
   }
 }
@@ -39,13 +39,14 @@ export class CityView extends TownView {
   ground() {
     const G = this.group, T = this.town, [bx, bz] = T.box, B = this.base.mats; Object.assign(this.mats, { flat: B.flat, shop: B.shop, head: B.head, carLamps: B.carLamps });
     const paving = this.mats.paving = L.paving(), grass = L.lawn(), asphalt = this.mats.asphalt = L.asphalt();
-    const plane = new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), uv = plane.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2250, uv.getY(i) * 2250);
+    const plane = new THREE.PlaneGeometry(16000, 16000).rotateX(-Math.PI / 2), uv = plane.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4000, uv.getY(i) * 4000);
     const land = new THREE.Mesh(plane, grass); land.renderOrder = -30; land.receiveShadow = true; G.add(land); // the only layer that writes depth
-    const pave = new Flat(1.7), lawn = new Flat(4), pond = new Flat(), walk = new Flat(1.7), road = new Flat(3.2); pave.fan([[-bx - 45, -bz - 45], [bx + 45, -bz - 45], [bx + 45, bz + 45], [-bx - 45, bz + 45]]);
+    const pave = new Flat(1.7), lawn = new Flat(4), pond = new Flat(), walk = new Flat(1.7), road = new Flat(3.2), dune = new Flat(3), sea = new Flat();
+    if (!T.paved) pave.fan([[-bx - 45, -bz - 45], [bx + 45, -bz - 45], [bx + 45, bz + 45], [-bx - 45, bz + 45]]); else { for (const p of T.paved) pave.poly(p); for (const e of T.edges) if (!e.rural) pave.band(e.pts, e.wl + 2.4, e.wr + 2.4); } for (const p of T.sand) dune.poly(p); for (const p of T.sea) sea.poly(p);
     for (const p of T.green) lawn.poly(p); for (const p of T.water) pond.poly(p); for (const p of T.walk) walk.band(p, 2, 2);
     // One sheet over the whole city: js/roadshape.js says where it is asphalt, and where the kerb runs.
-    const R = T.shape, mask = new THREE.DataTexture(R.data, R.N, R.N, THREE.RedFormat); mask.minFilter = THREE.LinearMipmapLinearFilter; mask.magFilter = THREE.LinearFilter; mask.generateMipmaps = true; mask.anisotropy = 8; mask.needsUpdate = true; road.fan([[-R.o, -R.o], [R.o, -R.o], [R.o, R.o], [-R.o, R.o]]);
-    pave.mesh(paving, -29, G); walk.mesh(L.grime(new THREE.MeshStandardMaterial({ color: 0xc9b79c, roughness: 0.9, map: paving.map }), { scale: 0.4, lo: 0.75, hi: 1.05 }), -28, G); lawn.mesh(L.lawn(), -27, G); pond.mesh(new THREE.MeshStandardMaterial({ color: 0x3f6470, roughness: 0.12 }), -26, G); road.mesh(L.shaped(asphalt, mask, R.o, level(0.26)), -24, G);
+    const R = T.shape, all = new Uint8Array(R.N * R.N * R.sheets.length); R.sheets.forEach((q, i) => all.set(q.data, i * R.N * R.N)); const mask = new THREE.DataArrayTexture(all, R.N, R.N, R.sheets.length); mask.format = THREE.RedFormat; mask.onUpdate = () => { mask.image.data = null; }; mask.minFilter = THREE.LinearMipmapLinearFilter; mask.magFilter = THREE.LinearFilter; mask.generateMipmaps = true; mask.anisotropy = 8; mask.needsUpdate = true; const sheet = []; R.sheets.forEach((q, i) => { road.fan([[q.x, q.z], [q.x + R.S, q.z], [q.x + R.S, q.z + R.S], [q.x, q.z + R.S]]); for (let j = 0; j < 4; j++) sheet.push(q.x, q.z, i); });
+    pave.mesh(paving, -29, G); walk.mesh(L.grime(new THREE.MeshStandardMaterial({ color: 0xc9b79c, roughness: 0.9, map: paving.map }), { scale: 0.4, lo: 0.75, hi: 1.05 }), -28, G); lawn.mesh(L.lawn(), -27, G); dune.mesh(L.grime(new THREE.MeshStandardMaterial({ color: 0xd8c59a, roughness: 1 }), { scale: 0.3, lo: 0.85, hi: 1.05 }), -27, G); sea.mesh(new THREE.MeshStandardMaterial({ color: 0x2f6d86, roughness: 0.16 }), -26, G); pond.mesh(new THREE.MeshStandardMaterial({ color: 0x3f6470, roughness: 0.12 }), -26, G); road.mesh(L.shaped(asphalt, mask, R, level(0.26)), -24, G, { sheet });
   }
   wear() {}
 
@@ -101,7 +102,7 @@ export class CityView extends TownView {
         if (!flow && e.b.ends.length > 2 && !e.ring && e.len > 14) for (const k of [w, -side(e, -s)]) this.sign('noentry', e, s, st + 0.4, k + Math.sign(k) * 0.45);
         if (flow && e.len > 55 && e.c > 0 && !e.ring && (e.i * 7 + s) % 3 !== 0 && SIGN[e.limit]) this.sign(e.limit, e, s, st + 9, lat, 2.4, 0.75);
         if (flow) for (const z of e.zebras) if (z.mid && !e.ring && e.len > 30) this.sign('zebra', e, s, (s > 0 ? z.s : e.len - z.s) - 2.2, lat, 2.4, 0.7);
-        if (e.len > 38 && !e.ring && room > w + 0.7) for (let q = st + 12 + (s > 0 ? 0 : 15); q < e.len - 10; q += 30) { const p = T.point(e, s, q, w + Math.min(0.75, room - w - 0.25)); if (free(p.x, p.z) && !e.zebras.some((z) => Math.abs((s > 0 ? z.s : e.len - z.s) - q) < 3)) posts.push([p.x, p.z, 1, p.psi]); }
+        if (e.len > 38 && !e.ring && !e.rural && room > w + 0.7) for (let q = st + 12 + (s > 0 ? 0 : 15); q < e.len - 10; q += 30) { const p = T.point(e, s, q, w + Math.min(0.75, room - w - 0.25)); if (free(p.x, p.z) && !e.zebras.some((z) => Math.abs((s > 0 ? z.s : e.len - z.s) - q) < 3)) posts.push([p.x, p.z, 1, p.psi]); }
       }
       if (e.ring && e.a.ends.length > 2) this.sign('round', e, 1, 1, -e.wl - 0.8, 1.5, 0.8);
     }

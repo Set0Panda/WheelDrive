@@ -100,16 +100,16 @@ export function asphalt() {
   return grime(new THREE.MeshStandardMaterial({ map: texture(c), normalMap: normalFrom(h, 1.6), normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.93, envMapIntensity: 0.7 }), { scale: 0.16, lo: 0.7, hi: 1.12, road: 1 });
 }
 // Asphalt only where `mask` is more than half white, with a kerb round it `edge` marks the outside of.
-export function shaped(m, mask, half, edge) {
+export function shaped(m, mask, R, edge) { // mask: a stack of sheets from js/roadshape.js, `sheet` on each corner says where one lies and which it is
   const before = m.onBeforeCompile; m.onBeforeCompile = (s) => {
     before(s); s.uniforms.roadMask = { value: mask };
-    s.fragmentShader = 'uniform sampler2D roadMask;\n' + s.fragmentShader.replace('#include <alphatest_fragment>', `
-      { float v = texture2D(roadMask, (vGw.xz + ${half.toFixed(3)}) / ${(half * 2).toFixed(3)}).r, w = clamp(fwidth(v), .003, .2) * .8, on = smoothstep(.5 - w, .5 + w, v);
+    s.vertexShader = 'attribute vec3 sheet; varying vec3 vSheet;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSheet = sheet;'); s.fragmentShader = 'uniform mediump sampler2DArray roadMask; varying vec3 vSheet;\n' + s.fragmentShader.replace('#include <alphatest_fragment>', `
+      { float v = texture(roadMask, vec3(((vGw.xz - vSheet.xy) * ${R.k.toFixed(4)} + ${R.RIM.toFixed(1)}) / ${R.N.toFixed(1)}, floor(vSheet.z + .5))).r, w = clamp(fwidth(v), .003, .2) * .8, on = smoothstep(.5 - w, .5 + w, v);
       diffuseColor.a = smoothstep(${edge.toFixed(4)} - w, ${edge.toFixed(4)} + w, v); if (diffuseColor.a < .01) discard;
       vec3 stone = vec3(.5, .47, .41) * mix(.7, 1.05, gf(vGw.xz * 1.5)); diffuseColor.rgb = mix(mix(stone, vec3(.8, .84, .9), snow * .8), diffuseColor.rgb * mix(.72, 1., smoothstep(.5, .6, v)), on); }
       #include <alphatest_fragment>`);
   };
-  const key = m.customProgramCacheKey(); m.customProgramCacheKey = () => key + 'shaped' + half; Object.assign(m, { blending: THREE.CustomBlending, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlpha }); return m; // still sorted with the solid things, so it stays under the cars
+  const key = m.customProgramCacheKey(); m.customProgramCacheKey = () => key + 'shaped'; Object.assign(m, { blending: THREE.CustomBlending, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlpha }); return m; // still sorted with the solid things, so it stays under the cars
 }
 export function paving() {
   const lay = (g, tone) => { for (let x = 0; x < 8; x++) for (let y = 0; y < 8; y++) tone(g, x * 64, y * 64); };
