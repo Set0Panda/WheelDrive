@@ -25,11 +25,11 @@ It is the same browser engine, so it uses about the same power as playing in a t
 
 ## Menus
 
-The home screen has the two modes, *Settings*, *Wheel setup* and *Full screen*. Pausing (Options or Esc) offers resume, restart, a new satnav destination (free drive) and quit to the home screen.
+The top button on the home screen starts what you did last, with the same choices. Below it are the two modes, *Settings*, *Wheel setup* and *Full screen*. Each menu has a few pages along the top, and its main button stays in view at the bottom. Pausing (Options or Esc) offers resume, restart and quit; in free drive, its *This drive* page changes the destination, time, weather, traffic and hazards.
 
-Menus work from the wheel: paddles, D-pad or the red dial to move, D-pad left and right to change a setting, Cross or the centre of the dial to select, Circle to go back. In *Wheel setup* the buttons are being tested, so use Options to leave it.
+Menus work from the wheel: paddles, D-pad or the red dial to move, D-pad left and right to change a setting, Cross or the centre of the dial to select, Circle to go back, L2 and R2 to change the page. In *Wheel setup* the buttons are being tested, so use Options to leave it.
 
-The home screen starts on the mode you played last. Resuming while the car is moving counts down from three. During a test, *Restart* and *Quit* ask for a second press. The screen stays awake while you drive, and if you get stuck off the road the game shows which button puts you back.
+Resuming while the car is moving counts down from three. During a test, *Restart* and *Quit* ask for a second press. The screen stays awake while you drive, and if you get stuck off the road the game shows which button puts you back.
 
 ## Controls
 
@@ -54,9 +54,9 @@ The home screen starts on the mode you played last. Resuming while the car is mo
 
 **Gears** (Settings): *Automatic* is the default and needs only throttle and brake, no gear stick or clutch. It behaves like a real automatic: the display shows P, R or D. You start in P: **hold the brake and pull the right paddle for D, or the left for R**. The car then creeps at walking pace when you let go of the brake, so hold the brake at a red light. If you would rather it stayed still, turn creeping off in Settings. To park, stop and press the handbrake for P. In reverse the centre screen in the cockpit shows a rear camera. *Paddles* and *H-pattern shifter* are the manual options.
 
-**Paddles in Automatic** (Settings): by default they are the indicators, as they are the easiest thing to reach while steering. Choose *Drive and reverse only* to keep them for gears.
+**Paddles in Automatic** (Settings): by default they are the indicators, as they are the easiest thing to reach while steering. Choose *Drive and reverse* to keep them for gears.
 
-**City steering** (Settings): *Light* is the default and needs little turning to park, then firms up with speed. *Medium* and *Like a real car* need more.
+**Steering** (Settings): *Light* is the default and needs little turning to park, then firms up with speed. *Medium* and *Like a real car* need more.
 
 **Cars on the street:** seven models (hatchback, SUV, saloon, electric, city car, estate, van), each with its own lamps, grille and wheels. The four you can drive also differ inside, in the finish across the dashboard.
 
@@ -142,7 +142,7 @@ It is practice for rules, signs, priorities and Spanish instructions. It does no
 
 *Wheel setup > Guided setup* asks you to turn the wheel and press each pedal. It copes with inverted pedals, throttle and brake sharing one axis, and wheels that do not rest at centre. To change one control, press its *Assign* button and then the wheel button you want; if that button was in use, the two swap. The D-pad cannot be assigned. The same screen has centring, rotation range, sensitivity, dead zones and live bars. *Check pedals* asks you to press each pedal and tells you if one sticks, jumps or does not reach the end.
 
-If the wheel is heavy to turn by hand, that is usually its own centring spring: lower it in G HUB, or try *Wheel setup > Switch spring off* (Chrome or Edge, **not yet tested on a real wheel**). If it turns by itself or feels limp, look at the centring spring and operating range in Logitech G HUB. *Wheel rotation* in the game should match G HUB's operating range (900° unless changed).
+If the wheel is heavy to turn by hand, that is usually its own centring spring: lower it in G HUB, or try *Wheel setup > Motor > Switch spring off* (Chrome or Edge, **not yet tested on a real wheel**). If it turns by itself or feels limp, look at the centring spring and operating range in Logitech G HUB. *Wheel rotation* in the game should match G HUB's operating range (900° unless changed).
 
 **Wheel keeps disconnecting?** Gaps shorter than half a second are ignored. After a longer one the drive pauses, waits for the wheel to find its centre again, and carries on with a countdown. *Wheel setup* shows how often the wheel has dropped out. Plug it straight into the PC rather than a USB hub, and check its power cable.
 

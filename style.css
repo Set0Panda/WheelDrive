@@ -22,14 +22,9 @@ button:hover { background: #363d44; }
 button.primary { background: var(--yellow); border-color: var(--yellow); color: var(--ink); font-weight: 700; }
 button.primary:hover { background: #ffdb4a; }
 :focus-visible { outline: 3px solid #8fc7ff; outline-offset: 2px; }
-#menu .btns { flex-direction: column; } #bDrive, .big { flex: 1 0 100%; font-size: 22px; min-height: 54px; }
 .big { text-align: left; line-height: 1.2; padding: 12px 16px; } .big small { display: block; font-size: 15px; font-weight: 400; margin-top: 3px; }
-.opts { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
-.panel:not(.wide) .opts { flex-direction: column; align-items: stretch; }
-.panel:not(.wide) .opts label:not(.chk) { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; }
-label.chk { display: flex; gap: 8px; align-items: center; }
+.big { font-size: 22px; min-height: 54px; }
 input[type=range], input[type=checkbox] { accent-color: var(--yellow); }
-input[type=checkbox] { width: 19px; height: 19px; flex: none; }
 details { margin-top: 18px; } summary { cursor: pointer; color: var(--soft); }
 kbd { font: inherit; border: 1px solid var(--line); border-radius: 3px; padding: 0 5px; background: #2a3036; }
 
@@ -93,8 +88,8 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 3px; padding:
 
 #boot { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; justify-content: center; padding-left: clamp(24px, 6vw, 120px); background: var(--ink); color: var(--soft); font-size: 20px; } #boot b { color: var(--text); font-size: clamp(48px, 6vw, 96px); line-height: 1.1; }
 #home { position: fixed; inset: 0; overflow: auto; display: flex; flex-direction: column; justify-content: safe center; padding: 24px clamp(24px, 6vw, 120px); background: linear-gradient(90deg, #14171af5 0, #14171add 30%, #14171a00 62%); }
-#home > * { width: 100%; max-width: 480px; } #home h1 { font-size: clamp(48px, 6vw, 96px); max-width: none; }
-.modes { display: grid; gap: 10px; margin: 14px 0 6px; } .modes .big { font-size: 26px; padding: 18px 22px; } .modes .big small { font-size: 16px; }
+#home > * { width: 100%; max-width: 540px; } #home h1 { font-size: clamp(48px, 6vw, 96px); max-width: none; }
+.modes { display: grid; gap: 14px; margin: 28px 0 14px; } .modes .big { font-size: 26px; padding: 18px 22px; } .modes .big small { font-size: 16px; }
 .pad :focus { outline: 4px solid #8fc7ff; outline-offset: 2px; }
 table { border-collapse: collapse; width: 100%; margin-top: 10px; font-size: 15px; } th { text-align: left; font-weight: 400; color: var(--soft); } td, th { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 @media (max-width: 900px) { #home { background: #14171ad0; } }
@@ -102,21 +97,49 @@ table { border-collapse: collapse; width: 100%; margin-top: 10px; font-size: 15p
 #xLimit.over { background: #ff5a42; color: #fff; } #xMph { font-size: 15px; color: var(--soft); } #xMph:empty { display: none; }
 #msg.count { font-size: 120px; line-height: 1; }
 
-/* wheel setup: the instructions stay in view, and the row being assigned stands out */
-#setup .guide { position: sticky; top: 70px; z-index: 1; }
 button.listening { background: #f4c81d; color: #14171a; border-color: #f4c81d; }
-
-.freeOnly { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: center; width: 100%; } .freeOnly[hidden] { display: none; }
 
 /* report: the route, and another go at one mistake */
 #rMap { display: block; width: 100%; height: auto; margin: 12px 0 18px; border-radius: 6px; } #rList article button { margin: 6px 0 2px; }
 
 /* large text: the sizes given in screen units are divided by the same factor, so that everything still fits */
-.bigtext #top, .bigtext #xBar, .bigtext .panel, .bigtext #home > * { zoom: 1.25; }
+.bigtext #top, .bigtext #xBar, .bigtext .panel, .bigtext .drawer, .bigtext #home > * { zoom: 1.25; }
+.bigtext .drawer { height: calc(100vh / 1.25); width: min(clamp(480px, 42vw, 700px), calc(100vw / 1.25)); }
 .bigtext #top { width: min(44vw, 700px); } .bigtext .panel { max-height: calc((100vh - 24px) / 1.25); width: min(430px, calc((100vw - 24px) / 1.25)); } .bigtext .panel.wide { width: min(900px, calc((100vw - 24px) / 1.25)); } .bigtext #home h1 { zoom: 1; }
 /* After hitting someone: the car has stopped, the picture dims, and it says what happened. */
 #accident { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 3vh; background: linear-gradient(#0a050600 35%, #0a0506b0 80%); transition: background .45s, opacity .45s; animation: hush .5s .9s backwards; text-align: center; z-index: 5; } #accident[hidden] { display: none; } #accident.dark { background: #000; } #accident.clear { opacity: 0; }
 #accident div { max-width: min(760px, 80vw); padding: 16px 36px 20px; background: #14171af0; border-top: 6px solid var(--red); border-radius: 10px; } #accident b { font-size: 42px; letter-spacing: 2px; color: var(--red); } #accident p { margin: 2px 0 8px; font-size: 30px; font-weight: 700; } #accident span { font-size: 21px; color: var(--soft); line-height: 1.4; }
 @keyframes hush { from { opacity: 0; } }
 #gap { padding: 7px 18px; background: #14171ac8; font-size: 24px; font-weight: 700; } #gap.near { color: #f4c81d; } #gap.stop { background: #c1121f; color: #fff; }
-#mKeyList { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 10px 0 0; } #mKeyList dt { color: var(--soft); } #mKeyList dd { margin: 0; }
+
+/* Menus: a tall panel on the left with its title and pages at the top, one choice per line, and the main button always in view at the bottom.
+   Nothing slides or fades, and the picture behind never moves. */
+.drawer { position: fixed; left: 0; top: 0; height: 100vh; width: min(clamp(560px, 42vw, 720px), 100vw); display: flex; flex-direction: column; background: #171b1ef7; border-right: 1px solid var(--line); }
+.drawer.slim { width: min(clamp(480px, 34vw, 580px), 100vw); } .drawer.roomy { width: min(clamp(600px, 50vw, 860px), 100vw); }
+.drawer > header { padding: 36px 44px 0; } .drawer > .body { flex: 1; min-height: 0; overflow: auto; padding: 14px 44px 28px; scroll-padding: 24px; } .drawer > footer { padding: 18px 44px 22px; border-top: 1px solid var(--line); }
+.drawer footer .btns { margin: 0; gap: 14px; align-items: center; } .drawer footer button { min-height: 52px; padding: 10px 30px; font-size: 19px; } .drawer footer p { margin: 12px 0 0; color: var(--soft); font-size: 15px; } .drawer footer p:empty { display: none; }
+.tabs { display: flex; gap: clamp(16px, 1.6vw, 26px); margin-top: 20px; border-bottom: 1px solid var(--line); }
+.tabs button { background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; margin-bottom: -1px; padding: 8px 2px 10px; font-size: 18px; color: var(--soft); white-space: nowrap; } .tabs button:hover { color: var(--text); background: none; } .tabs button[aria-selected=true] { color: var(--text); border-color: var(--yellow); }
+.pane > p { color: var(--soft); max-width: 62ch; } .pane > p.note { color: var(--yellow); } .pane h2:first-child { margin-top: 14px; }
+.set { display: grid; grid-template-columns: minmax(0, 1fr) minmax(190px, 44%); gap: 24px; align-items: center; min-height: 66px; padding: 9px 0; border-bottom: 1px solid #2a3036; font-size: 18px; cursor: pointer; }
+.set small { display: block; margin-top: 1px; font-size: 14.5px; line-height: 1.35; color: var(--soft); } .set small:has(span:empty), .set small:has(span[hidden]) { display: none; }
+.set.long { grid-template-columns: 1fr; gap: 8px; padding-bottom: 14px; } .set select { width: 100%; min-height: 46px; text-overflow: ellipsis; } .set input[type=range] { width: 100%; height: 28px; } .set:has(input[type=checkbox]) { grid-template-columns: minmax(0, 1fr) auto; }
+.set input[type=checkbox] { appearance: none; position: relative; width: 52px; height: 30px; margin: 0; border-radius: 15px; background: #0f1214; border: 1px solid #59636a; cursor: pointer; } .set input[type=checkbox]::after { content: ""; position: absolute; left: 4px; top: 4px; width: 20px; height: 20px; border-radius: 50%; background: var(--soft); }
+.set input[type=checkbox]:checked { background: var(--yellow); border-color: var(--yellow); } .set input[type=checkbox]:checked::after { left: 26px; background: var(--ink); }
+.pad .set:focus-within { background: #262b30; box-shadow: -14px 0 #262b30, 14px 0 #262b30; }
+.btns.stack { flex-direction: column; margin: 0 0 26px; gap: 10px; } .stack button { min-height: 52px; font-size: 18px; text-align: left; padding: 10px 20px; } .stack .big { font-size: 24px; min-height: 66px; } #menu .pane { padding-top: 14px; }
+.btns.pairs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .pairs button { min-height: 48px; text-align: left; padding: 8px 20px; }
+#tWeak { width: 100%; text-align: left; min-height: 52px; margin: 12px 0 6px; border-color: var(--yellow); }
+.keyList { display: grid; grid-template-columns: minmax(130px, 34%) 1fr; margin: 8px 0 0; font-size: 17px; } .keyList dt, .keyList dd { margin: 0; padding: 11px 16px 11px 0; border-bottom: 1px solid #2a3036; } .keyList dt { color: var(--soft); }
+.drawer table { font-size: 16px; } .drawer td, .drawer th { padding: 11px 14px 11px 0; border-color: #2a3036; }
+/* wheel setup: what to do now is at the top of every page, and while it asks for something the rest makes way */
+#setup .guide { margin-top: 20px; padding: 20px 24px; } #setup .guide p { font-size: 20px; line-height: 1.35; } #setup .guide .btns { margin-top: 16px; } #setup .guide button { min-height: 48px; padding: 8px 22px; }
+#setup header { display: flex; flex-direction: column; } #setup .tabs { order: 2; } #setup:not([data-tab="0"]) .guide:not(.on):not(.told) { display: none; } #setup:not([data-tab="0"]) .guide.told .btns { display: none; }
+#setup.busy .tabs, #setup.busy .ax button, #setup.busy .pane > .btns, #setup.busy #sSwapRow { display: none; } #setup.busy .guide p { font-size: 26px; min-height: 70px; }
+#gStep { margin-bottom: 12px; color: var(--soft); } #gStep i { display: block; height: 6px; margin-top: 8px; background: #0f1214; } #gStep b { display: block; height: 100%; background: var(--yellow); }
+#setup .ax { padding: 13px 0; border-bottom: 1px solid #2a3036; font-size: 18px; } .ax .bar { height: 28px; } #setup .feel { grid-template-columns: 1fr; gap: 0; } #setup .feel label { padding: 16px 0; border-bottom: 1px solid #2a3036; font-size: 18px; } #setup .feel small { font-size: 14.5px; } #setup .feel input { height: 30px; }
+#btnRows { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 36px; } #btnRows div { min-height: 58px; border-bottom: 1px solid #2a3036; font-size: 17px; } #sSwapRow p { color: var(--soft); max-width: 62ch; }
+.pick { display: flex; align-items: center; gap: 10px; margin-left: auto; color: var(--soft); } .pick select { max-width: 260px; min-height: 46px; } .set output { color: var(--soft); }
+@media (max-width: 640px) { .drawer > header { padding: 20px 18px 0; } .drawer > .body { padding: 10px 18px 20px; } .drawer > footer { padding: 14px 18px; } .tabs { gap: 16px; overflow-x: auto; } .set { grid-template-columns: 1fr; gap: 8px; } }
+@media (max-height: 760px) { .drawer > header { padding-top: 20px; } .tabs { margin-top: 10px; } .set { min-height: 56px; padding: 6px 0; } .btns.stack { margin-bottom: 14px; } .drawer > footer { padding: 12px 44px 14px; } }
+@media (min-height: 1000px) and (min-width: 1700px) { .drawer { font-size: 18px; } .set { min-height: 78px; font-size: 20px; } .set small { font-size: 16px; } .tabs button { font-size: 20px; } }

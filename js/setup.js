@@ -25,6 +25,7 @@ const PROMPT = {
   shiftDown: 'Pull the paddle (or press the button) for SHIFT DOWN.',
 };
 
+const HELLO = 'New wheel, or something feels wrong? This takes about a minute.';
 const TURNS = [180, 240, 270, 360, 540, 720, 900, 1080, 1440];
 
 export class Setup {
@@ -34,7 +35,7 @@ export class Setup {
     $('gStart').onclick = () => {
       const b = input.profile.buttons, id = input.pad.id, wheel = !isG29(id) && (input.pad.mapping !== 'standard' || looksLikeWheel(id));
       this.single = false; this.chk = null; this.auto = true;
-      this.queue = ['centre', 'steer', ...(wheel ? ['quarter'] : []), 'throttle', 'brake', ...(input.settings.gearbox === 'auto' ? [] : ['clutch']), 'shiftUp', 'shiftDown', ...['indLeft', 'indRight', 'handbrake', 'reset', 'pause', 'camera'].filter((n) => b[n] == null)]; this.next();
+      this.queue = ['centre', 'steer',  ...(wheel ? ['quarter'] : []), 'throttle', 'brake', ...(input.settings.gearbox === 'auto' ? [] : ['clutch']), 'shiftUp', 'shiftDown', ...['indLeft', 'indRight', 'handbrake', 'reset', 'pause', 'camera'].filter((n) => b[n] == null)]; this.total = this.queue.length; this.page(0); this.next();
     };
     $('gCheck').onclick = () => this.check();
     $('gSkip').onclick = () => {
@@ -46,7 +47,7 @@ export class Setup {
     $('gCancel').onclick = () => this.cancel();
     $('sCentre').onclick = () => { this.setCentre(); this.say('Centre saved.'); };
     $('sDefault').onclick = () => { this.cancel(); input.settings.profiles[input.pad.id] = defaultProfile(input.pad); input.save(); this.build(); this.say('Defaults restored.'); };
-    $('sSwap').onclick = () => { this.cancel(); input.spare = false; const a = input.profile.axes; [a.throttle, a.clutch] = [a.clutch, a.throttle]; input.save(); this.build(); this.say('Swapped. Press each pedal and check the bars below.'); };
+    $('sSwap').onclick = () => { this.cancel(); input.spare = false; const a = input.profile.axes; [a.throttle, a.clutch] = [a.clutch, a.throttle]; input.save(); this.build(); this.say('Swapped. Press each pedal and check the bars.'); };
     const f = input.settings.ffb;
     $('fOn').checked = f.on; $('fFlip').checked = f.flip; $('fStr').value = f.strength;
     $('fConnect').onclick = () => { f.spring = false; input.save(); ffb.connect(); };
@@ -58,10 +59,13 @@ export class Setup {
   }
 
   say(t) { $('gText').textContent = t; }
+  page(i) { const b = document.querySelectorAll('#setup .tabs button'); if (b[i].tabIndex !== 0) { const q = this.queue; b[i].click(); this.queue = q; } }
+  // While it is asking for something, only that is on the screen, with how far along it is.
+  step(at, of) { const on = at > 0; $('setup').classList.toggle('busy', on); $('gStep').hidden = !on; if (on) { $('gStep').firstElementChild.textContent = `Step ${at} of ${of}`; $('gStep').querySelector('b').style.width = `${at / of * 100}%`; } }
 
   // Pedal check: press each one and let go, and hear what is wrong with it.
   check() {
-    this.cancel(); const a = this.in.profile.axes;
+    this.cancel(); this.page(0); const a = this.in.profile.axes;
     this.chk = { list: ['throttle', 'brake', 'clutch'].filter((n) => a[n]), at: 0 }; if (!this.chk.list.length) { this.chk = null; this.say('Assign the pedals first.'); return; }
     this.job = 'check'; $('pedRes').replaceChildren(); $('guide').classList.add('on');
     $('gStart').hidden = $('gCheck').hidden = $('sCentre').hidden = $('sDefault').hidden = true; $('gSkip').hidden = $('gCancel').hidden = false; $('gSkip').textContent = 'Skip';
@@ -69,7 +73,7 @@ export class Setup {
   }
   pedalStart() {
     const c = this.chk, n = c.list[c.at]; if (!n) { this.chk = null; this.job = null; this.idle('Pedal check finished.'); return; }
-    Object.assign(c, { n, phase: 'rest', t: 0, calm: 0, max: 0, raw: null, jumps: this.in.jumps[n] }); this.say(`${n[0].toUpperCase() + n.slice(1)}: keep your foot off it.`);
+    this.step(c.at + 1, c.list.length); Object.assign(c, { n, phase: 'rest', t: 0, calm: 0, max: 0, raw: null, jumps: this.in.jumps[n] }); this.say(`${n[0].toUpperCase() + n.slice(1)}: keep your foot off it.`);
   }
   verdict(text, good = false) {
     const c = this.chk, li = document.createElement('li'), b = document.createElement('b'); b.textContent = `${c.n[0].toUpperCase() + c.n.slice(1)}: `; li.append(b, text); if (!good) li.className = 'bad';
@@ -121,8 +125,8 @@ export class Setup {
   next() {
     this.det = null;
     this.job = this.queue.shift() ?? null; this.mark();
-    if (!this.job) { const d = this.done; this.done = null; this.idle(this.single && d ? d :  this.in.ready ? 'All set. Check that the bars below follow your wheel and pedals.' : 'Not finished: steering, throttle and brake all need assigning.'); return; }
-    $('guide').classList.add('on');
+    if (!this.job) { const d = this.done; this.done = null; this.idle(this.single && d ? d :  this.in.ready ? 'All set. Check that the bars follow your wheel and pedals.' : 'Not finished: steering, throttle and brake all need assigning.'); return; }
+    $('guide').classList.add('on'); if (!this.single) this.step(this.total - this.queue.length, this.total);
     $('gStart').hidden = $('gCheck').hidden = $('sCentre').hidden = $('sDefault').hidden = true;
     $('gSkip').hidden = $('gCancel').hidden = false;
     $('gSkip').textContent = this.job === 'centre' ? 'It is centred' : this.job === 'quarter' ? 'It is a quarter turn' : 'Skip';
@@ -134,12 +138,12 @@ export class Setup {
   }
 
   idle(t) {
-    $('guide').classList.remove('on');
+    this.step(0); $('guide').classList.remove('on'); $('guide').classList.toggle('told', t !== HELLO);
     $('gStart').hidden = $('gCheck').hidden = $('sCentre').hidden = $('sDefault').hidden = false;
     $('gSkip').hidden = $('gCancel').hidden = true;
     this.say(t);
   }
-  cancel() { this.job = this.chk = null; this.single = false; this.done = null; this.mark(); this.straight = null; this.queue = []; this.det = null; this.idle('Guided setup walks you through every control in about a minute.'); }
+  cancel() { this.job = this.chk = null; this.single = false; this.done = null; this.mark(); this.straight = null; this.queue = []; this.det = null; this.idle(HELLO); }
 
   open() { this.auto = false; $('pedRes').replaceChildren(); this.cancel(); this.built = null; this.devKey = ''; }
 
@@ -194,7 +198,7 @@ export class Setup {
       $('sDevice').replaceChildren(...pads.map((p) => new Option(isG29(p.id) ? 'Logitech G29' : p.id, p.id, false, p.id === pad?.id)));
       $('sDevice').disabled = !pads.length;
     }
-    $('sBody').hidden = !pad;
+    $('sBody').hidden = $('guide').hidden = !pad; $('setup').querySelector('.tabs').hidden = !pad;
     const nd = inp.drops.length;
     $('sState').textContent = inp.missing ? `${inp.missing} is not connected. Plug it in, or assign its controls again below.` : pad ? nd ? `Connected. It has dropped out ${nd === 1 ? 'once' : `${nd} times`} since you opened the game, last at ${inp.drops[nd - 1].toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Plug it straight into the PC, not a USB hub, and check the power cable.` : 'Connected, with no dropouts since you opened the game.' : pads.length ? 'Your saved wheel is not connected. Plug it in or choose another controller.' : 'No wheel found yet. Plug it in, then press any button on it so the browser can see it.';
     if (!pad) { if (this.job) this.cancel(); return; }

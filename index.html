@@ -79,117 +79,135 @@ addEventListener('error', (e) => {
   <h1>WheelDrive</h1>
   <p class="note" id="homeNote"></p>
   <p class="note quiet" hidden>Sound is off. Turn it up in Settings.</p>
-  <div class="device"></div>
   <div class="modes">
-    <button class="big primary" id="bTest">Driving test in Spain<small id="hTest"></small></button>
-    <button class="big" id="bFree">Free drive in the city<small>The practice town, or the real streets of Castellón and Valencia</small></button>
+    <button class="big primary" id="bGo" hidden><span id="gName"></span><small id="gWhat"></small></button>
+    <button class="big" id="bTest">Driving test in Spain<small id="hTest"></small></button>
+    <button class="big" id="bFree">Free drive in the city<small>The practice town, Castellón or Valencia</small></button>
   </div>
-  <div class="btns"><button id="bOpts">Settings</button><button id="bSetup">Wheel setup</button><button id="bFull">Full screen</button><button id="bApp">Install on this PC</button></div>
-  <p class="padhelp"></p>
-</main>
-
-<main id="menu" class="panel" hidden>
-  <h1>Paused</h1>
-  <p class="note" id="menuNote"></p>
-  <p class="note quiet" hidden>Sound is off. Turn it up in Settings.</p>
+  <div class="btns pairs"><button id="bOpts">Settings</button><button id="bSetup">Wheel setup</button><button id="bFull">Full screen</button><button id="bApp">Install on this PC</button></div>
   <div class="device"></div>
-  <div class="btns">
-    <label class="freeOnly" hidden>Satnav <select id="mDest"></select></label>
-    <label class="freeOnly" hidden>Time <select id="mTime" data-scene="time"><option value="day">Day</option><option value="dusk">Sunset</option><option value="night">Night</option><option value="random">Surprise me</option></select></label>
-    <label class="freeOnly" hidden>Weather <select id="mSky" data-scene="sky"><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="rain">Rain: slippery roads</option><option value="snow">Snow: very slippery</option><option value="fog">Fog</option><option value="random">Surprise me</option></select></label>
-    <button class="primary" id="bDrive">Resume</button>
-    <button id="bRestart">Restart</button>
-    <button id="bEnd" hidden>End and see report</button>
-    <button id="bOpts2">Settings</button>
-    <button id="bSetup2">Wheel setup</button>
-    <button id="bHome">Quit to home screen</button>
-  </div>
-  <details id="mKeys"><summary>Controls</summary><dl id="mKeyList"></dl></details>
   <p class="padhelp"></p>
 </main>
 
-<main id="settings" class="panel" hidden>
-  <h1>Settings</h1>
-  <div class="opts">
-    <label>Gears <select id="oGear"><option value="auto">Automatic (no gear stick)</option><option value="paddles">Paddles</option><option value="h">H-pattern shifter</option></select></label>
-    <label>Paddles in Automatic <select id="oPaddles"><option value="stalks">Indicators; hold the left one for reverse</option><option value="gears">Drive and reverse only</option></select></label>
-    <label>City steering <select id="oSteer"><option value="light">Light (least turning)</option><option value="medium">Medium</option><option value="real">Like a real car (heavy turning)</option></select></label>
-    <label>City traffic <select id="oTraffic"><option value="0">Empty (free drive only)</option><option value="8">Quiet (free drive only)</option><option value="15">Normal</option><option value="22">Busy (free drive only)</option></select></label>
-    <label>Hazards <select id="oRisk"><option value="0">None (free drive only)</option><option value="1">Some: cyclists, children, vans, car doors</option><option value="2">Lots (free drive only)</option></select></label>
-    <label>Speed in <select id="oUnits"><option value="kmh">km/h</option><option value="mph">mph</option></select></label>
-    <label>Graphics <select id="oGfx"><option value="auto">Automatic</option><option value="high">High</option><option value="fast">Fast</option></select></label>
-    <label>Text size <select id="oText"><option value="normal">Normal</option><option value="large">Large</option></select></label>
-    <label>Overall volume <input type="range" id="oVol" min="0" max="1" step="0.05"></label>
-    <label>Your car <input type="range" id="oOwn" min="0" max="1" step="0.05" title="Engine or motor, tyres, indicators and crashes"></label>
-    <label>Surroundings <input type="range" id="oAround" min="0" max="1" step="0.05" title="Other cars, wind and rain"></label>
-    <p id="oMute" hidden>Overall volume is at 0, so you will not hear anything.</p>
-    <label class="chk"><input type="checkbox" id="oAids"> Driving aids (traction, stability, ABS)</label>
-    <label class="chk"><input type="checkbox" id="oPark"> Parking sensors beep and show the distance (not in an exam)</label>
-    <label class="chk"><input type="checkbox" id="oChime"> Chime when you go over the speed limit (not in an exam)</label>
-    <label class="chk"><input type="checkbox" id="oCreep"> Automatic creeps forward when you let go of the brake, like a real one</label>
+<main id="menu" class="drawer slim" hidden>
+  <header><h1>Paused</h1><nav class="tabs" role="tablist"><button role="tab">Menu</button><button role="tab">This drive</button><button role="tab">Controls</button></nav></header>
+  <div class="body">
+    <section class="pane">
+      <p class="note" id="menuNote"></p>
+      <p class="note quiet" hidden>Sound is off. Turn it up in Settings.</p>
+      <div class="btns stack">
+        <button id="bRestart">Restart</button>
+        <button id="bEnd" hidden>End and see report</button>
+      </div>
+      <div class="btns stack">
+        <button id="bOpts2">Settings</button>
+        <button id="bSetup2">Wheel setup</button>
+      </div>
+      <div class="btns stack"><button id="bHome">Quit to home screen</button></div>
+      <div class="device"></div>
+    </section>
+    <section class="pane">
+      <label class="set long"><span>Satnav<small>Where to go next</small></span><select id="mDest"></select></label>
+      <label class="set"><span>Time</span><select id="mTime" data-scene="time"><option value="day">Day</option><option value="dusk">Sunset</option><option value="night">Night</option><option value="random">Surprise me</option></select></label>
+      <label class="set"><span>Weather<small>Rain is slippery, snow very slippery</small></span><select id="mSky" data-scene="sky"><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="rain">Rain</option><option value="snow">Snow</option><option value="fog">Fog</option><option value="random">Surprise me</option></select></label>
+      <label class="set"><span>Traffic</span><select id="oTraffic"><option value="0">Empty</option><option value="8">Quiet</option><option value="15">Normal</option><option value="22">Busy</option></select></label>
+      <label class="set"><span>Hazards<small>Cyclists, children, vans, car doors</small></span><select id="oRisk"><option value="0">None</option><option value="1">Some</option><option value="2">Lots</option></select></label>
+    </section>
+    <section class="pane"><dl class="keyList"></dl></section>
   </div>
-  <details><summary>Driver's seat (cockpit view)</summary>
-    <p>To see it move, pause a drive in the cockpit view and open Settings from there.</p>
-    <div class="opts">
-      <label>Seat height <input type="range" id="oSeatH" min="-0.08" max="0.08" step="0.01"></label>
-      <label>Closer <input type="range" id="oSeatD" min="-0.12" max="0.15" step="0.01"></label>
-      <label>Width of view <input type="range" id="oView" min="50" max="85" step="1"></label>
-    </div>
-    <div class="btns"><button id="oSeat0">Reset the seat</button></div>
-  </details>
-  <details><summary>All controls</summary>
-    <table><thead><tr><th></th><th id="oKeyHead">G29</th><th>Keyboard</th></tr></thead><tbody id="oKeyRows"></tbody></table>
-  </details>
-  <div class="btns"><button class="primary" id="oDone">Done</button></div>
+  <footer><div class="btns"><button class="primary" id="bDrive">Resume</button></div><p class="padhelp"></p></footer>
 </main>
 
-<main id="ride" class="panel" hidden>
-  <h1>Free drive</h1>
-  <p>No examiner and no marks.</p>
-  <div class="opts">
-    <label>Car <select id="fCar"></select></label>
-    <label>Where <select id="fCity"></select></label>
-    <label id="fStartRow" hidden>Start <select id="fStart"><option value="last">Where I left off</option><option value="usual">The usual place</option></select></label>
-    <label>Time <select id="fTime" data-scene="time"><option value="day">Day</option><option value="dusk">Sunset</option><option value="night">Night</option><option value="random">Surprise me</option></select></label>
-    <label>Weather <select id="fSky" data-scene="sky"><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="rain">Rain: slippery roads</option><option value="snow">Snow: very slippery</option><option value="fog">Fog</option><option value="random">Surprise me</option></select></label>
-    <label>Lights <select id="fLamps" data-scene="lamps"><option value="auto">Automatic, wipers too</option><option value="self">I use the switches</option></select></label>
-    <label>Traffic <select id="fTraffic"></select></label>
-    <label>Hazards <select id="fRisk"></select></label>
-    <label>Satnav <select id="fDest"></select></label>
-    <label class="chk"><input type="checkbox" id="fVoice"> Satnav speaks Spanish</label>
+<main id="settings" class="drawer" hidden>
+  <header><h1>Settings</h1><nav class="tabs" role="tablist"><button role="tab">Driving</button><button role="tab">Sound</button><button role="tab">Screen</button><button role="tab">Seat</button><button role="tab">Controls</button></nav></header>
+  <div class="body">
+    <section class="pane">
+      <label class="set"><span>Gears<small>Automatic needs no gear stick or clutch</small></span><select id="oGear"><option value="auto">Automatic</option><option value="paddles">Paddles</option><option value="h">H-pattern shifter</option></select></label>
+      <label class="set"><span>Paddles in Automatic<small>As indicators, hold the left one for reverse</small></span><select id="oPaddles"><option value="stalks">Indicators</option><option value="gears">Drive and reverse</option></select></label>
+      <label class="set"><span>Steering<small>Light needs the least turning</small></span><select id="oSteer"><option value="light">Light</option><option value="medium">Medium</option><option value="real">Like a real car</option></select></label>
+      <label class="set"><span>Automatic creeps forward<small>Rolls when you let go of the brake, like a real one</small></span><input type="checkbox" id="oCreep"></label>
+      <label class="set"><span>Driving aids<small>Traction, stability and ABS</small></span><input type="checkbox" id="oAids"></label>
+      <label class="set"><span>Parking sensors<small>Beep and show the distance. Off in an exam</small></span><input type="checkbox" id="oPark"></label>
+      <label class="set"><span>Speed limit chime<small>Off in an exam</small></span><input type="checkbox" id="oChime"></label>
+    </section>
+    <section class="pane">
+      <p id="oMute" class="note" hidden>Overall volume is at 0, so you will not hear anything.</p>
+      <label class="set"><span>Overall volume<small>Everything, voices too</small></span><input type="range" id="oVol" min="0" max="1" step="0.05"></label>
+      <label class="set"><span>Your car<small>Engine or motor, tyres, indicators, crashes</small></span><input type="range" id="oOwn" min="0" max="1" step="0.05"></label>
+      <label class="set"><span>Surroundings<small>Other cars, wind and rain</small></span><input type="range" id="oAround" min="0" max="1" step="0.05"></label>
+    </section>
+    <section class="pane">
+      <label class="set"><span>Speed in<small>The driving test always uses km/h</small></span><select id="oUnits"><option value="kmh">km/h</option><option value="mph">mph</option></select></label>
+      <label class="set"><span>Text size</span><select id="oText"><option value="normal">Normal</option><option value="large">Large</option></select></label>
+      <label class="set"><span>Graphics<small>Choose Fast if it stutters</small></span><select id="oGfx"><option value="auto">Automatic</option><option value="high">High</option><option value="fast">Fast</option></select></label>
+    </section>
+    <section class="pane">
+      <p>Where you sit in the cockpit view. To see it move, pause a drive in that view and open Settings from there.</p>
+      <label class="set"><span>Seat height</span><input type="range" id="oSeatH" min="-0.08" max="0.08" step="0.01"></label>
+      <label class="set"><span>Closer to the wheel</span><input type="range" id="oSeatD" min="-0.12" max="0.15" step="0.01"></label>
+      <label class="set"><span>Width of view</span><input type="range" id="oView" min="50" max="85" step="1"></label>
+      <div class="btns"><button id="oSeat0">Reset the seat</button></div>
+    </section>
+    <section class="pane"><table><thead><tr><th></th><th id="oKeyHead">G29</th><th>Keyboard</th></tr></thead><tbody id="oKeyRows"></tbody></table></section>
   </div>
-  <p class="carNote"></p>
-  <p class="lampKeys"></p>
-  <div class="btns"><button class="primary" id="fGo">Drive</button><button id="fBack">Back</button></div>
-  <p class="note" id="fNote"></p>
-  <p id="fMapNote" hidden>Streets, one-way systems, crossings and building outlines come from the map; building fronts, parked cars and light timings are invented, and signs or limits may be out of date. Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.</p>
+  <footer><div class="btns"><button class="primary" id="oDone">Done</button></div><p class="padhelp"></p></footer>
 </main>
 
-<main id="test" class="panel" hidden>
-  <h1>Driving test</h1>
-  <p>You drive an automatic through a Spanish town. The examiner tells you where to go; everything else is up to you, as on the real test.</p>
-  <div class="opts">
-    <label>Session <select id="tMode"><option value="practice">Practice: tells you each mistake</option><option value="exam">Exam: no help, report at the end</option><optgroup label="Short lessons" id="tLessons"></optgroup></select></label>
-    <label>Car <select id="tCar"></select></label>
-    <label id="tMinRow">Length <select id="tMin"><option value="4">Short, about 5 minutes</option><option value="10">Medium, about 11 minutes</option><option value="25">Full, 25 minutes like the real one</option></select></label>
-    <label>Time <select id="tTime" data-scene="time"><option value="day">Day</option><option value="dusk">Sunset</option><option value="night">Night</option><option value="random">Surprise me</option></select></label>
-    <label>Weather <select id="tSky" data-scene="sky"><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="rain">Rain: slippery roads</option><option value="snow">Snow: very slippery</option><option value="fog">Fog</option><option value="random">Surprise me</option></select></label>
-    <label>Lights <select id="tLamps" data-scene="lamps"><option value="auto">Automatic, wipers too</option><option value="self">I use the switches</option></select></label>
-    <label class="chk"><input type="checkbox" id="tEn"> Show English under the Spanish</label>
-    <label class="chk"><input type="checkbox" id="tVoice"> Examiner speaks Spanish</label>
-    <label class="chk"><input type="checkbox" id="tHints"> Show what to do next (practice only)</label>
-    <label class="chk"><input type="checkbox" id="tMap"> Show a satnav map (practice only)</label>
+<main id="ride" class="drawer" hidden>
+  <header><h1>Free drive</h1><nav class="tabs" role="tablist"><button role="tab">Drive</button><button role="tab">Options</button><button role="tab">Controls</button></nav></header>
+  <div class="body">
+    <section class="pane">
+      <p class="note" id="fNote"></p>
+      <label class="set long"><span>Place<small><span id="fMapNote" hidden>Real streets. Shopfronts, parked cars and light timings are invented</span></small></span><select id="fCity"></select></label>
+      <label class="set" id="fStartRow" hidden><span>Start</span><select id="fStart"><option value="last">Where I left off</option><option value="usual">The usual place</option></select></label>
+      <label class="set long"><span>Satnav<small>Directions to a place, if you want them</small></span><select id="fDest"></select></label>
+      <label class="set"><span>Car<small><span class="carNote"></span></small></span><select id="fCar"></select></label>
+      <label class="set"><span>Time</span><select id="fTime" data-scene="time"><option value="day">Day</option><option value="dusk">Sunset</option><option value="night">Night</option><option value="random">Surprise me</option></select></label>
+      <label class="set"><span>Weather<small>Rain is slippery, snow very slippery</small></span><select id="fSky" data-scene="sky"><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="rain">Rain</option><option value="snow">Snow</option><option value="fog">Fog</option><option value="random">Surprise me</option></select></label>
+    </section>
+    <section class="pane">
+      <label class="set"><span>Traffic</span><select id="fTraffic"></select></label>
+      <label class="set"><span>Hazards<small>Cyclists, children, vans, car doors</small></span><select id="fRisk"></select></label>
+      <label class="set"><span>Lights and wipers<small><span class="lampKeys"></span></small></span><select id="fLamps" data-scene="lamps"><option value="auto">Automatic</option><option value="self">I use the switches</option></select></label>
+      <label class="set"><span>Satnav speaks Spanish<small>The text on screen is in both languages</small></span><input type="checkbox" id="fVoice"></label>
+      <p>Street data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Signs and limits in the real cities may be out of date.</p>
+    </section>
+    <section class="pane"><dl class="keyList"></dl></section>
   </div>
-  <p id="tNote" hidden></p>
-  <p class="carNote"></p>
-  <p id="tKeys"></p>
-  <p class="lampKeys"></p>
-  <div class="btns"><button class="primary" id="tGo">Start</button><button id="tWeak" hidden></button><button id="tBack">Back</button></div>
-  <details><summary>How it is marked</summary>
-    <p>You fail with one eliminatoria, two deficientes, one deficiente and five leves, or ten leves. Severities follow the DGT marking criteria of September 2019. This is practice, not official training: your driving school and the current DGT rules come first.</p>
-    <p>Not simulated: the vehicle-check questions before the drive, motorways, overtaking cars, clutch stalls and where your eyes are looking.</p>
-  </details>
-  <div id="tHist"></div>
+  <footer><div class="btns"><button class="primary" id="fGo">Drive</button><button id="fBack">Back</button></div><p class="padhelp"></p></footer>
+</main>
+
+<main id="test" class="drawer" hidden>
+  <header><h1>Driving test</h1><nav class="tabs" role="tablist"><button role="tab">Drive</button><button role="tab">Options</button><button role="tab">Controls</button><button role="tab">Results</button></nav></header>
+  <div class="body">
+    <section class="pane">
+      <button id="tWeak" hidden></button>
+      <label class="set long"><span>Session<small><span id="tWhat"></span></small></span><select id="tMode"><option value="practice">Practice</option><option value="exam">Exam</option><optgroup label="Short lessons" id="tLessons"></optgroup></select></label>
+      <p id="tNote" hidden></p>
+      <label class="set" id="tMinRow"><span>Length<small>The real test takes about 25 minutes</small></span><select id="tMin"><option value="4">About 5 minutes</option><option value="10">About 11 minutes</option><option value="25">25 minutes</option></select></label>
+      <label class="set"><span>Car<small><span class="carNote"></span></small></span><select id="tCar"></select></label>
+      <label class="set"><span>Time</span><select id="tTime" data-scene="time"><option value="day">Day</option><option value="dusk">Sunset</option><option value="night">Night</option><option value="random">Surprise me</option></select></label>
+      <label class="set"><span>Weather<small>Rain is slippery, snow very slippery</small></span><select id="tSky" data-scene="sky"><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="rain">Rain</option><option value="snow">Snow</option><option value="fog">Fog</option><option value="random">Surprise me</option></select></label>
+      <p id="tGears" class="note" hidden>You have manual gears selected. Choose Automatic in Settings if you cannot use them.</p>
+    </section>
+    <section class="pane">
+      <label class="set"><span>English under the Spanish</span><input type="checkbox" id="tEn"></label>
+      <label class="set"><span>Examiner speaks Spanish</span><input type="checkbox" id="tVoice"></label>
+      <p id="tKeys" class="note" hidden></p>
+      <label class="set"><span>Tell me what to do next<small>Not in an exam</small></span><input type="checkbox" id="tHints"></label>
+      <label class="set"><span>Map on screen<small>Not in an exam</small></span><input type="checkbox" id="tMap"></label>
+      <label class="set"><span>Lights and wipers<small><span class="lampKeys"></span></small></span><select id="tLamps" data-scene="lamps"><option value="auto">Automatic</option><option value="self">I use the switches</option></select></label>
+    </section>
+    <section class="pane"><dl class="keyList"></dl></section>
+    <section class="pane">
+      <p id="tHist"></p>
+      <h2>How it is marked</h2>
+      <p>You fail with one eliminatoria, two deficientes, one deficiente and five leves, or ten leves. Severities follow the DGT marking criteria of September 2019. This is practice, not official training: your driving school and the current DGT rules come first.</p>
+      <h2>Not simulated</h2>
+      <p>The vehicle-check questions before the drive, motorways, overtaking cars, clutch stalls and where your eyes are looking.</p>
+    </section>
+  </div>
+  <footer><div class="btns"><button class="primary" id="tGo">Start</button><button id="tBack">Back</button></div><p class="padhelp"></p></footer>
 </main>
 
 <main id="report" class="panel wide" hidden>
@@ -197,40 +215,43 @@ addEventListener('error', (e) => {
   <p id="rSum"></p><canvas id="rMap" width="1200" height="520" role="img" aria-label="Map of the route you drove, with your mistakes numbered as in the list"></canvas><div id="rList"></div><div class="btns"><button id="rBack" hidden>Back to my report</button><button id="rLesson" hidden></button><button id="rAgain">Try again</button></div>
 </main>
 
-<main id="setup" class="panel wide" hidden>
-  <header><h1>Wheel setup</h1><button id="sDone" class="primary">Done</button></header>
-  <div class="device"><label>Controller <select id="sDevice"></select></label><span id="sState"></span></div>
-  <section id="sBody">
+<main id="setup" class="drawer roomy" hidden>
+  <header><h1>Wheel setup</h1><nav class="tabs" role="tablist"><button role="tab">Wheel and pedals</button><button role="tab">Feel</button><button role="tab">Buttons</button><button role="tab">Motor</button></nav>
     <div class="guide" id="guide">
+      <div id="gStep" hidden><span></span><i><b></b></i></div>
       <p id="gText"></p>
-      <div class="btns"><button id="gStart" class="primary">Guided setup</button><button id="gCheck">Check pedals</button><button id="gSkip" hidden>Skip</button><button id="gCancel" hidden>Cancel</button><button id="sCentre">Set centre here</button><button id="sDefault">Reset to defaults</button></div>
+      <div class="btns"><button id="gStart" class="primary">Guided setup</button><button id="gCheck">Check pedals</button><button id="gSkip" hidden>Skip</button><button id="gCancel" hidden>Cancel</button></div>
     </div>
-    <ul id="pedRes" aria-live="polite"></ul>
-    <h2>Wheel and pedals</h2>
-    <div id="axRows"></div>
-    <div id="sSwapRow"><button id="sSwap">Swap throttle and clutch pedals</button> <span class="note">For a throttle pedal that is always stuck. In Automatic the clutch pedal already takes over by itself when the throttle sticks.</span></div>
-    <h2>Feel</h2>
-    <div class="feel" id="feel"></div>
-    <h2>Wheel heavy to turn by hand?</h2>
-    <p>That is usually the wheel's own centring spring, not the game. Lower the centring spring strength in G HUB, or let the game ask the wheel to switch it off (Chrome or Edge, G29 only, not yet proven on your wheel).</p>
-    <div class="btns"><button id="spOff">Switch spring off</button><button id="spOn">Switch spring on</button></div>
-    <p id="spState"></p>
-    <h2>Buttons</h2>
-    <p>In Automatic, the shift paddles are the indicators and choose D or R; Settings can change that. On a G29 the D-pad also looks left and right and switches headlights and wipers. On this screen the wheel's buttons only light up here; Pause (Options on a G29) takes you back.</p>
-    <div id="btnRows"></div>
-    <h2>Force feedback <em>experimental</em></h2>
-    <div id="ffb">
-      <p>Works only with a G29 in Chrome or Edge, and has not been proven on your wheel yet. Keep both hands on the wheel, start low, and tick “Flip direction” if it pulls into the bend instead of straightening up.</p>
-      <div class="opts">
-        <button id="fConnect">Connect wheel motor</button>
-        <label class="chk"><input type="checkbox" id="fOn"> Turn on</label>
-        <label class="chk"><input type="checkbox" id="fFlip"> Flip direction</label>
-        <label>Strength <input type="range" id="fStr" min="0.05" max="1" step="0.05"><output id="fStrV"></output></label>
-      </div>
+  </header>
+  <div class="body" id="sBody">
+    <section class="pane">
+      <ul id="pedRes" aria-live="polite"></ul>
+      <div id="axRows"></div>
+      <div class="btns"><button id="sCentre">Set centre here</button><button id="sDefault">Reset to defaults</button></div>
+      <div id="sSwapRow"><h2>Throttle pedal always stuck?</h2><p>In Automatic the clutch pedal already takes over by itself when the throttle sticks. You can also swap the two for good.</p><button id="sSwap">Swap throttle and clutch pedals</button></div>
+    </section>
+    <section class="pane"><div class="feel" id="feel"></div></section>
+    <section class="pane">
+      <p>Press Assign, then the button on your wheel. Names light up when you press their button; Pause takes you back.</p>
+      <div id="btnRows"></div>
+      <p>On a G29 the D-pad also looks left and right and switches headlights and wipers.</p>
+    </section>
+    <section class="pane">
+      <h2>Wheel heavy to turn by hand?</h2>
+      <p>That is usually the wheel's own centring spring, not the game. Lower the centring spring strength in G HUB, or let the game ask the wheel to switch it off (Chrome or Edge, G29 only, not yet proven on your wheel).</p>
+      <div class="btns"><button id="spOff">Switch spring off</button><button id="spOn">Switch spring on</button></div>
+      <p id="spState"></p>
+      <h2>Force feedback <em>experimental</em></h2>
+      <p>Works only with a G29 in Chrome or Edge, and has not been proven on your wheel yet. Keep both hands on the wheel, start low, and turn on “Flip direction” if it pulls into the bend instead of straightening up.</p>
+      <div class="btns"><button id="fConnect">Connect wheel motor</button></div>
       <p id="fState"></p>
-    </div>
-    <details><summary>Raw signals from the controller</summary><div id="raw"></div></details>
-  </section>
+      <label class="set"><span>Turn on</span><input type="checkbox" id="fOn"></label>
+      <label class="set"><span>Flip direction</span><input type="checkbox" id="fFlip"></label>
+      <label class="set"><span>Strength<output id="fStrV"></output></span><input type="range" id="fStr" min="0.05" max="1" step="0.05"></label>
+      <details><summary>Raw signals from the controller</summary><div id="raw"></div></details>
+    </section>
+  </div>
+  <footer><div class="btns"><button id="sDone" class="primary">Done</button><label class="pick">Controller <select id="sDevice"></select></label></div><p id="sState"></p></footer>
 </main>
 </body>
 </html>

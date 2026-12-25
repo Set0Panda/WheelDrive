@@ -51,10 +51,19 @@ try { world = new World($('view')); } catch (e) {
 
 function say(text, secs = 2.5) { $('msg').textContent = text; $('msg').className = /^\d$/.test(text) ? 'count' : ''; msgT = secs; }
 
+// Pages inside a menu. Only the open page's tab can be focused, so the list of tabs is a single stop on the way round with the wheel.
+const tabsOf = (m) => [...$(m).querySelectorAll('.tabs button')].filter((b) => !b.hidden);
+function showTab(m, i) {
+  const all = [...$(m).querySelectorAll('.tabs button')]; if (!all.length) return; $(m).dataset.tab = i;
+  all.forEach((b, k) => { b.setAttribute('aria-selected', k === i); b.tabIndex = k === i ? 0 : -1; }); $(m).querySelectorAll('.pane').forEach((p, k) => { p.hidden = k !== i; }); $(m).querySelector('.body').scrollTop = 0;
+}
+function turnPage(m, d) { const l = tabsOf(m), all = [...$(m).querySelectorAll('.tabs button')]; if (l.length < 2 || !l[0].offsetParent) return; const b = l[(l.findIndex((x) => x.tabIndex === 0) + d + l.length) % l.length]; b.click(); b.focus(); }
 const PANELS = ['home', 'menu', 'settings', 'setup', 'test', 'ride', 'report'];
 function setMode(m) {
   if ((m === 'setup' || m === 'settings') && (mode === 'home' || mode === 'menu')) back = mode;
   mode = m; input.capture = m === 'drive'; input.pressed.clear();
+  if (m === 'menu') $('menu').querySelectorAll('.tabs button')[1].hidden = game !== 'free';
+  if (m !== 'drive') showTab(m, 0);
   for (const p of PANELS) $(p).hidden = m !== p;
   if (m !== 'menu') drop = null;
   unsure(); keepAwake(m === 'drive'); document.body.classList.toggle('driving', m === 'drive');
@@ -64,14 +73,12 @@ function setMode(m) {
   if (m !== 'drive') { ffb.stop(); hush(); }
   if (m === 'setup') setup.open();
   if (m === 'menu') {
-    $('bEnd').hidden = game !== 'test'; for (const e of document.querySelectorAll('.freeOnly')) e.hidden = game !== 'free'; listKeys(); $('bDrive').focus({ preventScroll: true });
+    $('bEnd').hidden = game !== 'test'; listKeys(); $('bDrive').focus({ preventScroll: true });
   }
   if (m === 'home') {
     const h = history(), ok = h.filter((x) => x.pass).length;
     $('hTest').textContent = h.length ? `Passed ${ok} of your last ${h.length} session${h.length === 1 ? '' : 's'}` : 'Town traffic, an examiner and DGT marking';
-    const last = { test: 'bTest', free: 'bFree' }[S.last] || 'bTest'; // the mode you played last is ready to start
-    for (const id of ['bTest', 'bFree']) $(id).classList.toggle('primary', id === last);
-    $(last).focus({ preventScroll: true });
+    carryOn(); $(S.last ? 'bGo' : 'bTest').focus({ preventScroll: true });
   }
   if (m === 'setup') $('sDone').focus({ preventScroll: true });
   if (m === 'settings') listKeys();
@@ -95,6 +102,13 @@ function goHome(note = '') {
   useRealm('town'); game = null; hold = hazard = false; exam.ind = 0; shown = 0; place(); mend(); gps.go('none');
   const e = town.edges.find((q) => q.id === 'A1B1'); putCar(town.point(e, 1, e.len * 0.45, town.laneLat(e, 0))); traffic.count = traffic.risk = 0; traffic.reset(car);
   beams = wipers = false; $('homeNote').textContent = note; setMode('home');
+}
+// One press starts what you did last, with the same choices.
+const picked = (id) => $(id).selectedOptions[0]?.textContent || '';
+function carryOn() {
+  const t = S.last === 'test', L = LESSONS[S.test.mode]; $('bGo').hidden = !S.last; $('bTest').classList.toggle('primary', !S.last); if (!S.last) return;
+  $('gName').textContent = t ? L ? `Lesson: ${L.name}` : S.test.mode === 'exam' ? 'Start another exam' : 'Practise the test again' : 'Carry on driving';
+  $('gWhat').textContent = [t ? '' : S.city === 'town' ? 'Practice town' : CITIES[S.city], picked('fCar'), S.scene.time === 'random' ? 'any time' : picked('fTime').toLowerCase(), S.scene.sky === 'random' ? 'any weather' : picked('fSky').toLowerCase()].filter(Boolean).join(', ');
 }
 let accident = null; // someone was knocked down, or a hard crash: the car stops, and you see what happened
 const WHO = { child: 'You hit a child.', person: 'You hit a pedestrian.', cyclist: 'You hit a cyclist.', scooter: 'You hit an e-scooter rider.', dog: 'You hit a dog.' };
@@ -171,7 +185,7 @@ function conditions() { // dark, wet or foggy: automatic lights and wipers start
   scene = settle(S.scene.time, S.scene.sky); const n = needs(scene), auto = S.scene.lamps === 'auto'; beams = n.lights && auto; wipers = n.wipers && auto; exam.needs = n;
 }
 const WARN = { rain: 'Wet road: brake earlier and leave a bigger gap.', snow: 'Snow: be gentle with everything, and brake much earlier.', fog: 'Fog: slow down until you can stop in the distance you can see.' };
-function openRide() { lampKeys(); showStart(); setMode('ride'); $('fGo').focus({ preventScroll: true }); }
+function openRide() { lampKeys(); listKeys(); showStart(); setMode('ride'); $('fGo').focus({ preventScroll: true }); }
 function lampKeys() { for (const e of document.querySelectorAll('.lampKeys')) e.textContent = input.pad ? `Headlights: ${button('lights')}. Wipers: ${button('wipers')}.` : 'Headlights: L. Wipers: K.'; }
 
 // ---- the driving test
@@ -223,7 +237,7 @@ function listKeys() {
     ['Look left / right', any(d('D-pad left / right'), two('lookLeft', 'lookRight')), 'F / G'], ['Headlights', any(d('D-pad up'), n('lights')), 'L'], ['Wipers', any(d('D-pad down'), n('wipers')), 'K'], ['Change camera', any(n('camera')), 'C / V, or 1 to 5'],
     ['Repeat the instruction', any(g29 && b.repeat === 23 ? 'turn or press the red dial' : n('repeat')), 'N'], ['Volume down / up', any(two('volDown', 'volUp')), '- / ='], ['Back to the road', any(n('reset')), 'T'], ['Pause', any(n('pause')), 'Esc']];
   const el = (t, x) => { const e = document.createElement(t); e.textContent = x; return e; };
-  $('mKeyList').replaceChildren(...rows.flatMap(([t, w, k]) => [el('dt', t), el('dd', input.pad ? w : k)]));
+  for (const l of document.querySelectorAll('.keyList')) l.replaceChildren(...rows.flatMap(([t, w, k]) => [el('dt', t), el('dd', input.pad ? w : k)]));
   $('oKeyRows').replaceChildren(...[['Steer, throttle, brake', 'wheel and pedals', 'arrows or WASD'], ...rows, ['Restart / mute', '', 'R / M']].map((r) => { const tr = document.createElement('tr'); tr.append(...r.map((x) => el('td', x))); return tr; }));
   $('oKeyHead').textContent = g29 ? 'G29' : 'Your wheel';
 }
@@ -268,17 +282,16 @@ function drawTrail({ trail, faults }) {
 const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function lessons() { try { return JSON.parse(localStorage.getItem(LESS)) || {}; } catch { return {}; } }
 function practise(b, id, text) { b.hidden = !id; if (!id) return; b.textContent = text + LESSONS[id].name; b.onclick = () => { S.test.mode = id; input.save(); startTest(); }; }
-function showMode() { const L = LESSONS[S.test.mode], did = lessons(); for (const o of $('tLessons').children) o.textContent = `${did[o.value] ? '✓ ' : ''}${LESSONS[o.value].name}`; $('tMode').value = S.test.mode; $('tMinRow').hidden = !!L; $('tNote').hidden = !L; if (L) { const n = lessons()[S.test.mode]; $('tNote').textContent = `The examiner keeps bringing you back to the same skill until you have done ${L.goal} without a mistake. Mistakes here do not count towards your test results.${n ? ` You have finished this lesson ${n === 1 ? 'once' : `${n} times`}.` : ''}`; } }
+function showMode() { const L = LESSONS[S.test.mode], did = lessons(); for (const o of $('tLessons').children) o.textContent = `${did[o.value] ? '✓ ' : ''}${LESSONS[o.value].name}`; $('tMode').value = S.test.mode; $('tMinRow').hidden = !!L; $('tNote').hidden = !L; $('tWhat').textContent = L ? 'One skill, again and again' : S.test.mode === 'exam' ? 'No help. It ends as soon as you fail' : 'Tells you each mistake as you go'; if (L) { const n = lessons()[S.test.mode]; $('tNote').textContent = `The examiner keeps bringing you back to the same skill until you have done ${L.goal} without a mistake. Mistakes here do not count towards your test results.${n ? ` You have finished this lesson ${n === 1 ? 'once' : `${n} times`}.` : ''}`; } }
 function history() { try { const h = JSON.parse(localStorage.getItem(HIST)); return Array.isArray(h) ? h : []; } catch { return []; } }
 function button(k) { return !input.pad ? KEYS[k] : input.profile.buttons[k] == null ? `${KEYS[k]} on the keyboard` : buttonName(input.pad, input.profile.buttons[k]).replace(/^(Right|Left)/, (w) => w.toLowerCase()); }
 const keyNames = () => ({ ...(input.pad ? { lights: button('lights'), wipers: button('wipers'), left: stalk() ? button('shiftDown') : button('indLeft'), right: stalk() ? button('shiftUp') : button('indRight'), hold: stalk() && !hold, hand: button('handbrake'), up: button('shiftUp'), down: button('shiftDown') } : { lights: 'L', wipers: 'K', left: 'Z', right: 'X', hand: 'Space', up: 'E key', down: 'Q key' }), on: { lights: beams, wipers } });
+const NOVOICE = 'No Spanish voice was found on this PC, so instructions will appear as text only.';
 function openTest() {
-  lampKeys();
-  const auto = gears() === 'auto', p = input.pad && input.profile.buttons, n = button;
-  $('tKeys').textContent = (p ? `Indicators: ${stalk() ? `${n('shiftDown')} and ${n('shiftUp')}` : `${n('indLeft')} and ${n('indRight')}`}. Look left and right: ${isG29(input.pad.id) ? 'D-pad' : `${n('lookLeft')} and ${n('lookRight')}`}. Handbrake: ${n('handbrake')}.` : 'Indicators: Z and X. Look left and right: F and G. Handbrake: Space.') + (auto ? stalk() ? ` To reverse, stop with the brake on and hold the ${n('shiftDown')} for a moment; pull the ${n('shiftUp')} to go forward again.` : ' To reverse, stop and use the left paddle (Q); right paddle (E) for forward.' : ' You have manual gears selected; choose Automatic in Settings if you cannot use them.');
+  lampKeys(); listKeys(); $('tKeys').hidden = !S.test.voice || hasSpanish(); $('tKeys').textContent = NOVOICE; $('tGears').hidden = gears() === 'auto';
   const h = history(), by = {}; h.forEach((x) => x.ids?.forEach((i) => { by[i] = (by[i] || 0) + 1; }));
   const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([i, c]) => `${FAULTS[i]?.[2]} (${c})`);
-  $('tHist').textContent = h.length ? `Last ${h.length} sessions: ${h.filter((x) => x.pass).length} passed.${top.length ? ` Most common mistakes: ${top.join(', ')}.` : ''}` : '';
+  $('tHist').textContent = h.length ? `You passed ${h.filter((x) => x.pass).length} of your last ${h.length} ${h.length === 1 ? 'session' : 'sessions'}.${top.length ? ` Most common mistakes: ${top.join(', ')}.` : ''}` : 'No sessions finished yet.';
   practise($('tWeak'), lessonFor(h.slice(-6).flatMap((x) => x.ids || [])), 'Practise my weak spot: '); showMode();
   setMode('test'); $('tGo').focus({ preventScroll: true });
 }
@@ -331,6 +344,8 @@ function testHud(dt) {
 
 $('bDrive').onclick = resume;
 $('bTest').onclick = openTest;
+$('bGo').onclick = () => { if (S.last === 'test') startTest(); else { openRide(); startFree(); } };
+for (const m of PANELS) $(m).querySelectorAll('.tabs button').forEach((b, i) => { b.onclick = () => { if (m === 'setup') setup.cancel(); showTab(m, i); }; b.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); turnPage(m, d); } }; });
 $('bFree').onclick = openRide; $('fGo').onclick = () => startFree(); $('fBack').onclick = leave;
 $('bRestart').onclick = () => { if (confirmed($('bRestart'), 'Lose this test? Press again')) restart(); };
 $('bEnd').onclick = () => exam.finish('quit');
@@ -338,7 +353,7 @@ $('tGo').onclick = () => startTest(); $('rBack').onclick = () => { showReport(ke
 for (const k in LESSONS) $('tLessons').append(new Option(LESSONS[k].name, k));
 if (!['practice', 'exam'].includes(S.test.mode) && !LESSONS[S.test.mode]) S.test.mode = 'practice';
 for (const [id, k] of [['tMode', 'mode'], ['tMin', 'min']]) { $(id).value = S.test[k]; $(id).onchange = (e) => { S.test[k] = e.target.value; input.save(); showMode(); }; }
-for (const [id, k] of [['tEn', 'en'], ['tVoice', 'voice'], ['tHints', 'hints'], ['tMap', 'map']]) { $(id).checked = S.test[k]; $(id).onchange = (e) => { S.test[k] = e.target.checked; input.save(); if (k === 'voice' && e.target.checked && !hasSpanish()) $('tKeys').textContent = 'No Spanish voice was found on this PC, so instructions will appear as text only.'; }; }
+for (const [id, k] of [['tEn', 'en'], ['tVoice', 'voice'], ['tHints', 'hints'], ['tMap', 'map']]) { $(id).checked = S.test[k]; $(id).onchange = (e) => { S.test[k] = e.target.checked; input.save(); if (k === 'voice' && true) $('tKeys').hidden = !e.target.checked || hasSpanish(); }; }
 $('bSetup').onclick = $('bSetup2').onclick = () => setMode('setup');
 $('bOpts').onclick = $('bOpts2').onclick = () => setMode('settings');
 $('sDone').onclick = $('oDone').onclick = leave; $('bHome').onclick = () => { if (confirmed($('bHome'), 'Lose this test? Press again')) goHome(); };
@@ -363,7 +378,6 @@ for (const e of ['fCar', 'tCar']) { $(e).append(...Object.keys(SPECS).filter((k)
 setCar(S.car);
 $('fVoice').checked = S.gpsVoice; $('fVoice').onchange = (e) => { S.gpsVoice = e.target.checked; input.save(); };
 for (const e of scenes) e.onchange = () => { S.scene[e.dataset.scene] = e.value; input.save(); showScene(); changeSky(e.dataset.scene); };
-$('mKeys').ontoggle = () => { if ($('mKeys').open) $('mKeys').scrollIntoView({ block: 'nearest' }); };
 if (!S.gfxAuto) { S.gfxAuto = true; if (S.gfx !== 'fast') S.gfx = 'auto'; } // "High" used to be the default rather than a choice
 $('oGfx').value = S.gfx; world.setQuality(S.gfx !== 'fast'); $('oGfx').onchange = (e) => { S.gfx = e.target.value; eased = false; slowT = 0; world.setQuality(S.gfx !== 'fast'); input.save(); };
 // Automatic graphics: six seconds in a row below about 40 frames a second turns the detail down until the game is opened again.
@@ -447,9 +461,9 @@ function menuDevice() {
   // A worn or loose pedal can report "fully pressed" with nobody touching it.
   if (!(pad && input.ready && input.pedal('throttle') > 0.95)) stuckAt = performance.now();
   if (performance.now() - stuckAt > 4000) { html = ['Your throttle pedal reads as fully pressed.', ` If your foot is off it, tap it a few times and check its cable.${gears() === 'auto' && input.profile.axes.clutch ? ' You can still drive: the clutch pedal works as the throttle.' : ''}`]; warn = true; }
-  const t = html.join(''), help = pad && input.ready && input.profile.buttons.handbrake != null ? `On the wheel: ${isG29(pad.id) ? 'red dial, paddles or D-pad' : 'gear paddles or D-pad'} to move, ${button('handbrake')} to select, ${button('reset')} to go back.` : '';
+  const t = html.join(''), help = pad && input.ready && input.profile.buttons.handbrake != null ? `On the wheel: ${isG29(pad.id) ? 'red dial, paddles or D-pad' : 'gear paddles or D-pad'} to move, ${button('handbrake')} to select, ${button('reset')} to go back` : '', pages = help && input.profile.buttons.indLeft != null && input.profile.buttons.indRight != null ? `. ${button('indLeft')} and ${button('indRight')} change the page` : '';
   for (const el of document.querySelectorAll('#home .device, #menu .device')) if (el.textContent !== t) { const b = document.createElement('b'); b.textContent = html[0]; el.replaceChildren(b, html[1]); el.classList.toggle('warn', warn); }
-  for (const el of document.querySelectorAll('.padhelp')) if (el.textContent !== help) el.textContent = help;
+  for (const el of document.querySelectorAll('.padhelp')) { const h = help && `${help}${el.closest('#home') ? '' : pages}.`; if (el.textContent !== h) el.textContent = h; }
 }
 
 // Menus from the wheel: move, change a setting, select, go back.
@@ -457,10 +471,14 @@ function menuPad() {
   const hit = (n) => input.pressed.has(n) && input.held[n], fire = (el) => { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }; // held: presses from the keyboard do not count
   const step = (hit('navDown') || hit('shiftUp') || hit('dialRight') ? 1 : 0) - (hit('navUp') || hit('shiftDown') || hit('dialLeft') ? 1 : 0), side = (hit('navRight') ? 1 : 0) - (hit('navLeft') ? 1 : 0), ok = hit('handbrake') || hit('dialPress');
   if (hit('reset') && mode !== 'home') { if (mode === 'menu') resume(); else leave(); return; }
-  if (!step && !side && !ok) return;
-  document.body.classList.add('pad');
-  const list = [...$(mode).querySelectorAll('button, select, input, summary')].filter((e) => !e.disabled && e.offsetParent && (e.tagName === 'SUMMARY' || !e.closest('details:not([open])'))), at = list.indexOf(document.activeElement), el = list[at];
+  const page = !step && !side && !ok ? (hit('indRight') ? 1 : 0) - (hit('indLeft') ? 1 : 0) : 0;
+  if (!step && !side && !ok && !page) return;
+  document.body.classList.add('pad'); if (page) { turnPage(mode, page); return; }
+  const list = [...$(mode).querySelectorAll('button, select, input, summary')].filter((e) => !e.disabled && e.tabIndex >= 0 && e.offsetParent && (e.tagName === 'SUMMARY' || !e.closest('details:not([open])'))), at = list.indexOf(document.activeElement), el = list[at];
   const value = el?.tagName === 'SELECT' || el?.type === 'range';
+  if (el?.role === 'tab' && (side || ok)) { turnPage(mode, side || 1); return; }
+  const body = $(mode).querySelector('.body'); // a page of text has nothing to stop at, so the dial scrolls it first
+  if (step && body && !list.some((e) => body.contains(e))) { const was = body.scrollTop; body.scrollTop += step * 140; if (body.scrollTop !== was) return; }
   if (step || (side && !value)) { const n = list[at < 0 ? 0 : (at + (step || side) + list.length) % list.length]; n?.focus(); n?.scrollIntoView({ block: 'nearest' }); return; }
   if (!el) return;
   if (el.tagName === 'SELECT') { el.selectedIndex = (el.selectedIndex + (side || 1) + el.options.length) % el.options.length; fire(el); }
