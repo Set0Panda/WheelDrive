@@ -120,10 +120,10 @@ export class City {
   placeParked() {
     let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; this.parked = []; this.gaps = [];
     for (const e of this.edges) for (const [i, side] of [[0, 1], [1, -1]]) {
-      if (!e.park[i]) continue; const lat = side * (e.half + 1.06), from = e.trim[0] + 6, to = e.len - e.trim[1] - 6;
+      if (!e.park[i]) continue; const lat = side * (e.half + 1.15), from = e.trim[0] + 6, to = e.len - e.trim[1] - 6;
       for (let s = from; s < to; s += 5.7) {
         if (rnd() < 0.24 || e.zebras.some((q) => Math.abs(q.s - s) < 7.5)) continue; const p = this.point(e, 1, s, lat);
-        if (this.isParkedClash(p, e) || ![-1.6, 0, 1.6].every((o) => this.clear(p.x + Math.sin(p.psi) * o, p.z + Math.cos(p.psi) * o, 1.9))) continue; this.parked.push({ x: p.x, z: p.z, psi: side > 0 || e.oneway ? p.psi : wrap(p.psi + Math.PI), tint: Math.floor(rnd() * 7) });
+        if (this.isParkedClash(p, e) || ![-2.1, -1, 0, 1, 2.1].every((o) => this.clear(p.x + Math.sin(p.psi) * o, p.z + Math.cos(p.psi) * o, Math.min(2.2, 1 + e.lw / 2)))) continue; /* buses need the room too */ this.parked.push({ x: p.x, z: p.z, psi: side > 0 || e.oneway ? p.psi : wrap(p.psi + Math.PI), tint: Math.floor(rnd() * 7) });
       }
     }
   }
@@ -212,7 +212,7 @@ export class CityTraffic extends Traffic {
       for (const b of near) for (const o of spots(b)) if (gap === Infinity && Math.hypot(b.x + Math.sin(b.psi) * o - x, b.z + Math.cos(b.psi) * o - z) < 1.8) { gap = d; lead = Math.max(0, b.v * Math.cos(b.psi - c.psi)); who = b; }
       for (const p of peds) if (Math.hypot(p.x - x, p.z - z) < 1.9) { gap = d; lead = 0; who = p; }
     }
-    if (c.stuck > 12 && who && who !== P && who.path) gap = Infinity;
+    if (c.stuck > 12 && who && who !== P && who.path) gap = Infinity; vt = Math.min(vt, this.guard(c, near)); if (this.jammed(c)) { this.spawn(c); return; }
     if (gap < Infinity) vt = Math.min(vt, Math.sqrt(lead * lead + 5.2 * Math.max(0, gap - 4.4 - x0 - lead * 0.5)));
     if (stop < Infinity) vt = Math.min(vt, Math.sqrt(4 * Math.max(0, stop)));
     c.a = clamp((vt - c.v) * 2.2, -8, 1.9); c.v = Math.max(0, c.v + c.a * dt); if (c.v < 0.05 && vt < 0.05) c.v = 0; c.stuck = c.v < 0.2 && !(stop < 3 && c.path.edge?.stops[c.path.sense]?.some((q) => q.kind === 3)) ? c.stuck + dt : 0;

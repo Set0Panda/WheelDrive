@@ -5,7 +5,7 @@ const HL = 2.13, HW = 0.9, MASS = 1250, IM = 1 / MASS, II = 1 / (MASS * 1.7), CE
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 // How two boxes overlap: normal from b to a, depth and contact point; or null.
-function overlap(a, b) {
+export function overlap(a, b) {
   const dx = a.x - b.x, dz = a.z - b.z, ax = (o) => [[Math.sin(o.psi), Math.cos(o.psi)], [Math.cos(o.psi), -Math.sin(o.psi)]], A = ax(a), B = ax(b); let best = null;
   for (const [nx, nz] of [...A, ...B]) {
     const ext = (o, X) => o.hl * Math.abs(X[0][0] * nx + X[0][1] * nz) + o.hw * Math.abs(X[1][0] * nx + X[1][1] * nz), d = dx * nx + dz * nz, depth = ext(a, A) + ext(b, B) - Math.abs(d);

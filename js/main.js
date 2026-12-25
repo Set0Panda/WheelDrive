@@ -9,6 +9,7 @@ import { Traffic, NORMAL } from './traffic.js';
 import { FreeDrive } from './free.js';
 import { TownView } from './townview.js';
 import { DESTINATIONS } from './destinations.js';
+import { refuge } from './refuge.js';
 import { TOWNS, district, farEnd, heading, isTrip, wayTo } from './places.js';
 import { City, CityGps, CityTraffic } from './city.js';
 import { CityView } from './cityview.js';
@@ -196,6 +197,8 @@ function lampKeys() { for (const e of document.querySelectorAll('.lampKeys')) e.
 
 // ---- the driving test
 function putCar(p) { car.track = roads; car.reset(0); Object.assign(car, { x: p.x, z: p.z, psi: p.psi, y: 0, v: 0 }); traffic.hz.tow(car); car.loc = roads.locate(p.x, p.z); hold = true; }
+// After a crash you start again parked at the kerb, and pull out when it is clear. Where there is no space, back in the lane.
+function parkUp(from) { mend(); const p = refuge(town, crash, from); putCar(p || from); exam.ind = 0; traffic.hz.clear(); for (const r of traffic.hz.riders) if (Math.hypot(r.x - car.x, r.z - car.z) < 14) traffic.spawn(r); for (const c of traffic.cars) if (Math.hypot(c.x - car.x, c.z - car.z) < 14) traffic.spawn(c); world.snapCamera(); if (p) say(`You are parked at the kerb. Check your mirrors, indicate left and pull out when it is clear.${gears() === 'auto' ? ` ${leaveP()}` : ''}`, 7); return p; }
 function startTest(again = null) {
   useRealm('town'); S.last = 'test'; input.save(); game = 'test'; conditions(); shown = null; 
   place(); traffic.count = NORMAL; traffic.risk = S.test.mode === 'hazards' && !again ? 2 : 1; // a test always has the same traffic
@@ -311,7 +314,7 @@ function freeStep(dt, st) {
   if (input.take('indLeft')) exam.setInd(-1);
   if (input.take('indRight')) exam.setInd(1);
   car.v = car.speed; if (tripStep(dt)) return;
-  if (accident) { if (accidentStep(dt)) return; endAccident(); mend(); putCar(free.safe); world.snapCamera(); return; }
+  if (accident) { if (accidentStep(dt)) return; endAccident(); const p = parkUp(free.safe); if (p) free.safe = { x: p.x, z: p.z, psi: p.psi }; return; }
   traffic.update(dt);
   const hit = bump(dt); if (heavy(hit)) return; if (hit === 'ped') say(traffic.hz.busy && traffic.hz.now.kid ? 'Careful! A child ran out.' : 'Careful! Let the pedestrian cross.', 2); if (hit === 'rider') say('Careful! Leave cyclists and e-scooters 1.5 metres.', 2.5);
   for (const q of traffic.hz.log.splice(0)) if (q.gap < 1.45) say(`Too close: ${Math.max(0, q.gap).toFixed(1)} m. Leave at least 1.5 m.`, 3);
@@ -368,8 +371,9 @@ function testStep(dt, st) {
   car.v = car.speed; let hit;
   if (accident) { if (accidentStep(dt)) return; hit = accident.hit; endAccident(); exam.contact = hit; exam.update(dt, st); if (exam.done) return; exam.crashed = true; crashT = 0; }
   else { traffic.update(dt); hit = bump(dt); if (heavy(hit)) return; if (hit === 'crash' && crash.rammed) { hit = null; say('They ran into the back of you. That is not your fault.', 3); } }
-  if (crashT > 0) { say('Crash! You will be put back on the road.', 0.3); if ((crashT -= dt) > 0) return; } // let it play out, without marking what happens next
+  if (crashT > 0) { say('Crash! You will start again parked at the kerb.', 0.3); if ((crashT -= dt) > 0) return; } // let it play out, without marking what happens next
   else if (!exam.crashed) { exam.contact = hit; exam.update(dt, st); if (exam.done) return; if (exam.crashed) { crashT = 2.5; return; } }
+  if (exam.crashed && !exam.lesson?.spot) { exam.crashed = exam.moveOn = false; exam.restart(parkUp(exam.safe)); return; }
   if (exam.crashed || exam.moveOn) { exam.crashed = exam.moveOn = false; mend(); putCar(exam.safe); if (exam.phase === 'park') exam.phase = 'drive'; exam.edgeKey = null; exam.entry = null; traffic.hz.clear(); for (const r of traffic.hz.riders) if (Math.hypot(r.x - car.x, r.z - car.z) < 14) traffic.spawn(r); for (const c of traffic.cars) if (Math.hypot(c.x - car.x, c.z - car.z) < 12) traffic.spawn(c); world.snapCamera(); }
 }
 function limitSign(v) {
@@ -549,7 +553,7 @@ function tick(dt, now) {
     for (let i = 0; i < 8; i++) if (input.take('cam' + (i + 1)) && i < 5) { if (i === 4 && car.speed >= 3) say('The parking camera works below 10 km/h.', 2); else setCam([1, 2, 0, 3, 5][i]); }
     if (world.mode === 5 && car.speed > 7) { world.mode = S.cams.town; world.snapCamera(); } // driving off: back to the view you drive with
     if (input.take('reset')) { // back on the road
-      if (game === 'free') { mend(); putCar(free.safe); }
+      if (game === 'free') { if (wrecked) { const p = parkUp(free.safe); if (p) free.safe = { x: p.x, z: p.z, psi: p.psi }; } else { mend(); putCar(free.safe); } }
       else if (!exam.exam) { putCar(exam.safe); exam.edgeKey = null; exam.entry = null; }
       if (!exam.exam || game !== 'test') { lostT = 0; world.snapCamera(); }
     }

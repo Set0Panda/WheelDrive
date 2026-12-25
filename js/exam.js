@@ -89,6 +89,10 @@ export class Exam {
     this.say('Buenos días. Cuando pueda, incorpórese a la circulación.', 'Good morning. When it is safe, pull out and drive on.', 'left');
   }
 
+  restart(p) { // after a crash: parked, so pulling out is marked as at the start
+    this.edgeKey = null; this.entry = null; this.phase = p ? 'out' : 'drive'; if (!p) return; this.plan = null; this.moved = false; this.safe = { x: p.x, z: p.z, psi: p.psi }; this.say('Cuando pueda, incorpórese a la circulación.', 'When it is clear, indicate left and pull out.', 'left');
+  }
+
   say(es, en, icon = null) { this.last = { es, en, icon }; this.onSay(es, en, icon); }
 
   fault(id, wait = 8) {

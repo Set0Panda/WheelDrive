@@ -108,7 +108,7 @@ In free drive, pick a destination before you start or from the pause menu. The r
 
 ## Collisions
 
-Cars, buildings, trees, lamp posts and signs are solid. Hits dent the car, push parked cars and knock others off course. In free drive you carry on. In a practice test the crash is marked and you start again from a safe place; in an exam it is an eliminatoria. If another car runs into the back of you, that is not marked.
+Cars, buildings, trees, lamp posts and signs are solid. Hits dent the car, push parked cars and knock others off course. In free drive you carry on. A hard crash, or hitting someone, stops the drive. You then start again parked at the kerb close by, with room in front, so you can pull out when it is clear (on the motorway: on the hard shoulder; if there is no space within about 250 m: back in your lane). In a practice test the crash is marked and you restart the same way; in an exam it is an eliminatoria. If another car runs into the back of you, that is not marked.
 
 ## Real cities
 
@@ -160,7 +160,7 @@ You fail with 1 eliminatoria, 2 deficientes, 1 deficiente and 5 leves, or 10 lev
 
 **Hazards:** cyclists and e-scooters (*patinetes*) share the lane, children run out after a ball or a dog, doors open on parked cars, parked cars pull out, delivery vans block the lane and city buses call at their stops. To pass a van or a stopped bus, indicate left and go round when nobody is coming. Children are playing on the pavement before they run out, and some never do; if you stop and wait, they stay there. There is always time to stop if you react and keep to the limit. Passing a cyclist or e-scooter with less than 1.5 m to spare is a *deficiente*, dangerously close or hitting anyone is an *eliminatoria* (sections 4.3 and 15.1; the exact distances for each are this game's choice). You may cross the centre line to pass one when nothing is coming. In free drive, *Hazards* can be none, some or lots.
 
-**Accidents:** if you hit someone they are knocked down, their bike or scooter is wrecked, and the car stops while the game says what happened. It is never gory. An exam ends there; in practice and free drive you carry on from a safe place.
+**Accidents:** if you hit someone they are knocked down, their bike or scooter is wrecked, and the car stops while the game says what happened. It is never gory. An exam ends there; in practice and free drive you carry on from a parking space nearby.
 
 **Not simulated:** the vehicle-check questions, motorways and overtaking cars in the test, main beam and fog lights, clutch control and stalling. The game cannot see your eyes, so mirror checks are a tip in the report, never a fault. In the test, speeds are always in km/h.
 
@@ -191,7 +191,7 @@ Browsers have no standard force feedback for wheels. The setup screen can send L
 - `js/physics.js` car, `js/world.js` graphics, `js/audio.js` sound, `js/main.js` game loop
 - `js/town.js` streets and rules, `js/traffic.js` cars and pedestrians, `js/exam.js` the examiner and fault list, `js/free.js` free drive, `js/townview.js` town graphics, `js/weather.js` time of day, rain, fog and lamps, `js/looks.js` car bodies and paint, sky, reflections, textures, cars and trees, `js/voice.js` Spanish voice
 - `js/motorway.js` and `js/motorwayview.js` the motorway, `js/lorry.js` the lorries
-- `js/places.js` the real towns and their motorway exits, `js/destinations.js` where the satnav can go (rerun `tools/check-destinations.js` after rebuilding a map), `js/city.js` and `js/cityview.js` real cities, `js/roadshape.js` smooth road outlines, `js/gps.js` satnav, `js/crash.js` and `js/damage.js` collisions and dents, `cities/` map data
+- `js/places.js` the real towns and their motorway exits, `js/destinations.js` where the satnav can go (rerun `tools/check-destinations.js` after rebuilding a map), `js/city.js` and `js/cityview.js` real cities, `js/roadshape.js` smooth road outlines, `js/gps.js` satnav, `js/refuge.js` the parking space you restart from, `js/crash.js` and `js/damage.js` collisions and dents, `cities/` map data
 - `manifest.webmanifest`, `icons/` and `sw.js` the installable app and its offline copy; add new files to the list in `sw.js`. `index.html` and `sw.js` both drop a download that brings nothing for 6 seconds and ask for it again
 - `tools/` pretend wheel, autopilot and checks (instructions inside). Run them at <http://localhost:8141/>, which has separate storage, so your own settings are never touched
 - `vendor/` Three.js r188 (MIT)

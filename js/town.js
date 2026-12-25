@@ -179,6 +179,12 @@ export class Town {
     const g = this.start = this.gaps.find((q) => q.edge.id === 'B2C2' && q.sense > 0) || this.gaps[0], f = this.point(g.edge, g.sense, g.s + 5.95, g.edge.hw - 1.13);
     this.parked = this.parked.filter((p) => Math.hypot(p.x - f.x, p.z - f.z) > 1);
     this.gaps = this.gaps.filter((q) => q !== g);
+    // On every street with two gaps or more, one gets the space in front left empty too: there you start again after a crash.
+    const bay = (q) => ({ ...this.point(q.edge, q.sense, q.s, q.edge.hw - 1.13), edge: q.edge, sense: q.sense, s: q.s }); this.bays = [bay(g)];
+    for (const e of this.edges) for (const sense of [1, -1]) {
+      const l = this.gaps.filter((q) => q.edge === e && q.sense === sense); if (l.length < 2) continue; const q = l[0], a = this.point(e, sense, q.s + 5.95, e.hw - 1.13);
+      this.parked = this.parked.filter((p) => Math.hypot(p.x - a.x, p.z - a.z) > 1); this.gaps = this.gaps.filter((o) => o !== q && !(o.edge === e && o.sense === sense && o.s - q.s > 0 && o.s - q.s < 13)); this.bays.push(bay(q));
+    }
   }
 
   placeBuildings() {

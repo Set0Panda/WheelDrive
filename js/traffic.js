@@ -3,6 +3,7 @@ import { DIR, PSI, RING, mod4, wrap } from './town.js';
 import { clamp } from './input.js';
 import { Hazards } from './hazards.js';
 import { Walkers } from './walkers.js';
+import { overlap } from './crash.js';
 
 const COUNT = 15, TAU = Math.PI * 2;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -48,7 +49,7 @@ export class Traffic {
   swing(c, s, now) { // now: where it is, pulling out over a few metres; otherwise the line it is heading for
     const p = c.path, o = c.out, V = c.pass; let r = 0; if (p.turn) return 0;
     if (o && o.path === p) r += o.S * (1 - smooth((s - o.s) / 8)); // coming out of a parking space
-    if (V && V.e === p.edge && V.sense === p.sense) r -= SIDE(c) * (now ? clamp((c.s - c.over) / 5, 0, 1) : 1) * (1 - smooth((Math.abs(p.s0 + s - V.s) - 5.2 - extra(c)) / 8)); // round a van
+    if (V && V.e === p.edge && V.sense === p.sense) r -= SIDE(c) * (now ? clamp((c.s + (this.lead || 0) - c.over) / 5, 0, 1) : 1) * (1 - smooth((Math.abs(p.s0 + s - V.s) - 5.2 - extra(c)) / 8)); // round a van
     return r;
   }
   see(c, d, now) { const [x, z, psi] = this.ahead(c, d), r = c.pass || c.out ? (c.s + d <= c.path.len ? this.swing(c, c.s + d, now) : 0) : 0; return r ? [x - Math.cos(psi) * r, z + Math.sin(psi) * r, psi] : [x, z, psi]; }
@@ -60,10 +61,28 @@ export class Traffic {
   moved(c) { c.back = [c.path, ...(c.back || [])]; let l = 0; c.back = c.back.filter((p) => { const keep = l < 14; l += p.len; return keep; }); c.path = c.next; c.waited = 0; this.plan(c); } // on to the next piece of road
   // A corner is taken in one wide curve: each axle follows the average of the lane a few metres before and after it.
   axle(c, d, w) { let x = 0, z = 0, n = 0; for (let i = -3; i <= 3; i++) { const k = 4 - Math.abs(i), p = this.spot(c, d + w * i / 3); x += p[0] * k; z += p[1] * k; n += k; } return [x / n, z / n]; }
-  place(c) {
-    const f = c.bus ? 2.95 : c.rider ? 0.55 : 1.35, b = c.bus ? -2.75 : -f, w = c.bus ? 4 : c.rider ? 2.6 : 4.2, [ax, az] = this.axle(c, f, w), [bx, bz] = this.axle(c, b, w), psi = Math.atan2(ax - bx, az - bz), r = c.side || 0;
-    c.x = (ax + bx) / 2 - Math.cos(psi) * r; c.z = (az + bz) / 2 + Math.sin(psi) * r; c.psi = c.ease ? c.psi + wrap(psi - c.psi) * 0.06 : psi; if (c.ease) { c.x += c.from.x * c.ease; c.z += c.from.z * c.ease; } // cyclists keep to the right of the lane
+  pose(c, d = 0) { // where it is, or will be d metres further on
+    const f = c.bus ? 2.95 : c.rider ? 0.55 : 1.35, b = c.bus ? -2.75 : -f, w = c.bus ? 4 : c.rider ? 2.6 : 4.2; this.lead = d; const [ax, az] = this.axle(c, f + d, w), [bx, bz] = this.axle(c, b + d, w), psi = Math.atan2(ax - bx, az - bz), r = c.side || 0;
+    this.lead = 0; return { x: (ax + bx) / 2 - Math.cos(psi) * r, z: (az + bz) / 2 + Math.sin(psi) * r, psi };
   }
+  place(c) {
+    const { x, z, psi } = this.pose(c); c.x = x; c.z = z; c.psi = c.ease ? c.psi + wrap(psi - c.psi) * 0.06 : psi; if (c.ease) { c.x += c.from.x * c.ease; c.z += c.from.z * c.ease; } // cyclists keep to the right of the lane
+  }
+
+  // ---- never through each other: the last word on how fast a car may go, from the real outlines
+  body(b, p = b, m = 0) { return { x: p.x, z: p.z, psi: p.psi, hl: (b.rider ? 0.8 : b.hl || 2.13) + m, hw: (b.rider ? 0.3 : b.hw || 0.9) + m * 0.6 }; }
+  guard(c, near) {
+    let free = Infinity; const reach = c.v * c.v / 8 + 1.2, ahead = [], at = (d) => (ahead[d] ??= this.body(c, this.pose(c, d), 0.12)), mine = c.hl || 2.13;
+    for (const b of near) {
+      const L = mine + (b.hl || 2.13), away = Math.hypot(b.x - c.x, b.z - c.z); if (away > L + 1 + reach + (b.v + c.v) * 1.5) continue;
+      if (away < L + 1 + reach) { const o = this.body(b), now = overlap(this.body(c, c, 0.12), o); let low = now?.depth || 0; for (let d = 0.4, was = 0; was < reach; was = d, d += 0.8) { const q = overlap(at(+d.toFixed(1)), o); if (!q) { low = 0; continue; } if (q.depth <= low) { low = q.depth; continue; } /* coming apart */ free = Math.min(free, was); break; } }
+      if (!b.path || b.loose || b.fall || !(c.v + b.v > 0.8) || !b.next) continue; // where both will be in a moment: the one behind lets the other go first
+      for (const t of [0.5, 1, 1.5]) if (overlap(at(+(Math.max(c.v, 1) * t).toFixed(1)), this.body(b, this.pose(b, b.v * t)))) { if (this.yields(c, b)) free = Math.min(free, Math.max(0, c.v * t - 1.2)); break; }
+    }
+    return free === Infinity ? Infinity : Math.sqrt(7 * Math.max(0, free - 0.1));
+  }
+  yields(c, b) { const dx = b.x - c.x, dz = b.z - c.z, f = dx * Math.sin(c.psi) + dz * Math.cos(c.psi), g = -dx * Math.sin(b.psi) - dz * Math.cos(b.psi); return f > g + 0.3 || Math.abs(f - g) <= 0.3 && c.id > b.id; }
+  jammed(c) { return c.stuck > 14 && c.blockedBy?.path && !c.src && Math.hypot(c.x - this.player.x, c.z - this.player.z) > 40 && this.people.hidden(c.x, c.z); } // cars waiting for each other, out of your sight
 
   // ---- vans parked in the lane, and bus stops
   // How far this car may go before it must wait for a van, or Infinity. Sets c.pass once there is room to go round.
@@ -194,6 +213,7 @@ export class Traffic {
       for (const p of peds) if (Math.hypot(p.x - x, p.z - z) < 2) { if (d < gap) { gap = d; lead = 0; who = p; } }
     }
     if (c.stuck > 12 && who && who !== this.player && who.path) gap = Infinity; // two cars waiting for each other
+    vt = Math.min(vt, this.guard(c, near)); if (this.jammed(c)) { this.spawn(c); return; }
     if (gap < Infinity) vt = Math.min(vt, Math.sqrt(lead * lead + 2 * 2.6 * Math.max(0, gap - (who === this.player && who.parking ? 12 : 4.4) - x0 - lead * 0.5)));
     if (stop < Infinity) vt = Math.min(vt, Math.sqrt(2 * 2 * Math.max(0, stop)));
     c.a = clamp((vt - c.v) * 2.2, -8, 1.9); c.blockedBy = who;
