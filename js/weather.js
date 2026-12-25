@@ -1,7 +1,7 @@
 // Time of day and weather in the city: sky, light, fog, rain, street lamps,
 // headlights and the wet windscreen.
 import * as THREE from '../vendor/three.module.js';
-import { SNOW, applySky, environment } from './looks.js';
+import { SNOW, STREET, applySky, environment } from './looks.js';
 
 export const TIMES = { day: 'Day', dusk: 'Sunset', night: 'Night' };
 export const SKIES = { clear: 'Clear', cloudy: 'Cloudy', rain: 'Rain', snow: 'Snow', fog: 'Fog' };
@@ -70,7 +70,7 @@ export class Weather {
   }
 
   dress() { // everything in the town that changes with the light and the wet
-    const V_ = this.view, m = V_.mats, k = this.lamps, wet = this.sky === 'rain', night = this.time === 'night';
+    const V_ = this.view, m = V_.mats, k = this.lamps, wet = this.sky === 'rain', night = this.time === 'night'; STREET.value = V_.town?.id === 'motorway' ? 0.35 : 1;
     m.asphalt.roughness = wet ? 0.3 : this.sky === 'snow' ? 0.62 : 0.93; m.asphalt.color.setScalar(wet ? 0.55 : 1); m.asphalt.normalScale.setScalar(wet ? 0.22 : 0.7); m.asphalt.envMapIntensity = wet ? 1.15 : 0.7;
     m.paving.roughness = wet ? 0.42 : 0.88; m.paving.color.setScalar(wet ? 0.66 : 1); m.marks.roughness = wet ? 0.3 : 0.75;
     m.flat.emissiveIntensity = this.time === 'day' ? 0 : night ? 0.75 : 0.5; m.shop.emissiveIntensity = night ? 1.15 : this.time === 'dusk' ? 0.9 : 0.55; m.head.emissiveIntensity = k * 3.2;

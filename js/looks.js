@@ -152,6 +152,20 @@ export function merge(list) { // plain geometries into one
   for (const k in A) out.setAttribute(k, new THREE.Float32BufferAttribute(A[k], k === 'uv' ? 2 : 3)); out.setIndex(ix); return out;
 }
 
+// ---- car paint and glass. The sky alone makes a dull reflection, so houses with windows are worked out along both
+// sides: they stand still in the street, and slide over the bodywork as the car drives past them.
+export const STREET = { value: 1 }; // how high the reflected houses are: 1 in a town, low like trees on the motorway
+const MIRROR = `vec3 r = envMapColor.rgb; { vec3 wp = cameraPosition - (vec4(vViewPosition, 0.) * viewMatrix).xyz, d = normalize(reflectVec); float f = max(length(d.xz), .001), soft = .02 + roughness * .9;
+  vec2 a = abs(d.x) > abs(d.z) ? vec2(d.x, d.z) : vec2(d.z, d.x); float side = abs(d.x) > abs(d.z) ? 0. : 57., far = 13. / max(abs(a.x), .05), along = (abs(d.x) > abs(d.z) ? wp.z : wp.x) + a.y * far, y = wp.y + d.y * far;
+  float n = floor(along / 9.5) + side + sign(a.x) * 31., h = fract(sin(n * 12.9898) * 43758.5453), top = (6.5 + 7. * h) * street, e = max(.25, soft * 9.), wall = smoothstep(top + e, top - e, y) * smoothstep(-soft, soft, d.y + .02);
+  vec2 w = vec2(fract(along / 2.6), fract(y / 3.1)); float win = smoothstep(.22, .22 + e * .4, w.x) * smoothstep(.78, .78 - e * .4, w.x) * smoothstep(.25, .25 + e * .3, w.y) * smoothstep(.8, .8 - e * .3, w.y) * smoothstep(1.6, .3, e) * step(.6, street);
+  float lum = dot(r, vec3(.3, .5, .2)); vec3 house = lum * mix(vec3(.62, .57, .5), vec3(.46, .48, .5), step(.5, h)) * (.75 + .5 * fract(h * 7.)) * (1. - .55 * win); if (street < .6) house = lum * vec3(.17, .22, .11);
+  r = mix(r, house, wall * .92); r *= mix(1., .5, smoothstep(soft, -soft * 2. - .05, d.y)); } return r * envMapIntensity;`;
+export function gloss(m, power = 1.35) {
+  m.ior = 1.8; m.envMapIntensity = power; m.onBeforeCompile = (s) => { s.uniforms.street = STREET; s.fragmentShader = s.fragmentShader.replace('#include <envmap_physical_pars_fragment>', 'uniform float street;\n' + THREE.ShaderChunk.envmap_physical_pars_fragment.replace('return envMapColor.rgb * envMapIntensity;', MIRROR)); };
+  m.customProgramCacheKey = () => 'gloss'; return m;
+}
+
 // ---- cars. A body is a run of cross sections from nose to tail:
 // [z, half width, underside, waistline, top, half width of the top]
 const BODY = {
@@ -165,8 +179,9 @@ BODY.estate = { st: [...BODY.saloon.st.slice(0, 10), [-1.1, 0.885, 0.19, 0.91, 1
 BODY.city = { st: BODY.hatch.st.map(([z, w, a, b, t, r]) => { const k = Math.min(1, Math.max(0, (t - 0.98) / 0.45)); return [z * 0.86, w * 0.95, a, b, t + 0.045 * k, r * 0.95]; }), ws: [0.774, 0.1], rw: [-1.238, -1.557], back: [-1.342, -1.17], y: 0, wz: 1.1, badge: '1.2 auto' };
 BODY.van = { st: [[2.07, 0.67, 0.36, 0.53, 0.57, 0.55], [2.045, 0.78, 0.3, 0.6, 0.645, 0.67], [2.0, 0.83, 0.26, 0.68, 0.735, 0.71], [1.95, 0.855, 0.245, 0.78, 0.84, 0.72], [1.86, 0.87, 0.235, 0.855, 0.915, 0.72], [1.72, 0.88, 0.23, 0.9, 0.97, 0.73], [1.34, 0.9, 0.23, 0.985, 1.07, 0.75], [1.24, 0.9, 0.23, 1.0, 1.1, 0.74], [0.62, 0.91, 0.23, 1.04, 1.7, 0.66], [0.2, 0.915, 0.23, 1.05, 1.81, 0.7], [-1.7, 0.91, 0.23, 1.05, 1.82, 0.73], [-1.98, 0.9, 0.24, 1.05, 1.78, 0.73], [-2.03, 0.895, 0.25, 1.04, 1.68, 0.75], [-2.06, 0.88, 0.27, 1.0, 1.15, 0.77], [-2.075, 0.87, 0.28, 0.83, 0.9, 0.76], [-2.09, 0.855, 0.3, 0.68, 0.735, 0.75], [-2.11, 0.82, 0.33, 0.64, 0.69, 0.71], [-2.13, 0.72, 0.4, 0.56, 0.615, 0.6]], ws: [1.24, 0.6], rw: [-1.99, -2.05], back: [0.02, 0.02], y: 0.08, wz: 1.32, badge: '1.6 diésel', van: true };
 const WZ = 1.24; for (const k in BODY) BODY[k].kind = k;
+for (const B of new Set(Object.values(BODY))) B.st = B.st.map(([z, w, a, y, t, r]) => [z, w, a, y + 0.045 * step(0.12, 0.4, t - y), t, r]); // a higher waist, so the windows are slimmer
 export const wheelBase = (kind) => BODY[kind].wz ?? WZ;
-const SIZE = { suv: 0.34, van: 0.33, city: 0.295, ev: 0.325 }; export const wheelSize = (kind) => SIZE[kind] ?? 0.315;
+const SIZE = { suv: 0.37, van: 0.345, city: 0.312, ev: 0.352 }; export const wheelSize = (kind) => SIZE[kind] ?? 0.337;
 const archOf = (B) => wheelSize(B.kind) + 0.034, CLAD = { suv: 0.15, van: 0.1 }; // the opening round each wheel; bare plastic along the bottom
 function pchip(st, k) { // smooth curve through the sections that never overshoots
   const x = st.map((q) => -q[0]), y = st.map((q) => q[k]), n = x.length, d = [], m = []; for (let i = 0; i < n - 1; i++) d.push((y[i + 1] - y[i]) / (x[i + 1] - x[i]));
@@ -187,19 +202,21 @@ function shape(kind) {
 function dress(S) { // colour, shine and lamps, worked out from where each point is on the car
   const W = 1024, H = 640, L = 512, { B, at, z0, z1, F } = S, AR = archOf(B), WY = wheelSize(B.kind), clad = CLAD[B.kind] || 0, out = [0, 1, 2, 3].map(() => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; }), G = out.map((c) => c.getContext('2d')), I = G.map((g) => g.createImageData(W, H));
   const put = (i, r, g, b, ro, me, er = 0, eg = 0, eb = 0, al = 255) => { I[0].data.set([r, g, b, al], i); I[1].data.set([ro < 0.33 ? 255 : 0, ro * 255, me * 255, 255], i); I[2].data.set([er, eg, eb, 255], i); };
+  const bright = ['saloon', 'ev', 'estate', 'suv'].includes(B.kind); // a bright strip under the windows
   const line = (v, a, w = 0.006) => Math.abs(v - a) < w, black = [16, 17, 19, 0.7, 0], glass = [30, 37, 41, 0.04, 0], inside = [7, 8, 9, 0.04, 0], seat = [12, 13, 14, 0.04, 0];
   const blob = (a, b, ra, rb) => (Math.abs(a) / ra) ** 3 + (Math.abs(b) / rb) ** 3 < 1;
   const pick = (x, y, z, s) => {
     if (s < 0.5 && Math.abs(z) < 1.75) { const d = Math.hypot(Math.abs(z) - (B.wz ?? WZ), y - WY); if (d < AR) return [8, 8, 9, 1, 0, 0, 0, 0, 0]; if (d < AR + (clad ? 0.05 : 0.008)) return black; }
-    if (y < F[1](z) + 0.055 + clad && (!clad || Math.abs(z) < 1.75)) return black;
+    if (y < F[1](z) + 0.055 + (Math.abs(z) < 1.75 ? clad : clad ? 0.03 : 0)) return black;
     if (s > 0.5 && s < 0.668) { // side windows between the pillars
       const t = (s - 0.5) * 6, f = lerp(B.ws[0] - 0.13, B.ws[1] - 0.05, t), b = lerp(B.back[0], B.back[1], t);
-      if (z < f && z > b && t > 0.08 && t < 0.88) { if (!B.van && line(z, -0.42, 0.035)) return black; const h = y - F[2](z); for (const q of B.van ? [-0.02] : [-0.2, -1.02]) if (blob(z - q + h * 0.3, h - 0.26, 0.075, 0.075) || h < 0.2 && Math.abs(z - q - 0.02 + h * 0.3) < 0.1) return seat; return h < 0.05 ? inside : glass; } if (z < f + 0.02 && z > b - 0.02 && t > 0.03 && t < 0.92) return black;
+      if (z < f && z > b && t > 0.08 && t < 0.88) { if (!B.van && line(z, -0.42, 0.035)) return black; const h = y - F[2](z); for (const q of B.van ? [-0.02] : [-0.2, -1.02]) if (blob(z - q + h * 0.3, h - 0.26, 0.075, 0.075) || h < 0.2 && Math.abs(z - q - 0.02 + h * 0.3) < 0.1) return seat; return h < 0.05 ? inside : glass; }
+      if (bright && t < 0.08 && t > 0.0 && z < f + 0.02 && z > b - 0.02) return [205, 208, 211, 0.16, 0.9]; if (z < f + 0.02 && z > b - 0.02 && t > 0.03 && t < 0.92) return black;
     }
     if (s > 0.69) { if (z < B.ws[0] - 0.01 && z > B.ws[1] + 0.02) { if (s < 0.7 || z > B.ws[0] - 0.05) return black; const t = (B.ws[0] - z) / (B.ws[0] - B.ws[1]), a = Math.abs(x) - 0.35; if (t < 0.2) return inside; return blob(a, t - 0.66, 0.1, 0.11) || t < 0.55 && Math.abs(a) < 0.17 - Math.max(0, t - 0.4) * 0.5 ? seat : t > 0.93 ? inside : glass; } if (!B.van && z < B.rw[0] && z > B.rw[1]) { if (s < 0.7 || z < B.rw[1] + 0.03) return black; const t = (z - B.rw[1]) / (B.rw[0] - B.rw[1]); return blob(Math.abs(x) - 0.36, t - 0.42, 0.1, 0.17) || t < 0.26 ? seat : glass; } }
     if (s < 0.5 && y > 0.32) { if (line(z, B.ws[0] - 0.12) || line(z, -0.42) && !B.van || line(z, B.van ? -0.06 : B.back[0] + 0.28)) return [34, 34, 36, 0.8, 0]; if (B.van && (line(z, -1.05) || z < -0.06 && line(y, 1.0, 0.012))) return [40, 40, 42, 0.8, 0]; if (line(y, F[2](z) - 0.11, 0.013) && (line(z, -0.27, 0.09) || line(z, -1.02, 0.09))) return [150, 150, 152, 0.25, 0.5]; }
     if (z > B.ws[0] + 0.04 && z < 1.78 && line(s, 0.62, 0.006) || s > 0.62 && line(z, 1.84, 0.006)) return [48, 48, 50, 0.8, 0];
-    return [255, 255, 255, 0.32, 0.12];
+    return [255, 255, 255, 0.34, 0.2];
   };
   // Pressed lines in the metal: a crisp shoulder just under the windows and a scoop low in the doors, as tilts of the surface.
   const press = (y, z) => { const top = F[2](z) - 0.075, e = Math.min(1, Math.max(0, (1.78 - Math.abs(z)) / 0.3)), low = F[1](z) + 0.2 + clad * 0.5 + z * 0.025, a = top - y, b = y - low; return (a > 0 && a < 0.075 ? -0.85 * (1 - a / 0.075) : a <= 0 && a > -0.03 ? 0.16 * (1 + a / 0.03) : 0) * e + (Math.abs(z) < 0.82 ? (b > 0 && b < 0.07 ? 0.5 * (1 - b / 0.07) : b <= 0 && b > -0.05 ? -0.3 * (1 + b / 0.05) : 0) : 0); };
@@ -340,7 +357,7 @@ function paintFace(dy, own) {
 // A tyre with a rounded shoulder, an alloy rim with real spokes and a brake disc behind them. Both sides are alike,
 // so one wheel fits all four corners.
 export function wheel(style = 'spokes', R = 0.31) {
-  const lathe = (pts, n) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), n).rotateZ(Math.PI / 2), mirrorY = (p) => [...p.map(([r, y]) => [r, -y]), ...[...p].reverse()], rim = [], dark = [], big = style === 'steel' ? 0.19 : 0.215;
+  const lathe = (pts, n) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), n).rotateZ(Math.PI / 2), mirrorY = (p) => [...p.map(([r, y]) => [r, -y]), ...[...p].reverse()], rim = [], dark = [], big = style === 'steel' ? 0.2 : 0.236;
   const tyre = lathe(mirrorY([[big, 0.088], [big + 0.014, 0.1], [big + 0.05, 0.105], [0.287, 0.099], [0.303, 0.084], [0.31, 0.06]]), 28);
   rim.push(...[1, -1].map((k) => { const g = lathe((k > 0 ? (q) => q : (q) => q.reverse())([[big - 0.022, 0.055 * k], [big - 0.012, 0.092 * k], [big + 0.004, 0.097 * k], [big + 0.004, 0.086 * k]]), 28); return g; }));
   const bar = (pts, x0, x1) => { const sh = new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b))); return new THREE.ExtrudeGeometry(sh, { depth: x1 - x0 - 0.008, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 1, steps: 1 }).translate(0, 0, x0 + 0.004); };
@@ -353,7 +370,7 @@ export function wheel(style = 'spokes', R = 0.31) {
   if (style !== 'steel') { rim.push(new THREE.CylinderGeometry(0.046, 0.05, 0.184, 14).rotateZ(Math.PI / 2)); dark.push(new THREE.CylinderGeometry(0.022, 0.022, 0.19, 10).rotateZ(Math.PI / 2)); }
   dark.push(new THREE.CylinderGeometry(big - 0.004, big - 0.004, 0.07, 20).rotateZ(Math.PI / 2)); const disc = new THREE.CylinderGeometry(0.15, 0.15, 0.086, 20).rotateZ(Math.PI / 2);
   const parts = [tyre, merge(rim), merge(dark), disc], g = merge(parts); let at = 0; parts.forEach((q, i) => { const n = q.index ? q.index.count : q.attributes.position.count; g.addGroup(at, n, i); at += n; }); g.scale(1, R / 0.31, R / 0.31);
-  const M = (color, roughness, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness }); return { g, m: [M(0x1b1b1d, 0.92), M(style === 'five' ? 0x8d9296 : 0xb9bdc1, 0.32, 0.75), M(0x151617, 0.8), M(0x77797c, 0.45, 0.7)] };
+  const M = (color, roughness, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness }); return { g, m: [M(0x1b1b1d, 0.92), M(style === 'five' ? 0x7d8286 : 0xa4a9ad, 0.28, 0.8), M(0x151617, 0.8), M(0x77797c, 0.45, 0.7)] };
 }
 
 // ---- house fronts
