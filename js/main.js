@@ -20,7 +20,7 @@ import { GRIP, needs, settle } from './weather.js';
 import { Gps, ICON, PLACES, units } from './gps.js';
 import { Crash } from './crash.js';
 import { SPECS } from './specs.js';
-import { speak, hush, hasSpanish } from './voice.js';
+import { speak, hush, hasVoice } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
 const input = new Input();
@@ -28,7 +28,7 @@ const S = input.settings, sound = new Sound(), ffb = new ForceFeedback(input.set
 S.test = { mode: 'practice', min: '4', en: true, voice: true, hints: true, map: true, ...S.test };
 S.seat = Object.fromEntries(Object.entries({ h: [0, -0.08, 0.08], d: [0, -0.12, 0.15], view: [64, 50, 85] }).map(([k, [v, a, b]]) => { const x = S.seat?.[k]; return [k, x >= a && x <= b ? x : v]; }));
 S.spots = S.spots && typeof S.spots === 'object' ? S.spots : {}; S.startAt ??= 'last'; S.text ??= 'normal'; // where free drive stopped in each place
-S.car = SPECS[S.car] && S.car !== 'road' ? S.car : 'petrol'; S.dest ??= 'none'; S.gpsVoice ??= true;
+S.car = SPECS[S.car] && S.car !== 'road' ? S.car : 'petrol'; S.dest ??= 'none'; S.gpsVoice ??= 'es'; if (S.gpsVoice === true) S.gpsVoice = 'es'; else if (!S.gpsVoice) S.gpsVoice = ''; if (S.test?.voice === true) S.test.voice = 'es'; else if (S.test && !S.test.voice) S.test.voice = '';
 let town = new Town(), roads = town.asTrack(), traffic = new Traffic(town), gps = new Gps(town), crash = new Crash(town, traffic), here = 'town'; // whichever place is in use
 const exam = new Exam(town, traffic), car = new Car(roads); let free = new FreeDrive(town, traffic, exam);
 const CITIES = { ...Object.fromEntries(Object.entries(TOWNS).map(([k, t]) => [k, t.name])), apv: 'Dirección Valencia', apc: 'Dirección Castellón' }, WAYS = { apv: 'Motorway: Castellón to Valencia', apc: 'Motorway: Valencia to Castellón' }, realms = { town: { town, roads, traffic, gps, crash, free, view: null } };
@@ -81,7 +81,7 @@ function setMode(m) {
     $('bEnd').hidden = game !== 'test'; listKeys(); const on = skipSpot(); $('bSkip').hidden = !on; if (on) $('bSkip').textContent = `Skip ahead, close to ${gps.dest.en.replace(/^Exit/, 'exit')}`; $('bDrive').focus({ preventScroll: true });
   }
   if (m === 'home') {
-    const h = history(), ok = h.filter((x) => x.pass).length;
+    const h = history().filter((x) => !x.early), ok = h.filter((x) => x.pass).length;
     $('hTest').textContent = h.length ? `Passed ${ok} of your last ${h.length} session${h.length === 1 ? '' : 's'}` : 'Town traffic, an examiner and DGT marking';
     carryOn(); $(S.last ? 'bGo' : 'bTest').focus({ preventScroll: true });
   }
@@ -104,7 +104,7 @@ function frameView() { world.frameForMenu(shown != null); } // only the home scr
 // The home screen: the same car, standing in an empty avenue.
 function goHome(note = '') {
   trip = null; $('away').hidden = true;
-  keepSpot(); note ||= game === 'free' ? tallyText('Your last drive:') : '';
+  if (game === 'test') note ||= keepTest(); keepSpot(); note ||= game === 'free' ? tallyText('Your last drive:') : '';
   useRealm('town'); game = null; hold = hazard = false; exam.ind = 0; shown = 0; place(); mend(); gps.go('none');
   const e = town.edges.find((q) => q.id === 'A1B1'); putCar(town.point(e, 1, e.len * 0.45, town.laneLat(e, 0))); traffic.count = traffic.risk = 0; traffic.reset(car);
   beams = wipers = false; $('homeNote').textContent = note; setMode('home');
@@ -146,7 +146,7 @@ function resume() {
 function keepSpot() { if (game !== 'free' || !free.safe) return; const { x, z, psi } = free.safe; S.spots[here] = { x, z, psi }; input.save(); }
 function savedSpot(id) { const p = S.spots[id]; return p && [p.x, p.z, p.psi].every(Number.isFinite) ? p : null; }
 function showStart() { $('fStartRow').hidden = !savedSpot(S.city); $('fStart').value = S.startAt; }
-addEventListener('pagehide', keepSpot);
+addEventListener('pagehide', () => { keepSpot(); if (game === 'test') keepTest(); });
 // Free drive: how it went, for the pause menu and the home screen.
 let tally = null;
 const newTally = () => ({ m: 0, t: 0, over: 0, hits: 0, last: -9 });
@@ -200,7 +200,7 @@ function putCar(p) { car.track = roads; car.reset(0); Object.assign(car, { x: p.
 // After a crash you start again parked at the kerb, and pull out when it is clear. Where there is no space, back in the lane.
 function parkUp(from) { mend(); const p = refuge(town, crash, from); putCar(p || from); exam.ind = 0; traffic.hz.clear(); for (const r of traffic.hz.riders) if (Math.hypot(r.x - car.x, r.z - car.z) < 14) traffic.spawn(r); for (const c of traffic.cars) if (Math.hypot(c.x - car.x, c.z - car.z) < 14) traffic.spawn(c); world.snapCamera(); if (p) say(`You are parked at the kerb. Check your mirrors, indicate left and pull out when it is clear.${gears() === 'auto' ? ` ${leaveP()}` : ''}`, 7); return p; }
 function startTest(again = null) {
-  useRealm('town'); S.last = 'test'; input.save(); game = 'test'; conditions(); shown = null; 
+  if (game === 'test') keepTest(); exam.kept = !!again; useRealm('town'); S.last = 'test'; input.save(); game = 'test'; conditions(); shown = null; 
   place(); traffic.count = NORMAL; traffic.risk = S.test.mode === 'hazards' && !again ? 2 : 1; // a test always has the same traffic
   resume(); wait = 0; car.track = roads;
   mend(); gps.go('none');
@@ -219,15 +219,16 @@ function startFree(usual = false, at = null) { // at: where to begin, for a car 
 exam.onSay = (es, en, icon) => {
   $('xEs').textContent = es; $('xEn').textContent = S.test.en ? en : '';
   $('xIcon').innerHTML = icon ? `<svg viewBox="0 0 54 60"><path d="${ICON[icon]}" fill="none" stroke="#f4c81d" stroke-width="7"/></svg>` : '';
-  if (S.test.voice && !muted) speak(es, S.volume);
+  if (!muted) speak(examVoice(), es, en, S.volume);
 };
-const satnavSays = (es) => { if (game === 'free' && S.gpsVoice && !muted) speak(es, S.volume); };
+const examVoice = () => (S.test.voice && exam.exam ? 'es' : S.test.voice); // the real examiner speaks Spanish
+const satnavSays = (es, en) => { if (game === 'free' && !muted) speak(S.gpsVoice, es, en, S.volume); };
 gps.onSay = satnavSays;
 // You may ask the examiner to repeat, in an exam too; in free drive it is the satnav that does.
 function repeat() {
   if (performance.now() < (repeat.quiet || 0)) return; repeat.quiet = performance.now() + 1500; // turning the dial gives several clicks
   const n = game === 'test' ? exam.last : gps.next; if (!n) { say('No destination yet. Choose one in the pause menu.', 2.5); return; }
-  if (game === 'test' && !exam.again) exam.onSay(n.es, n.en, n.icon); else if ((game === 'test' ? S.test.voice : S.gpsVoice) && !muted) speak(n.es, S.volume);
+  if (game === 'test' && !exam.again) exam.onSay(n.es, n.en, n.icon); else if (!muted) speak(game === 'test' ? examVoice() : S.gpsVoice, n.es, n.en, S.volume);
   say(game === 'test' && !S.test.en ? n.es : n.en, 3); // always shown as well: the voice may be off or too quiet
 }
 // The time and weather can change in the middle of a free drive. Only what was changed is drawn again by lot.
@@ -264,10 +265,10 @@ exam.onDrill = (clean, L) => say(clean ? `Clean ${L.one}: ${L.ok} of ${L.goal}` 
 exam.onEnd = (why, v) => {
   const L = exam.lesson, done = why === 'end' || why === 'fail', test = exam.exam, r = { L, v, done, test, faults: exam.faults, looks: exam.looks, time: exam.time, dist: exam.dist, trail: exam.trail };
   if (L && !L.spot && L.ok >= L.goal) { try { const d = lessons(); d[L.id] = (d[L.id] || 0) + 1; localStorage.setItem(LESS, JSON.stringify(d)); } catch { /* private mode */ } }
-  if (done) { const h = history(); h.push({ d: Date.now(), test, min: S.test.min, pass: v.pass, n: [v.E, v.D, v.L], ids: exam.faults.map((f) => f.id) }); try { localStorage.setItem(HIST, JSON.stringify(h.slice(-20))); } catch { /* private mode */ } }
+  if (done) record(v, false); else keepTest(v);
   if (!L?.spot) kept = r;
   game = null; setMode('report'); showReport(r); $('rDone').focus();
-  if (S.test.voice && !muted && done) speak(v.pass ? 'Enhorabuena, está usted apto.' : 'Lo siento, no apto.', S.volume);
+  if (!muted && done) speak(examVoice(), v.pass ? 'Enhorabuena, está usted apto.' : 'Lo siento, no apto.', v.pass ? 'Congratulations, you have passed.' : 'Sorry, you have not passed.', S.volume);
 };
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 function showReport(r) {
@@ -300,12 +301,20 @@ function showMode() { const L = LESSONS[S.test.mode], did = lessons(); for (cons
 function history() { try { const h = JSON.parse(localStorage.getItem(HIST)); return Array.isArray(h) ? h : []; } catch { return []; } }
 function button(k) { return !input.pad ? KEYS[k] : input.profile.buttons[k] == null ? `${KEYS[k]} on the keyboard` : buttonName(input.pad, input.profile.buttons[k]).replace(/^(Right|Left)/, (w) => w.toLowerCase()); }
 const keyNames = () => ({ ...(input.pad ? { lights: button('lights'), wipers: button('wipers'), left: stalk() ? button('shiftDown') : button('indLeft'), right: stalk() ? button('shiftUp') : button('indRight'), hold: stalk() && !hold, hand: button('handbrake'), up: button('shiftUp'), down: button('shiftDown') } : { lights: 'L', wipers: 'K', left: 'Z', right: 'X', hand: 'Space', up: 'E key', down: 'Q key' }), on: { lights: beams, wipers } });
-const NOVOICE = 'No Spanish voice was found on this PC, so instructions will appear as text only.';
+// Every session is kept, one that was left early too: its mistakes still say what to practise.
+function record(v, early) { const h = history(); h.push({ d: Date.now(), test: exam.exam, min: S.test.min, t: Math.round(exam.time), pass: !early && v.pass, early, n: [v.E, v.D, v.L], ids: exam.faults.map((f) => f.id) }); try { localStorage.setItem(HIST, JSON.stringify(h.slice(-20))); } catch { /* private mode */ } }
+function keepTest(v = verdict(exam.faults)) { // left early: returns what to say about it
+  if (exam.kept || exam.lesson || exam.time < 60) return ''; exam.kept = true; record(v, true); const n = exam.faults.length, min = Math.max(1, Math.round(exam.time / 60));
+  return `Your ${exam.exam ? 'exam' : 'practice'} was saved: ${n ? `${n} ${n === 1 ? 'mistake' : 'mistakes'}` : 'no mistakes'} in ${min} ${min === 1 ? 'minute' : 'minutes'}. See Driving test, Results.`;
+}
+const NOVOICE = 'Windows has no voice for that language on this PC, so those instructions will appear as text only.';
 function openTest() {
-  lampKeys(); listKeys(); $('tKeys').hidden = !S.test.voice || hasSpanish(); $('tKeys').textContent = NOVOICE; $('tGears').hidden = gears() === 'auto';
+  lampKeys(); listKeys(); $('tKeys').hidden = hasVoice(S.test.voice); $('tKeys').textContent = NOVOICE; $('tGears').hidden = gears() === 'auto';
   const h = history(), by = {}; h.forEach((x) => x.ids?.forEach((i) => { by[i] = (by[i] || 0) + 1; }));
   const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([i, c]) => `${FAULTS[i]?.[2]} (${c})`);
-  $('tHist').textContent = h.length ? `You passed ${h.filter((x) => x.pass).length} of your last ${h.length} ${h.length === 1 ? 'session' : 'sessions'}.${top.length ? ` Most common mistakes: ${top.join(', ')}.` : ''}` : 'No sessions finished yet.';
+  const full = h.filter((x) => !x.early);
+  $('tHist').textContent = h.length ? `${full.length ? `You passed ${full.filter((x) => x.pass).length} of your last ${full.length} complete ${full.length === 1 ? 'session' : 'sessions'}.` : 'No complete session yet.'}${top.length ? ` Most common mistakes: ${top.join(', ')}.` : ''}` : 'No sessions finished yet.';
+  $('tRows').replaceChildren(...h.slice(-10).reverse().map((x) => { const li = el('li', x.early ? '' : x.pass ? 'ok' : 'no'), [E, D, L] = x.n || [0, 0, 0], many = (n, w) => (n ? [`${n} ${w}${n === 1 ? '' : 's'}`] : []); li.append(el('b', '', x.early ? 'Left early' : x.pass ? 'Apto' : 'No apto'), el('span', '', new Date(x.d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })), el('span', '', `${x.test ? 'Exam' : 'Practice'}${x.t ? `, ${clock(x.t)}` : ''}`), el('span', '', [...many(E, 'eliminatoria'), ...many(D, 'deficiente'), ...many(L, 'leve')].join(', ') || 'no mistakes')); return li; }));
   practise($('tWeak'), lessonFor(h.slice(-6).flatMap((x) => x.ids || [])), 'Practise my weak spot: '); showMode();
   setMode('test'); $('tGo').focus({ preventScroll: true });
 }
@@ -400,17 +409,17 @@ $('bTest').onclick = openTest;
 $('bGo').onclick = () => { if (S.last === 'test') startTest(); else { openRide(); startFree(); } };
 for (const m of PANELS) $(m).querySelectorAll('.tabs button').forEach((b, i) => { b.onclick = () => { if (m === 'setup') setup.cancel(); showTab(m, i); }; b.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); turnPage(m, d); } }; });
 $('bFree').onclick = openRide; $('fGo').onclick = () => startFree(); $('fBack').onclick = leave;
-$('bRestart').onclick = () => { if (confirmed($('bRestart'), 'Lose this test? Press again')) restart(); };
+$('bRestart').onclick = () => { if (confirmed($('bRestart'), 'End this test? Press again')) restart(); };
 $('bEnd').onclick = () => exam.finish('quit');
 $('bSkip').onclick = skipAhead;
 $('tGo').onclick = () => startTest(); $('rBack').onclick = () => { showReport(kept); $('rDone').focus(); }; $('tBack').onclick = $('rDone').onclick = leave; $('rAgain').onclick = openTest;
 for (const k in LESSONS) $('tLessons').append(new Option(LESSONS[k].name, k));
 if (!['practice', 'exam'].includes(S.test.mode) && !LESSONS[S.test.mode]) S.test.mode = 'practice';
 for (const [id, k] of [['tMode', 'mode'], ['tMin', 'min']]) { $(id).value = S.test[k]; $(id).onchange = (e) => { S.test[k] = e.target.value; input.save(); showMode(); }; }
-for (const [id, k] of [['tEn', 'en'], ['tVoice', 'voice'], ['tHints', 'hints'], ['tMap', 'map']]) { $(id).checked = S.test[k]; $(id).onchange = (e) => { S.test[k] = e.target.checked; input.save(); if (k === 'voice' && true) $('tKeys').hidden = !e.target.checked || hasSpanish(); }; }
+for (const [id, k] of [['tEn', 'en'], ['tHints', 'hints'], ['tMap', 'map']]) { $(id).checked = S.test[k]; $(id).onchange = (e) => { S.test[k] = e.target.checked; input.save(); }; }
 $('bSetup').onclick = $('bSetup2').onclick = () => setMode('setup');
 $('bOpts').onclick = $('bOpts2').onclick = () => setMode('settings');
-$('sDone').onclick = $('oDone').onclick = leave; $('bHome').onclick = () => { if (confirmed($('bHome'), 'Lose this test? Press again')) goHome(); };
+$('sDone').onclick = $('oDone').onclick = leave; $('bHome').onclick = () => { if (confirmed($('bHome'), 'End this test? Press again')) goHome(); };
 $('bFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => { $('homeNote').textContent = 'The browser only allows full screen from the mouse or keyboard. Click the button, or press F11.'; });
 S.traffic ??= '15'; S.risk ??= '1';
 for (const [id, k] of [['oSteer', 'citySteer'], ['oTraffic', 'traffic'], ['fTraffic', 'traffic'], ['oRisk', 'risk'], ['fRisk', 'risk']]) { if (id[0] === 'f') $(id).innerHTML = $('o' + id.slice(1)).innerHTML; $(id).value = S[k]; $(id).onchange = (e) => { S[k] = e.target.value; input.save(); $('fTraffic').value = $('oTraffic').value = S.traffic; $('fRisk').value = $('oRisk').value = S.risk; }; }
@@ -431,7 +440,8 @@ for (const id of ['fDest', 'mDest']) {
 function setCar(id) { S.car = id; car.spec = SPECS[id]; car.reset(0, true); world.setCar(id); for (const e of ['fCar', 'tCar']) $(e).value = id; for (const e of document.querySelectorAll('.carNote')) e.textContent = SPECS[id].note; }
 for (const e of ['fCar', 'tCar']) { $(e).append(...Object.keys(SPECS).filter((k) => k !== 'road').map((k) => new Option(SPECS[k].name, k))); $(e).onchange = (v) => { setCar(v.target.value); input.save(); }; }
 setCar(S.car);
-$('fVoice').checked = S.gpsVoice; $('fVoice').onchange = (e) => { S.gpsVoice = e.target.checked; input.save(); };
+for (const id of ['fVoice', 'mVoice']) { $(id).value = S.gpsVoice; $(id).onchange = (e) => { S.gpsVoice = $('fVoice').value = $('mVoice').value = e.target.value; input.save(); speak(S.gpsVoice, 'En cien metros, gire a la derecha.', 'In 100 metres, turn right.', muted ? 0 : S.volume); }; }
+$('tVoice').value = S.test.voice; $('tVoice').onchange = (e) => { S.test.voice = e.target.value; input.save(); $('tKeys').hidden = hasVoice(S.test.voice); speak(S.test.voice, 'Gire a la derecha, por favor.', 'Turn right, please.', muted ? 0 : S.volume); };
 for (const e of scenes) e.onchange = () => { S.scene[e.dataset.scene] = e.value; input.save(); showScene(); changeSky(e.dataset.scene); };
 if (!S.gfxAuto) { S.gfxAuto = true; if (S.gfx !== 'fast') S.gfx = 'auto'; } // "High" used to be the default rather than a choice
 S.mirror = ['auto', 'on', 'off'].includes(S.mirror) ? S.mirror : 'auto'; $('oMirror').value = S.mirror; $('oMirror').onchange = (e) => { S.mirror = e.target.value; input.save(); };

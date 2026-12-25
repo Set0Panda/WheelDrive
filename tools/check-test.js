@@ -114,7 +114,7 @@ window.checkFaults = () => {
   put('A1B1', 1, 25, 0.35, 8); hold(8, 3); want('solid line', 'solid');
   put('A0A1', 1, 60, 1.7, 6); hold(6, 2.5, 0.12); want('kerb', 'kerbE');
   put('B2C2', 1, 52, 4.4, 6); hold(6, 3); want('hit parked car', 'crash');
-  put('A1B1', 1, 25, 5, 9); hold(9, 2); { const q = T.where(c.x, c.z, c.psi), r = T.point(q.edge, 1, q.s, 1.65); c.x = r.x; c.z = r.z; } hold(9, 1); want('lane change, no signal', 'noSignal');
+  put('A1B1', 1, 25, 5, 9); hold(9, 2); { const q = T.where(c.x, c.z, c.psi), r = T.point(q.edge, 1, q.s, 1.65); c.x = r.x; c.z = r.z; } X.company = () => true; hold(9, 1); want('lane change, no signal', 'noSignal'); X.company = () => false; put('A1B1', 1, 25, 5, 9); hold(9, 2); { const q = T.where(c.x, c.z, c.psi), r = T.point(q.edge, 1, q.s, 1.65); c.x = r.x; c.z = r.z; } hold(9, 1); want('nobody there to signal to', 'noSignal', true); delete X.company;
   for (const [k, on, id] of [['ped on crossing', true, 'pedE'], ['ped waiting', false, 'pedD']]) { put('A0B0', 1, 30, 1.65, 8); const z = T.zebras.find((q) => q.mid && q.edge.id === 'A0B0'), p = TR.addPed(z, 1); p.speed = 0.01; p.wait = !on; p.on = on; p.t = on ? 1 : -99; if (on) p.q = -1.7; else p.t = 0.7; hold(8, 4.5); want(k, id); }
   put('B2C2', 1, 90, 1.65, 3); hold(3, 1); { const b = window.bot = new Bot(); X.choose(T.where(c.x, c.z, c.psi)); }
   put('D0D1', 1, 14, 1.7, 2.6); hold(2.6, 24); want('crawling', 'slow');

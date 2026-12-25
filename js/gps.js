@@ -27,6 +27,8 @@ export class Gps {
   }
   spot(id) { const [es, en, edge, s] = PLACES[id], e = this.town.edges.find((q) => q.id === edge), p = this.town.point(e, 1, s, 0); return { id, es, en, edge: e, s, x: p.x, z: p.z }; }
 
+  get going() { return `Going to ${this.dest.en.replace(/, by motorway.*/, '').replace(/^Exit (\S+): /, 'exit $1, ').replace(/^[^:]*: /, '')}.`; } // said at the start
+
   // How far and roughly how long, for the line under the instruction. Towns average 26 km/h with their lights, the motorway 108.
   togo() {
     if (!this.dest || !this.next || this.pause > 0 || !(this.left > 300) || ['pin', 'back'].includes(this.next.icon)) return ''; const min = Math.max(1, Math.round(this.left / (this.town.next ? 30 : 7.2) / 60));
@@ -57,7 +59,7 @@ export class Gps {
     return (this.planned = bad ? { edge: e, sense: -w.sense, s: e.len - w.s, rem: w.s, wrong: true } : { edge: e, sense: w.sense, s: w.s, rem: w.rem });
   }
   wrongWay(e) {
-    if (this.warned !== e) { this.warned = e; this.onSay('Dirección prohibida. Dé la vuelta cuando pueda.'); }
+    if (this.warned !== e) { this.warned = e; this.onSay('Dirección prohibida. Dé la vuelta cuando pueda.', 'Wrong way on a one-way street. Turn round when it is safe.'); }
     this.next = { icon: 'back', es: 'Dirección prohibida. Dé la vuelta.', en: 'One-way street, wrong direction. Turn round when it is safe', d: null };
   }
   update(dt, car, w) {
@@ -67,8 +69,8 @@ export class Gps {
     if (!(w = this.start(w))) return;
     const r = this.route = this.plan(w); if (!r) { this.next = null; return; }
     this.left = r.cost; if (w.wrong) { this.wrongWay(w.edge); return; } this.warned = null;
-    if (this.fresh) { this.fresh = false; this.onSay(`Vamos a ${this.dest.es}.`); }
-    if (w.edge === this.dest.edge && r.cost < 9 && !r.steps.length) { this.onSay('Ha llegado a su destino.'); this.next = { icon: 'pin', es: 'Ha llegado a su destino.', en: `You have arrived: ${this.dest.en}.`, d: 0 }; this.pause = 5; this.route = null; return; }
+    if (this.fresh) { this.fresh = false; this.onSay(`Vamos a ${this.dest.es}.`, this.going); }
+    if (w.edge === this.dest.edge && r.cost < 9 && !r.steps.length) { this.onSay('Ha llegado a su destino.', 'You have arrived.'); this.next = { icon: 'pin', es: 'Ha llegado a su destino.', en: `You have arrived: ${this.dest.en}.`, d: 0 }; this.pause = 5; this.route = null; return; }
     // The next place where there is something to do; bends and straight-ahead junctions are only driven through.
     let d = w.edge.len - w.s, step = null; for (const s of r.steps) { if (s.node.type === 'round' || (s.node.type !== 'bend' && s.rel !== 0)) { step = s; break; } d += s.edge.len; }
     if (!step) { this.next = { icon: 'up', es: `Siga recto hasta ${this.dest.es}.`, en: `Straight on to the ${this.dest.en.toLowerCase()}, ${near(r.cost)}`, d: r.cost }; return; }
@@ -76,7 +78,7 @@ export class Gps {
     const [es, en, icon] = outs ? [`en la glorieta, tome la ${ORD[k][0]} salida`, `at the roundabout, take the ${ORD[k][1]} exit`, 'ring'] : step.rel === 1 ? ['gire a la derecha', 'turn right', 'right'] : ['gire a la izquierda', 'turn left', 'left'];
     d = Math.max(0, d - step.node.S[step.inDir % 2]);
     const cap = (t) => t[0].toUpperCase() + t.slice(1); this.next = { icon, es: `${cap(es)}.`, en: d < 15 ? `${cap(en)} now` : `In ${near(d)}, ${en}`, d, step };
-    const id = step.node.id + step.inDir + step.outDir; if (d < 100 && this.told !== id && w.rem > 4) { this.told = id; this.onSay(d > 60 ? `En cien metros, ${es}.` : `${cap(es)}.`); }
+    const id = step.node.id + step.inDir + step.outDir; if (d < 100 && this.told !== id && w.rem > 4) { this.told = id; this.onSay(d > 60 ? `En cien metros, ${es}.` : `${cap(es)}.`, d > 60 ? `In 100 ${units.mph ? 'yards' : 'metres'}, ${en}.` : `${cap(en)}.`); }
   }
 
   // Corners of the planned route, for the map.

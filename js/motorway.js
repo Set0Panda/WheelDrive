@@ -6,7 +6,7 @@ import { wrap } from './town.js';
 import { Traffic } from './traffic.js';
 import { Hazards } from './hazards.js';
 import { Crash } from './crash.js';
-import { Gps, near } from './gps.js';
+import { Gps, near, units } from './gps.js';
 import { FreeDrive } from './free.js';
 import { clamp } from './input.js';
 import { TOWNS, townAt } from './places.js';
@@ -178,7 +178,7 @@ export class MotorwayTraffic extends Traffic {
 
 // ---- things that happen on a motorway: somebody broken down on the hard shoulder, and traffic that suddenly slows
 class RoadEvents extends Hazards {
-  reset() { this.riders = []; this.vans = []; this.fallen = []; this.out = this.now = this.slow = null; this.log.length = 0; this.jamT = 45 + Math.random() * 40; this.vanT = 4; }
+  reset() { this.riders = []; this.vans = []; this.fallen = []; this.out = this.now = this.slow = null; this.log.length = 0; const lots = this.traffic.risk > 1; this.jamT = lots ? 45 + Math.random() * 40 : 150 + Math.random() * 200; this.vanT = lots ? 4 : 30 + Math.random() * 150; }
   clear() { this.now = null; }
   block() { return null; }
   ahead() { return null; }
@@ -186,9 +186,9 @@ class RoadEvents extends Hazards {
   update(dt) {
     const TR = this.traffic, T = this.town, P = TR.player, w = P.w; this.slide(dt); if (!TR.risk || !w?.edge) { if (!TR.risk) { this.vans = []; this.slow = null; } return; } const e = w.edge;
     this.vans = this.vans.filter((V) => V.e === e && V.s > w.s - 380);
-    if ((this.vanT -= dt) <= 0) { this.vanT = TR.risk > 1 ? 25 : 55; const s = w.s + 900 + Math.random() * 900; if (this.vans.length < TR.risk && s < e.to - 500 && [-60, 0, 60, 200].every((d) => !T.aux(e, s + d) && !T.ramp(e, s + d)) && !this.vans.some((V) => Math.abs(V.s - s) < 300)) { const p = T.point(e, 1, s, 4.98); this.vans.push({ id: this.vanId = (this.vanId || 0) + 1, van: true, hl: 2.45, hw: 0.98, v: 0, e, sense: 1, s, lat: 4.98, x: p.x, z: p.z, psi: p.psi }); } }
+    if ((this.vanT -= dt) <= 0) { this.vanT = TR.risk > 1 ? 25 : 260; const s = w.s + 900 + Math.random() * 900; if (this.vans.length < TR.risk && s < e.to - 500 && [-60, 0, 60, 200].every((d) => !T.aux(e, s + d) && !T.ramp(e, s + d)) && !this.vans.some((V) => Math.abs(V.s - s) < 300)) { const p = T.point(e, 1, s, 4.98); this.vans.push({ id: this.vanId = (this.vanId || 0) + 1, van: true, hl: 2.45, hw: 0.98, v: 0, e, sense: 1, s, lat: 4.98, x: p.x, z: p.z, psi: p.psi }); } }
     if (this.slow) { const Q = this.slow; Q.t += dt; if (Q.t > Q.last || w.s > Q.s + Q.len + 60) this.slow = null; } // the queue dissolves by itself
-    else if (TR.count && P.speed > 19 && (this.jamT -= dt) <= 0) { this.jamT = (TR.risk > 1 ? 50 : 110) + Math.random() * 60; if (w.s + 1500 < e.to) this.slow = { e, s: w.s + 480, len: 420, v: 9 + Math.random() * 5, t: 0, last: 24 }; }
+    else if (TR.count && P.speed > 19 && (this.jamT -= dt) <= 0) { this.jamT = (TR.risk > 1 ? 50 : 330) + Math.random() * (TR.risk > 1 ? 60 : 240); if (w.s + 1500 < e.to) this.slow = { e, s: w.s + 480, len: 420, v: 9 + Math.random() * 5, t: 0, last: 24 }; }
   }
 }
 
@@ -222,13 +222,13 @@ export class MotorwayGps extends Gps {
   update(dt, car, w) {
     if (w?.edge) this.s = w.s; if (this.pause > 0) { if ((this.pause -= dt) <= 0) { if (this.roam) this.go('random', car); else this.dest = null; } return; }
     const D = this.dest; if (!D) { this.next = null; return; } if (!w.edge || w.edge !== D.edge) return; const d = this.left = D.s - w.s, name = this.town.street(w.edge, w.s);
-    if (this.fresh) { this.fresh = false; this.onSay(`Vamos a ${D.es}.`); }
-    const tell = (k, es) => { if (!this.told[k]) { this.told[k] = true; this.onSay(es); } }, set = (icon, es, en, m) => { this.next = { icon, es, en, d: m }; };
-    if (!D.slip) { set('up', `Siga por la ${name} hasta ${D.es}.`, `Stay on the motorway to ${D.en}, ${far(Math.max(0, d))}`, d); if (d < 2000) tell('end', `En dos kilómetros, la autopista termina en ${D.es}.`); return; }
-    const mine = w.slip?.q === D.slip; if (mine) { tell('there', 'Ha tomado la salida correcta.'); set('pin', 'Ha llegado a su salida.', `You have arrived: ${D.en}`, 0); return; }
-    if (d < -25) { this.onSay('Se ha pasado la salida. No dé marcha atrás.'); set('up', 'Se ha pasado la salida.', 'You missed the exit. Never stop or reverse: carry on to the next one', null); this.pause = 7; return; }
+    if (this.fresh) { this.fresh = false; this.onSay(`Vamos a ${D.es}.`, this.going); }
+    const tell = (k, es, en) => { if (!this.told[k]) { this.told[k] = true; this.onSay(es, en); } }, set = (icon, es, en, m) => { this.next = { icon, es, en, d: m }; };
+    if (!D.slip) { set('up', `Siga por la ${name} hasta ${D.es}.`, `Stay on the motorway to ${D.en}, ${far(Math.max(0, d))}`, d); if (d < 2000) tell('end', `En dos kilómetros, la autopista termina en ${D.es}.`, `The motorway ends in about ${units.mph ? 'a mile' : 'two kilometres'}, at ${D.en}.`); return; }
+    const mine = w.slip?.q === D.slip; if (mine) { tell('there', 'Ha tomado la salida correcta.', 'That is the right exit.'); set('pin', 'Ha llegado a su salida.', `You have arrived: ${D.en}`, 0); return; }
+    if (d < -25) { this.onSay('Se ha pasado la salida. No dé marcha atrás.', 'You missed the exit. Do not reverse. Carry on to the next one.'); set('up', 'Se ha pasado la salida.', 'You missed the exit. Never stop or reverse: carry on to the next one', null); this.pause = 7; return; }
     if (d > 2100) { set('up', `Siga por la ${name}.`, `Stay on the ${name.split(' ').pop()} for ${far(d)}, then exit ${D.slip.ref}`, d); return; }
-    if (d > 520) tell('far', `En dos kilómetros, tome la salida ${D.slip.ref}, ${D.slip.name}. Colóquese en el carril derecho.`); else if (d > 60) tell('near', `En quinientos metros, tome la salida ${D.slip.ref}.`);
+    if (d > 520) tell('far', `En dos kilómetros, tome la salida ${D.slip.ref}, ${D.slip.name}. Colóquese en el carril derecho.`, `In about ${units.mph ? 'a mile' : 'two kilometres'}, take exit ${D.slip.ref}. Move into the right lane.`); else if (d > 60) tell('near', `En quinientos metros, tome la salida ${D.slip.ref}.`, `In 500 ${units.mph ? 'yards' : 'metres'}, take exit ${D.slip.ref}.`);
     set('keepRight', `Tome la salida ${D.slip.ref}, ${D.slip.name}.`, d < 330 ? `Take exit ${D.slip.ref} now: indicate and move into the extra lane` : `In ${far(d)}, take exit ${D.slip.ref}: ${D.slip.name}. Get into the right lane`, Math.max(0, d));
   }
   line(car) {

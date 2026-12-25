@@ -1,6 +1,6 @@
 // The examiner: gives directions, watches the driving and marks it the way the
 // DGT marks the class B road test. Severities follow "Criterios de calificación"
-// (DGT, September 2019): E = eliminatoria, D = deficiente, L = leve. `ref` is the
+// (DGT, December 2026): E = eliminatoria, D = deficiente, L = leve. `ref` is the
 // section of that document.
 import { PSI, mod4, wrap } from './town.js';
 import { extra } from './traffic.js';
@@ -11,6 +11,7 @@ export const FAULTS = {
   riderHit: ['E', 'Atropello de un ciclista o patinete', 'You hit a cyclist or e-scooter', '15.1', 'Stay behind until there is room to pass.'],
   riderE: ['E', 'Reducir peligrosamente la separación lateral con un ciclista', 'Passed a cyclist or e-scooter dangerously close', '4.3', 'Leave at least 1.5 metres, or stay behind.'],
   riderD: ['D', 'Reducir la separación lateral con un ciclista', 'Passed a cyclist or e-scooter with less than 1.5 metres', '4.3', 'Leave at least 1.5 metres, or stay behind.'],
+  riderClose: ['D', 'No dejar cinco metros con el ciclista que precede', 'Followed a cyclist closer than 5 metres', '4.2', 'Stay at least 5 metres behind until you can pass.'],
   evasive: ['E', 'Obligar a otro vehículo a una maniobra brusca', 'You made another driver brake hard', '15.1.2', 'Wait for a bigger gap.'],
   red: ['E', 'No respetar el semáforo en rojo', 'Went through a red light', '11.3', 'Look for the lights as soon as you enter the street.'],
   amber: ['D', 'Rebasar el semáforo en ámbar pudiendo detenerse', 'Went through amber when you could have stopped', '11.3', 'Amber means stop unless stopping would be unsafe.'],
@@ -58,7 +59,7 @@ export const LESSONS = {
   rounds: { name: 'Roundabouts', one: 'roundabout', goal: 4, at: (n) => n.type === 'round', faults: ['ringWrong', 'ringSignal'] },
   giveway: { name: 'STOP and giving way', one: 'junction', goal: 5, at: (n, dir) => n.type === 'right' || (n.type === 'stop' || n.type === 'yield') && n.minor.includes(dir), faults: ['stop', 'giveWay', 'evasive', 'idle'] },
   lights: { name: 'Traffic lights, lanes and turns', one: 'junction', goal: 5, at: (n) => n.type === 'lights', faults: ['red', 'amber', 'overshoot', 'position', 'rightLane', 'cutIn', 'noSignal', 'wrongSignal', 'lateSignal'] },
-  hazards: { name: 'Hazards: children, cyclists, vans, buses', one: 'hazard', goal: 5, at: () => false, faults: ['pedHit', 'pedE', 'pedD', 'riderHit', 'riderE', 'riderD', 'crash', 'harsh'] },
+  hazards: { name: 'Hazards: children, cyclists, vans, buses', one: 'hazard', goal: 5, at: () => false, faults: ['pedHit', 'pedE', 'pedD', 'riderHit', 'riderE', 'riderD', 'riderClose', 'crash', 'harsh'] },
   park: { name: 'Parallel parking', one: 'parking', goal: 2, at: () => false, faults: ['parkOut', 'parkPart', 'parkAngle', 'parkFar', 'parkTime', 'reverse'] },
 };
 // The lesson that helps most with these mistakes, or null.
@@ -176,8 +177,10 @@ export class Exam {
 
   // Was the indicator right for this move? want: -1 left, 1 right.
   checkSignal(want, e = this) {
-    if (e.ind === want) { if (e.indT < 1.2 && e.indS < 14) this.fault('lateSignal', 5); } else this.fault(e.ind === 0 ? 'noSignal' : 'wrongSignal', 5);
+    if (e.ind === want) { if (e.indT < 1.2 && e.indS < 14) this.fault('lateSignal', 5); } else if (e.ind !== 0) this.fault('wrongSignal', 5); else if (this.company()) this.fault('noSignal', 5);
   }
+  // A missing signal only counts when there is somebody about to see it (sections 3.2, 5.2, 7.2).
+  company() { const c = this.car, TR = this.traffic, near = (o, d) => Math.hypot(o.x - c.x, o.z - c.z) < d; return TR.movers.some((o) => near(o, 70)) || TR.hz.riders.some((o) => near(o, 70)) || TR.peds.some((o) => near(o, 35)); }
   looked() { this.looks[1]++; if (this.time - this.look < 7) this.looks[0]++; }
 
   // For a lesson: how far it is from the start of each street to the next place worth practising.
@@ -329,6 +332,8 @@ export class Exam {
     const wait = sig !== 'g' || gap < 10 || z || queue || (w.rem < 14 && w.dest.type !== 'lights' && w.dest.type !== 'bend' && this.traffic.conflicts(w.dest, w.dir, p?.rel ?? 0, this.car, 5).length) || (sig === 'g' && p?.rel === 3 && this.traffic.conflicts(w.dest, w.dir, 3, this.car, 6).length);
     if (this.held('idle', v < 0.3 && !wait && !(this.lesson?.spot && !p), 7, dt)) { this.fault('idle', 25); this.timers.idle = 0; if (p) { p.said = false; } }
     if (this.held('close', v > 6 && gap < v * 0.6, 2.5, dt)) this.fault('close', 20);
+    const bike = this.traffic.hz.ahead(w, 9); // centre to centre: 2.95 m of it is half the car and half the bicycle
+    if (this.held('bike', bike && bike.r.kind !== 'scooter' && v > 2 && bike.d < 7.4 && Math.abs(bike.r.w.lat - w.lat) < 1.6 && v < bike.r.v + 1.5, 4, dt)) this.fault('riderClose', 25);
 
     // ---- where on the road
     if (e.oneway && w.sense !== e.oneway) { if (this.held('noEntry', v > 1, 0.5, dt)) this.fault('noEntry', 20); }
@@ -400,7 +405,7 @@ export class Exam {
       const rel = mod4(w.dir - e.dir), n = e.node; this.entry = null; this.redHold = null;
       if (T.origin(w.edge, w.sense) !== n) return;
       this.turned = this.leaving = { node: n, dir: e.dir, out: e.out ?? w.dir };
-      if (n.type === 'round') { this.looked(); if (this.ind !== 1 && !(this.indT < 2.5 && this.indTurn > 0.2)) this.fault('ringSignal', 5); this.ind = 0; }
+      if (n.type === 'round') { this.looked(); if (this.ind !== 1 && !(this.indT < 2.5 && this.indTurn > 0.2) && this.company()) this.fault('ringSignal', 5); this.ind = 0; }
       else if (n.type !== 'bend') {
         if (rel === 1 || rel === 3) { this.checkSignal(rel === 1 ? 1 : -1, e); this.looked(); if (e.two && (rel === 1) !== (e.lane === 0)) this.fault('position'); }
         else if (rel === 0 && e.ind) this.fault('wrongSignal', 5);

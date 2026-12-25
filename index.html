@@ -110,6 +110,7 @@ addEventListener('error', (e) => {
     </section>
     <section class="pane">
       <label class="set long"><span>Satnav<small>Where to go next</small></span><select id="mDest"></select></label>
+      <label class="set"><span>Satnav voice</span><select id="mVoice"><option value="es">Spanish</option><option value="both">Spanish + English</option><option value="en">English</option><option value="">Off</option></select></label>
       <label class="set"><span>Time</span><select id="mTime" data-scene="time"><option value="day">Day</option><option value="dusk">Sunset</option><option value="night">Night</option><option value="random">Surprise me</option></select></label>
       <label class="set"><span>Weather<small>Rain is slippery, snow very slippery</small></span><select id="mSky" data-scene="sky"><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="rain">Rain</option><option value="snow">Snow</option><option value="fog">Fog</option><option value="random">Surprise me</option></select></label>
       <label class="set"><span>Traffic</span><select id="oTraffic"><option value="0">Empty</option><option value="8">Quiet</option><option value="15">Normal</option><option value="22">Busy</option></select></label>
@@ -173,7 +174,7 @@ addEventListener('error', (e) => {
       <label class="set"><span>Traffic</span><select id="fTraffic"></select></label>
       <label class="set"><span>Hazards<small>Cyclists, children, vans, car doors</small></span><select id="fRisk"></select></label>
       <label class="set"><span>Lights and wipers<small><span class="lampKeys"></span></small></span><select id="fLamps" data-scene="lamps"><option value="auto">Automatic</option><option value="self">I use the switches</option></select></label>
-      <label class="set"><span>Satnav speaks Spanish<small>The text on screen is in both languages</small></span><input type="checkbox" id="fVoice"></label>
+      <label class="set"><span>Satnav voice<small>The text on screen is in both languages</small></span><select id="fVoice"><option value="es">Spanish</option><option value="both">Spanish + English</option><option value="en">English</option><option value="">Off</option></select></label>
       <p>Street data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Signs and limits in the real cities may be out of date.</p>
     </section>
     <section class="pane"><dl class="keyList"></dl></section>
@@ -196,7 +197,7 @@ addEventListener('error', (e) => {
     </section>
     <section class="pane">
       <label class="set"><span>English under the Spanish</span><input type="checkbox" id="tEn"></label>
-      <label class="set"><span>Examiner speaks Spanish</span><input type="checkbox" id="tVoice"></label>
+      <label class="set"><span>Examiner's voice<small>In an exam always Spanish, as in the real test</small></span><select id="tVoice"><option value="es">Spanish</option><option value="both">Spanish + English</option><option value="en">English</option><option value="">Off</option></select></label>
       <p id="tKeys" class="note" hidden></p>
       <label class="set"><span>Tell me what to do next<small>Not in an exam</small></span><input type="checkbox" id="tHints"></label>
       <label class="set"><span>Map on screen<small>Not in an exam</small></span><input type="checkbox" id="tMap"></label>
@@ -205,8 +206,9 @@ addEventListener('error', (e) => {
     <section class="pane"><dl class="keyList"></dl></section>
     <section class="pane">
       <p id="tHist"></p>
+      <ol id="tRows"></ol>
       <h2>How it is marked</h2>
-      <p>You fail with one eliminatoria, two deficientes, one deficiente and five leves, or ten leves. Severities follow the DGT marking criteria of September 2019. This is practice, not official training: your driving school and the current DGT rules come first.</p>
+      <p>You fail with one eliminatoria, two deficientes, one deficiente and five leves, or ten leves. Severities follow the DGT marking criteria of December 2026. This is practice, not official training: your driving school and the current DGT rules come first.</p>
       <h2>Not simulated</h2>
       <p>The vehicle-check questions before the drive, motorways in the test, overtaking cars, clutch stalls and where your eyes are looking.</p>
     </section>

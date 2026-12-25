@@ -5,7 +5,7 @@
 // Headings replace the town's four directions: `dir` here is an angle, psi.
 import { Town, wrap } from './town.js';
 import { Traffic, extra, spots } from './traffic.js';
-import { Gps, near } from './gps.js';
+import { Gps, near, units } from './gps.js';
 import { clamp } from './input.js';
 import { level, roadShape } from './roadshape.js';
 import { TOWNS, farEnd, isTrip, others, spelled, tidy } from './places.js';
@@ -267,8 +267,8 @@ export class CityGps extends Gps {
     if (!(w = this.start(w))) return;
     const T = this.town, key = `${w.edge.i},${w.sense},${this.dest.id}`; if (this.at !== key || this.dest.edge === w.edge) { const old = this.route; this.at = key; this.route = this.plan(w); if (this.route) { this.route.s = w.s; this.route.total = this.route.cost; } else this.route = old; }
     const r = this.route; if (!r) { this.next = null; return; } this.left = Math.max(0, r.total - (w.s - r.s)); if (w.wrong) { this.wrongWay(w.edge); return; } this.warned = null;
-    if (this.fresh) { this.fresh = false; this.onSay(`Vamos a ${this.dest.es}.`); }
-    if (w.edge === this.dest.edge && !r.steps.length && this.left < 10 && !isTrip(this.dest.id)) { /* the motorway is not an arrival: the trip goes on */ this.onSay('Ha llegado a su destino.'); this.next = { icon: 'pin', es: 'Ha llegado a su destino.', en: `You have arrived: ${this.dest.es}.`, d: 0 }; this.pause = 5; this.route = null; return; }
+    if (this.fresh) { this.fresh = false; this.onSay(`Vamos a ${this.dest.es}.`, this.going); }
+    if (w.edge === this.dest.edge && !r.steps.length && this.left < 10 && !isTrip(this.dest.id)) { /* the motorway is not an arrival: the trip goes on */ this.onSay('Ha llegado a su destino.', 'You have arrived.'); this.next = { icon: 'pin', es: 'Ha llegado a su destino.', en: `You have arrived: ${this.dest.es}.`, d: 0 }; this.pause = 5; this.route = null; return; }
     // Every street at a junction, no-entry ones too, as the driver sees them: a fork needs a word even when it hardly bends.
     const seen = (s) => s.node.ends.filter(([e]) => e !== s.from && e !== s.edge).map(([e, k]) => wrap(T.leave(e, k) - T.dir(s.from, s.fs))), fork = (s) => { const o = seen(s).filter((a) => Math.abs(a) < 0.95 && Math.abs(a) <= Math.abs(s.rel) + 0.2); return o.length ? (o.some((a) => a < s.rel) ? o.some((a) => a > s.rel) ? null : 'left' : 'right') : null; };
     let d = w.edge.len - w.s, step = null, outs = 0, i = 0;
@@ -284,7 +284,7 @@ export class CityGps extends Gps {
     const turn = (s) => { const l = s.rel > 0, o = seen(s).filter((a) => a * s.rel > 0 && Math.abs(a) > 0.35 && Math.abs(a) < 2.7), least = o.length && o.every((a) => Math.abs(a) > Math.abs(s.rel)), most = o.length && o.every((a) => Math.abs(a) < Math.abs(s.rel)); return [`gire ${least ? 'ligeramente ' : most ? 'del todo ' : ''}a la ${l ? 'izquierda' : 'derecha'}`, `turn ${least ? 'slightly ' : most ? 'sharp ' : ''}${l ? 'left' : 'right'}`, least ? (l ? 'keepLeft' : 'keepRight') : l ? 'left' : 'right']; };
     const [es, en, icon] = outs ? [`en la glorieta, tome la ${k[0]} salida`, `at the roundabout, take the ${k[1]} exit`, 'ring'] : Math.abs(step.rel) > 2.7 ? ['cambie de sentido', 'turn round', 'back'] : Math.abs(step.rel) <= 0.6 ? (fork(step) === 'left' ? ['manténgase a la izquierda', 'keep left', 'keepLeft'] : ['manténgase a la derecha', 'keep right', 'keepRight']) : turn(step); d = Math.max(0, d - 6);
     this.next = { icon, es: `${cap(es)}.`, en: `${d < 15 ? `${cap(en)} now` : `In ${near(d)}, ${en}`}${into ? `: ${into}` : ''}`, d, step };
-    const id = `${step.node.id},${step.edge.i}`; if (d < 100 && this.told !== id && d > 3) { this.told = id; this.onSay(d > 60 ? `En cien metros, ${es}.` : `${cap(es)}.`); }
+    const id = `${step.node.id},${step.edge.i}`; if (d < 100 && this.told !== id && d > 3) { this.told = id; this.onSay(d > 60 ? `En cien metros, ${es}.` : `${cap(es)}.`, d > 60 ? `In 100 ${units.mph ? 'yards' : 'metres'}, ${en}.` : `${cap(en)}.`); }
   }
   line(car) {
     if (!this.route) return null; const pts = [[car.x, car.z]], w = this.planned, add = (e, sense, a, b) => { for (let i = 0; i < e.pts.length; i++) { const j = sense > 0 ? i : e.pts.length - 1 - i, s = sense > 0 ? e.cum[j] : e.len - e.cum[j]; if (s > a && s < b) pts.push(e.pts[j]); } }, D = this.dest; if (!w) return null; const S = this.route.steps;

@@ -3,7 +3,8 @@
 // and vans left in the lane. Also what happens to someone who is hit. No drawing here.
 import { wrap } from './town.js';
 
-const KINDS = ['bike', 'scooter', 'bike', 'scooter', 'bike', 'scooter'], HOW_MANY = [0, 3, 6], VANS = [0, 2, 4], EVERY = [[1e9, 0], [70, 60], [22, 18]]; // seconds between surprises: off, some, lots
+const KINDS = ['bike', 'scooter', 'bike', 'scooter', 'bike', 'scooter'], HOW_MANY = [0, 2, 6], VANS = [0, 1, 4], EVERY = [[1e9, 0], [170, 160], [22, 18]]; // seconds between surprises: off, some (about what a normal drive brings), lots (to practise)
+const USUAL = ['startOut', 'startOut', 'startOut', 'startOut', 'sitDoor', 'sitDoor', 'sitDoor', 'playKid']; // on "some", children by the road are the exception
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 export class Hazards {
@@ -90,7 +91,7 @@ export class Hazards {
   local(q, x, z) { const dx = x - q.x, dz = z - q.z, s = Math.sin(q.psi), c = Math.cos(q.psi); return [dx * s + dz * c, dz * s - dx * c]; } // forwards, right
   playKid(P) { // a child already playing on the pavement, a good way off; it does not always run out
     if (P.w?.edge && P.w.edge.limit > 30 && Math.random() < 0.8) return false; const far = Math.max(24, 60 - this.need(P.speed)); if (![[far, 13], [20, 13], [far, 8], [20, 8], [far], [20]].some((a) => this.startKid(P, ...a))) return false;
-    const n = this.now; Object.assign(n, { step: -1, runs: Math.random() < 0.65, stops: Math.random() < 0.35, deep: 0 }); const w = this.town.point(n.e, n.sense, n.s, 0); n.along = [Math.sin(w.psi), Math.cos(w.psi)];
+    const n = this.now; Object.assign(n, { step: -1, runs: Math.random() < (this.traffic.risk > 1 ? 0.65 : 0.3), stops: Math.random() < 0.35, deep: 0 }); const w = this.town.point(n.e, n.sense, n.s, 0); n.along = [Math.sin(w.psi), Math.cos(w.psi)];
     const L = Math.hypot(n.b.x - n.a.x, n.b.z - n.a.z), out = [(n.a.x - n.b.x) / L, (n.a.z - n.b.z) / L]; for (const d of [1.3, 0.8, 0.4]) if ([-1.2, 0, 1.2].every((k) => (this.traffic.crash?.room(n.a.x + out[0] * d + n.along[0] * k, n.a.z + out[1] * d + n.along[1] * k) ?? 9) > 0.35)) { n.deep = d; break; } n.out = out; this.play(n, 0); return true;
   }
   play(n, dt) { // kicking a ball or following the dog up and down the pavement
@@ -169,13 +170,17 @@ export class Hazards {
       if (r.fall) continue; TR.drive(r, dt); r.wob = (r.wob ?? r.id * 2) + dt * Math.min(1, r.v / 3); r.side = 0.8 + 0.09 * Math.sin(r.wob * 1.1) + 0.05 * Math.sin(r.wob * 2.7); if (Math.hypot(r.x - P.x, r.z - P.z) > 210) { TR.spawn(r); r.near = null; } r.roll += r.v * dt; this.passed(r, P);
     }
     const f = this.ahead(P.w, 16); if (f && P.speed > 1.5 && (f.r.follow = (f.r.follow || 0) + dt) > 9) { f.r.follow = -30; this.log.push({ type: 'rider', kind: f.r.kind, gap: 9 }); } // staying behind is fine too
-    const n = this.now; if (!n) { if ((this.wait -= dt) <= 0 && !['playKid', 'playKid', 'sitDoor', 'startOut'].sort(() => Math.random() - 0.5).some((k) => this[k](P))) this.wait = 0.4; return; }
+    const n = this.now; if (!n) { if ((this.wait -= dt) <= 0 && !this.surprise(P)) this.wait = 0.4; return; }
     n.t += dt; const w = P.w, away = Math.hypot(P.x - (n.a || n.car).x, P.z - (n.a || n.car).z);
     if (!n.past && (w?.edge !== n.e || w.sense !== n.sense || w.s > n.s + 3.2)) { n.past = true; n.pastT = n.t; if (w?.edge === n.e && n.step !== -1) this.log.push({ type: n.type }); }
     if (n.type === 'kid') { this.runKid(n, P, dt); if (n.past && (n.along ? TR.people.hidden(n.kid.x, n.kid.z) : (n.step === 4 || away > 60) && away > 32) || n.t > 120 && away > 62) this.end(); }
     else if (n.type === 'out') { if (n.t > 9 && !this.out?.going || n.past || !this.out) { if (!n.past) this.log.push({ type: 'out' }); this.end(); } else if (this.out.going && this.out.s - this.out.out.s > 24) { this.log.push({ type: 'out' }); this.end(); } }
     else if (n.step === -1) { const d = n.s - (w?.s ?? 0), need = this.need(P.speed); if (n.past || w?.edge === n.e && w.sense === n.sense && d <= need && d > need - 6 || n.t > 25) { n.step = 0; n.t = 0; if (n.past) this.end(); } }
     else { if (n.torn) this.fling(n.torn, dt); if (!n.left && (n.past || P.speed < 1.2 && n.t > 3 || n.driver)) this.getOut(n, P, dt); const shut = n.torn ? n.past && n.t > n.pastT + 1.5 || n.t > 14 : n.left || n.driver?.lap > 0 || n.t > 40 && !n.driver; n.open = Math.max(0, Math.min(1, n.open + (shut ? -dt : dt) / 0.7)); if (shut && !n.driver) n.past = true; if (shut && !n.open && !n.driver) this.end(); }
+  }
+  surprise(P) { // on "some" it waits for a place where the chosen one fits, so that the mix stays as it should
+    if (this.traffic.risk > 1) return ['playKid', 'playKid', 'sitDoor', 'startOut'].sort(() => Math.random() - 0.5).some((k) => this[k](P));
+    if (!this.like || ++this.tries > 60) { this.like = pick(USUAL); this.tries = 0; } if (!this[this.like](P)) return false; this.like = null; return true;
   }
   end() { this.now = null; this.wait = this.gap(); }
 }
