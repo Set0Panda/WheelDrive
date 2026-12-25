@@ -16,7 +16,8 @@ const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647
 
 const X = { A: 0, B: 115, C: 235, D: 355, E: 760 }, Z = [0, 115, 235, 350];
 const PARK = 2.3;
-export const RING = { island: 8.6, lane: 12.2, outer: 15.5 };
+export const RING = { island: 8.6, lane: 12.2, outer: 15.5, ease: 5 }, BEND = 7; // ease: radius of the kerb between a street and the ring; BEND: on the outside of a corner
+export const mouth = (h) => Math.sqrt((RING.outer + RING.ease) ** 2 - (h + RING.ease) ** 2); // how far from the middle that kerb begins, on a street h metres to each side
 
 const NODES = { // `minor` = directions of travel that must give way
   A0: ['bend'], B0: ['yield', [3]], C0: ['free'], D0: ['yield', [3]], E0: ['round'],
@@ -138,9 +139,10 @@ export class Town {
   isRoad(x, z) {
     for (const id in this.nodes) {
       const n = this.nodes[id], dx = x - n.x, dz = z - n.z;
-      if (n.type === 'round') { const r = Math.hypot(dx, dz); if (r < RING.outer) return r > RING.island; continue; }
+      if (n.type === 'round') { const r = Math.hypot(dx, dz); if (r < RING.outer) return r > RING.island; const ax = Math.abs(dx), az = Math.abs(dz), E = RING.ease, wide = (al, si, h) => { const m = mouth(h); return al < m && si >= h && si < h + E && Math.hypot(al - m, si - h - E) > E; };
+        if (n.arms[dx > 0 ? 0 : 2] && wide(ax, az, n.hz) || n.arms[dz > 0 ? 1 : 3] && wide(az, ax, n.hx)) return true; continue; }
       const ax = Math.abs(dx), az = Math.abs(dz), r = 4.5;
-      if (ax <= n.hx && az <= n.hz) return true;
+      if (ax <= n.hx && az <= n.hz) return !(n.type === 'bend' && !n.arms[dx > 0 ? 0 : 2] && !n.arms[dz > 0 ? 1 : 3] && ax > n.hx - BEND && az > n.hz - BEND && Math.hypot(ax - n.hx + BEND, az - n.hz + BEND) > BEND);
       // rounded kerbs between two neighbouring arms
       if (ax < n.hx + r && az < n.hz + r && ax > n.hx && az > n.hz && n.arms[dx > 0 ? 0 : 2] && n.arms[dz > 0 ? 1 : 3]) return Math.hypot(ax - n.hx - r, az - n.hz - r) > r;
     }

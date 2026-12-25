@@ -45,32 +45,35 @@ export class Traffic {
   }
   ahead(c, d) { const s = c.s + d; if (s <= c.path.len) return this.sample(c.path, s); return this.sample(c.next, Math.min(s - c.path.len, c.next.len)); }
   // ---- where in the lane: metres to the right of its middle, s metres along the path
-  swing(c, s) {
+  swing(c, s, now) { // now: where it is, pulling out over a few metres; otherwise the line it is heading for
     const p = c.path, o = c.out, V = c.pass; let r = 0; if (p.turn) return 0;
     if (o && o.path === p) r += o.S * (1 - smooth((s - o.s) / 8)); // coming out of a parking space
-    if (V && V.e === p.edge && V.sense === p.sense) r -= SIDE(c) * (1 - smooth((Math.abs(p.s0 + s - V.s) - 5.2 - extra(c)) / 8)); // round a van
+    if (V && V.e === p.edge && V.sense === p.sense) r -= SIDE(c) * (now ? clamp((c.s - c.over) / 5, 0, 1) : 1) * (1 - smooth((Math.abs(p.s0 + s - V.s) - 5.2 - extra(c)) / 8)); // round a van
     return r;
   }
-  see(c, d) { const [x, z, psi] = this.ahead(c, d), r = c.pass || c.out ? (c.s + d <= c.path.len ? this.swing(c, c.s + d) : 0) : 0; return r ? [x - Math.cos(psi) * r, z + Math.sin(psi) * r, psi] : [x, z, psi]; }
+  see(c, d, now) { const [x, z, psi] = this.ahead(c, d), r = c.pass || c.out ? (c.s + d <= c.path.len ? this.swing(c, c.s + d, now) : 0) : 0; return r ? [x - Math.cos(psi) * r, z + Math.sin(psi) * r, psi] : [x, z, psi]; }
   spot(c, d) { // a point of the car itself, also where it has just come from
-    if (c.s + d >= 0) return this.see(c, d); const s = c.s + d, B = c.back;
-    if (B && B.len + s >= 0) return this.sample(B, B.len + s); const [x, z, psi] = this.sample(c.path, 0); return [x + Math.sin(psi) * s, z + Math.cos(psi) * s, psi];
+    if (c.s + d >= 0) return c.s + d > c.path.len && !c.next ? this.sample(c.path, c.path.len) : this.see(c, d, true); let s = c.s + d;
+    for (const B of c.back || []) { if (B.len + s >= 0) return this.sample(B, B.len + s); s += B.len; }
+    const B = c.back?.at(-1) || c.path, [x, z, psi] = this.sample(B, 0); return [x + Math.sin(psi) * s, z + Math.cos(psi) * s, psi];
   }
+  moved(c) { c.back = [c.path, ...(c.back || [])]; let l = 0; c.back = c.back.filter((p) => { const keep = l < 14; l += p.len; return keep; }); c.path = c.next; c.waited = 0; this.plan(c); } // on to the next piece of road
+  // A corner is taken in one wide curve: each axle follows the average of the lane a few metres before and after it.
+  axle(c, d, w) { let x = 0, z = 0, n = 0; for (let i = -3; i <= 3; i++) { const k = 4 - Math.abs(i), p = this.spot(c, d + w * i / 3); x += p[0] * k; z += p[1] * k; n += k; } return [x / n, z / n]; }
   place(c) {
-    if (c.bus) { const [ax, az] = this.spot(c, 2.95), [bx, bz] = this.spot(c, -2.75); c.x = (ax + bx) / 2; c.z = (az + bz) / 2; c.psi = Math.atan2(ax - bx, az - bz); if (c.ease) { c.x += c.from.x * c.ease; c.z += c.from.z * c.ease; } return; } // both axles follow the lane
-    const [x, z, psi] = this.sample(c.path, c.s), moved = c.pass || c.out, r = (c.side || 0) + (moved ? this.swing(c, c.s) : 0), turn = moved ? Math.atan(this.swing(c, c.s + 0.5) - this.swing(c, c.s - 0.5)) : 0; // cyclists keep to the right of the lane
-    c.x = x; c.z = z; c.psi = c.psi + wrap(psi - turn - c.psi) * (c.ease ? 0.06 : c.path.turn ? 0.35 : 1); if (c.ease) { c.x += c.from.x * c.ease; c.z += c.from.z * c.ease; } if (r) { c.x -= Math.cos(psi) * r; c.z += Math.sin(psi) * r; }
+    const f = c.bus ? 2.95 : c.rider ? 0.55 : 1.35, b = c.bus ? -2.75 : -f, w = c.bus ? 4 : c.rider ? 2.6 : 4.2, [ax, az] = this.axle(c, f, w), [bx, bz] = this.axle(c, b, w), psi = Math.atan2(ax - bx, az - bz), r = c.side || 0;
+    c.x = (ax + bx) / 2 - Math.cos(psi) * r; c.z = (az + bz) / 2 + Math.sin(psi) * r; c.psi = c.ease ? c.psi + wrap(psi - c.psi) * 0.06 : psi; if (c.ease) { c.x += c.from.x * c.ease; c.z += c.from.z * c.ease; } // cyclists keep to the right of the lane
   }
 
   // ---- vans parked in the lane, and bus stops
   // How far this car may go before it must wait for a van, or Infinity. Sets c.pass once there is room to go round.
   round(c) {
-    const p = c.path, x = extra(c); if (c.pass && (p.edge !== c.pass.e || c.pass.s - p.s0 - c.s < -14 - x)) c.pass = null; if (p.turn) return Infinity; let stop = Infinity;
+    const p = c.path, x = extra(c); if (c.pass && (p.edge !== c.pass.e || c.pass.s - p.s0 - c.s < -20 - x)) c.pass = null; if (p.turn) return Infinity; let stop = Infinity;
     for (const V of this.hz.vans) {
       if (V.e !== p.edge || c.pass === V) continue; const mine = p.s0 + c.s;
       if (V.sense === p.sense) {
         const d = V.s - mine; if (p.lane > 0 || d < -1 || d > 45) continue; const queue = this.bodies().some((b) => b !== c && b !== V && b.w?.edge === p.edge && b.w.sense === p.sense && !(b.w.lane > 0) && b.w.s > mine && b.w.s < V.s + 9 && b.pass !== V);
-        if (d < 32 + x && !queue && this.clearPast(c, V, d)) c.pass = V; else stop = Math.min(stop, Math.max(0, d - 13.6 - x));
+        if (d < 32 + x && !queue && this.clearPast(c, V, d)) { c.pass = V; c.over = c.s; } else stop = Math.min(stop, Math.max(0, d - 13.6 - x));
       } else if (V.across && V.by && V.by !== c) { const d = p.edge.len - V.s - mine - 18 - x; if (d > -3) { stop = Math.min(stop, Math.max(0, d)); if (V.by === this.player) c.yield = this.time; } } // someone is coming round it on our side
     }
     return stop;
@@ -197,7 +200,7 @@ export class Traffic {
     c.v = Math.max(0, c.v + c.a * dt); if (c.v < 0.05 && vt < 0.05) c.v = 0;
     c.stuck = c.v < 0.2 ? c.stuck + dt : 0;
     c.s += c.v * dt; if (c.ease) c.ease = Math.max(0, c.ease - c.v * dt / 9);
-    if (c.s >= c.path.len) { c.s -= c.path.len; c.back = c.path; c.path = c.next; c.waited = 0; this.plan(c); }
+    if (c.s >= c.path.len) { c.s -= c.path.len; this.moved(c); }
     this.place(c);
     const conn = c.path.turn ? c.path : c.next, d = c.path.turn ? 0 : c.path.len - c.s, r = mod4(conn.outDir - conn.inDir), type = conn.node.type;
     c.ind = type === 'bend' ? 0 : type === 'round' ? (c.path.turn && c.path.len - c.s < 15 ? 1 : 0) : d < 32 ? (r === 1 ? 1 : r === 3 ? -1 : 0) : 0; this.arrows(c);
@@ -205,7 +208,7 @@ export class Traffic {
     if ((c.stuck > 30 || !Number.isFinite(c.x)) && Math.hypot(c.x - this.player.x, c.z - this.player.z) > 75) this.spawn(c);
   }
 
-  arrows(c) { if (c.pass) { const d = c.pass.s - c.path.s0 - c.s; c.ind = d > 2 ? -1 : d < -2 ? 1 : 0; } if (c.calling) c.ind = c.calling; if (c.calling && c.served) c.calling = 0; }
+  arrows(c) { if (c.pass) { const d = c.pass.s - c.path.s0 - c.s; c.ind = d > 2 ? -1 : d < -2 && d > -14 ? 1 : 0; } if (c.calling) c.ind = c.calling; if (c.calling && c.served) c.calling = 0; }
 
   addPed(z, side) {
     const e = z.edge, p = { zebra: z, side, q: -(e.hw + 1), wait: true, on: false, t: 0, speed: 1.15 + Math.random() * 0.4, look: Math.floor(Math.random() * 6), off: (Math.random() - 0.5) * 1.6 };

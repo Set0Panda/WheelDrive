@@ -5,7 +5,8 @@ import { Surprises } from './riders.js';
 import { dent, repair } from './damage.js';
 import { Crowd } from './people.js';
 import { busLamps, makeBus } from './bus.js';
-import { DIR, PSI, RING, mod4 } from './town.js';
+import { makeLorry } from './lorry.js';
+import { BEND, DIR, PSI, RING, mod4, mouth } from './town.js';
 
 let seed = 99; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 // Colours in about the proportions you see on a Spanish street: mostly white, grey and black.
@@ -94,7 +95,7 @@ export const SIGN = {
   round: (g) => { disc(g, 126, '#fff'); disc(g, 120, '#0b4ea2'); g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = 22; for (let k = 0; k < 3; k++) { const a = k * 2.094; g.beginPath(); g.arc(128, 128, 62, a, a + 1.35); g.stroke(); const e = a; g.save(); g.translate(128 + 62 * Math.cos(e), 128 + 62 * Math.sin(e)); g.rotate(e); g.beginPath(); g.moveTo(-28, 4); g.lineTo(28, 4); g.lineTo(0, -34); g.fill(); g.restore(); } },
   town: (g) => { g.fillStyle = '#fff'; g.fillRect(0, 40, 256, 176); g.strokeStyle = '#c1121f'; g.lineWidth = 12; g.strokeRect(8, 48, 240, 160); g.fillStyle = '#111'; g.font = 'bold 44px Bahnschrift, sans-serif'; g.fillText('VILLAR', 128, 120); g.fillText('DEL TORO', 128, 172); },
 };
-for (const v of [10, 20, 30, 40, 50, 60, 70, 80, 90]) SIGN[v] = (g) => { disc(g, 126, '#c1121f'); disc(g, 98, '#fff'); g.fillStyle = '#111'; g.font = 'bold 116px Bahnschrift, sans-serif'; g.fillText(v, 128, 170); };
+for (const v of [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 120]) SIGN[v] = (g) => { disc(g, 126, '#c1121f'); disc(g, 98, '#fff'); g.fillStyle = '#111'; g.font = `bold ${v > 99 ? 96 : 116}px Bahnschrift, sans-serif`; g.fillText(v, 128, v > 99 ? 162 : 170); };
 function disc(g, r, c) { g.fillStyle = c; g.beginPath(); g.arc(128, 128, r, 0, 7); g.fill(); }
 function oct(g, r, c) { g.fillStyle = c; g.beginPath(); for (let i = 0; i < 8; i++) g.lineTo(128 + r * Math.cos((i + 0.5) * Math.PI / 4), 128 + r * Math.sin((i + 0.5) * Math.PI / 4)); g.fill(); }
 function tri(g, m, c) { g.fillStyle = c; g.beginPath(); g.moveTo(6 + m, 20 + m * 0.6); g.lineTo(250 - m, 20 + m * 0.6); g.lineTo(128, 236 - m * 1.25); g.fill(); }
@@ -105,9 +106,10 @@ export class TownView {
     this.tree = base?.tree || L.tree(); this.ground(); this.wear(); this.marks(); this.houses(); this.furniture(); this.movers();
   }
 
+  mouth(h) { const m = mouth(h), E = RING.ease, a = Math.atan2(h + E, m); return Array.from({ length: 9 }, (_, i) => { const t = -Math.PI / 2 - (Math.PI / 2 - a) * i / 8; return [m + E * Math.cos(t), h + E + E * Math.sin(t)]; }); } // the kerb from a street into the ring, as [along, to the side]
   corner(n, sx, sz) { // kerb line round one corner of a block, from the z-side to the x-side
     const pts = [];
-    if (n.type === 'round') { const a0 = Math.asin(n.hz / RING.outer), a1 = Math.acos(n.hx / RING.outer); for (let i = 0; i <= 12; i++) { const a = a0 + (a1 - a0) * i / 12; pts.push([n.x + sx * RING.outer * Math.cos(a), n.z + sz * RING.outer * Math.sin(a)]); } }
+    if (n.type === 'round') { const A = this.mouth(n.hz), B = this.mouth(n.hx), a0 = Math.atan2(A.at(-1)[1], A.at(-1)[0]), a1 = Math.PI / 2 - Math.atan2(B.at(-1)[1], B.at(-1)[0]); for (const [l, w] of A) pts.push([n.x + sx * l, n.z + sz * w]); for (let i = 1; i < 12; i++) { const a = a0 + (a1 - a0) * i / 12; pts.push([n.x + sx * RING.outer * Math.cos(a), n.z + sz * RING.outer * Math.sin(a)]); } for (const [l, w] of B.reverse()) pts.push([n.x + sx * w, n.z + sz * l]); }
     else { const r = 4.5; for (let i = 0; i <= 6; i++) { const a = i / 6 * Math.PI / 2; pts.push([n.x + sx * (n.hx + r - r * Math.sin(a)), n.z + sz * (n.hz + r - r * Math.cos(a))]); } }
     return pts;
   }
@@ -127,13 +129,19 @@ export class TownView {
     const wide = N.D0.hz, slim = N.E0.hz; // town streets are a little wider than the rural road
     slab([...this.corner(N.D0, 1, 1).reverse(), [366, wide], [372, slim], ...this.corner(N.E0, -1, 1), ...this.corner(N.E3, -1, -1).reverse(), [372, 350 - slim], [366, 350 - wide], ...this.corner(N.D3, 1, -1)], grass);
     // Everything outside the outer streets is one slab with a hole.
-    const out = (n, sx, sz) => { const p = []; if (n.type === 'round') { const s = Math.sqrt(RING.outer ** 2 - n.hz ** 2), q = Math.sqrt(RING.outer ** 2 - n.hx ** 2), A = Math.atan2(n.hz, -s), B = Math.atan2(-q, n.hx) ; for (let i = 0; i <= 20; i++) { const a = A + (B - A) * i / 20; p.push([n.x + sx * RING.outer * Math.cos(a), n.z + sz * RING.outer * Math.sin(a)]); } } else p.push([n.x + sx * n.hx, n.z + sz * n.hz]); return p; };
+    const out = (n, sx, sz) => {
+      const p = []; if (n.type !== 'round') { for (let i = 0; i <= 8; i++) { const a = Math.PI / 2 * i / 8; p.push([n.x + sx * (n.hx - BEND + BEND * Math.cos(a)), n.z + sz * (n.hz - BEND + BEND * Math.sin(a))]); } return n.id === 'A0' ? p : p.reverse(); }
+      const K = this.mouth(n.hz), J = this.mouth(n.hx), A = Math.atan2(K.at(-1)[1], -K.at(-1)[0]), B = Math.atan2(-J.at(-1)[0], J.at(-1)[1]); for (const [l, w] of K) p.push([n.x - sx * l, n.z + sz * w]); for (let i = 1; i < 24; i++) { const a = A + (B - A) * i / 24; p.push([n.x + sx * RING.outer * Math.cos(a), n.z + sz * RING.outer * Math.sin(a)]); } for (const [l, w] of J.reverse()) p.push([n.x + sx * w, n.z - sz * l]); return p;
+    };
     const hole = [...out(N.A0, -1, -1), [366, -wide], [372, -slim], ...out(N.E0, 1, -1), ...out(N.E3, 1, 1).reverse(), [372, 350 + slim], [366, 350 + wide], ...out(N.A3, -1, 1)];
     slab([[-1200, -1100], [2000, -1100], [2000, 1500], [-1200, 1500]], grass, [hole]);
     const w = N.A0.hx, n = N.B0.hz; // pavement along the edge of town
     const strip = (x0, x1, z0, z1) => plane(x0, x1, z0, z1, 0.135, paving, 1.7);
-    strip(-w - 3.6, 372, -n - 3.6, -n); strip(-w - 3.6, 372, 350 + n, 353.6 + n); strip(-w - 3.6, -w, -n, 350 + n);
-    strip(355 + N.D0.hx, 355 + N.D0.hx + 3.4, 12, 338);
+    strip(-w - 3.6, 366, -n - 3.6, -n); strip(-w - 3.6, 366, 350 + n, 353.6 + n); strip(-w - 3.6, -w, -n, 350 + n);
+    const flat = (l) => { const m = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(l.map(([x, z]) => new THREE.Vector2(x, -z)))).rotateX(-Math.PI / 2), paving), u = m.geometry.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) / 1.7, u.getY(i) / 1.7); m.position.y = 0.135; m.receiveShadow = true; G.add(m); };
+    for (const [m, k] of [[N.A0, -1], [N.A3, 1]]) { const p = [[m.x - m.hx, m.z + k * m.hz]]; for (let i = 0; i <= 8; i++) { const a = Math.PI / 2 * i / 8; p.push([m.x - m.hx + BEND - BEND * Math.cos(a), m.z + k * (m.hz - BEND + BEND * Math.sin(a))]); } flat(p); } // outside of the two bends
+    strip(355 + N.D0.hx, 355 + N.D0.hx + 3.4, N.D0.hz + 4.5, 350 - N.D3.hz - 4.5);
+    for (const [m, k] of [[N.D0, 1], [N.D3, -1]]) { const a = this.corner(m, 1, k), q = this.corner({ ...m, hx: m.hx + 3.4, hz: m.hz + 3.4, type: '' }, 1, k).reverse(), [x1, z1] = a[0], [x0, z0] = a.at(-1); flat([...a, [x0 + 3.4, z0], ...q, [366, z1 + k * 3.4], [366, z1]]); void x1; } // round the corner on to the road out of town
     for (const id of ['B2', 'E0', 'E3']) {
       const m = N[id], isl = new THREE.Mesh(new THREE.CylinderGeometry(RING.island, RING.island, 0.24, 48), [kerb, grass, grass]); isl.position.set(m.x, 0.06, m.z); isl.receiveShadow = true; G.add(isl);
       const f = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.9, 0.8, 24), kerb); f.position.set(m.x, 0.5, m.z); f.castShadow = true; G.add(f);
@@ -157,9 +165,9 @@ export class TownView {
     for (const e of T.edges) {
       const a = e.a.S[e.axis], b = e.len - e.b.S[e.axis];
       if (!e.oneway) { if (e.solid) { seg(e, 1, a, b, 0.12); seg(e, 1, a, b, -0.12); } else seg(e, 1, a, b, 0, 0.05, e.rural ? 3.5 : 2, e.rural ? 6 : 3); }
-      if (e.lanes === 2) for (const s of [1, -1]) seg(e, s, a, b, e.lw, 0.05, 2, 4);
+      if (e.lanes === 2) for (const s of [1, -1]) seg(e, s, s > 0 ? a : e.len - b, s > 0 ? b : e.len - a, e.lw, 0.05, 2, 4);
       const edge = e.oneway ? e.lw / 2 : e.lanes * e.lw;
-      if (e.park) for (const s of [1, -1]) seg(e, s, a + 5, b - 5, edge, 0.05, 1, 1); else if (e.rural) for (const s of [1, -1]) seg(e, s, a, b, edge, 0.08);
+      if (e.park) for (const s of [1, -1]) seg(e, s, (s > 0 ? a : e.len - b) + 5, (s > 0 ? b : e.len - a) - 5, edge, 0.05, 1, 1); else if (e.rural) for (const s of [1, -1]) seg(e, s, s > 0 ? a : e.len - b, s > 0 ? b : e.len - a, edge, 0.08);
       for (const sense of e.oneway ? [e.oneway] : [1, -1]) {
         const n = T.dest(e, sense), d = T.dir(e, sense), end = e.len - n.S[e.axis], mid = e.oneway ? 0 : e.lanes * e.lw / 2, hw = e.oneway ? e.lw / 2 : mid;
         const minor = n.minor.includes(d), p = T.point(e, sense, end + 0.35, mid);
@@ -321,6 +329,7 @@ export class TownView {
     const H = this.traffic.hz, V = this.vans ??= new Map(), o = H.out;
     for (const [q, g] of V) if (!H.vans.includes(q)) { this.group.remove(g); V.delete(q); }
     for (const q of H.vans) { let g = V.get(q); if (!g) { g = courier(makeHatch(0xf0f0ec, false, 'van')); this.group.add(g); V.set(q, g); } g.position.set(q.x, 0, q.z); g.rotation.y = q.psi; lights(g, { left: blink, right: blink }); }
+    const D = H.now?.type === 'door' && !H.now.car.body ? H.now.car : null; if (this.doorCar && this.doorCar !== D) { if (!this.doorCar.body && this.doorCar !== o?.src) { lights(this.wake(this.doorCar), {}); this.rest(this.doorCar); } this.doorCar = null; } if (D) { this.doorCar = D; lights(this.wake(D), { brake: H.now.step === -1 }); }
     if (this.outSrc && this.outSrc !== o?.src) { this.rest(this.outSrc); this.outSrc = null; }
     if (o) { this.outSrc = o.src; const g = this.wake(o.src); lights(g, { brake: o.going && (o.a < -0.6 || o.v < 0.1), left: (o.ind < 0 || o.hazard) && blink, right: (o.ind > 0 || o.hazard) && blink }); for (const w of g.userData.wheels) w.rotation.x += o.v * dt / 0.31; }
   }
@@ -338,10 +347,10 @@ export class TownView {
     }
     for (const id in this.lamps) for (const a of [0, 1]) { const s = T.signal(T.nodes[id], a, TR.time), m = this.lamps[id][a]; m[0].emissiveIntensity = s === 'r' ? 2.4 : 0; m[1].emissiveIntensity = s === 'a' ? 2.2 : 0; m[2].emissiveIntensity = s === 'g' ? 1.8 : 0; }
     TR.cars.forEach((c, i) => {
-      c.fuel = c.bus ? 1 : i % 7 === 4 ? 0 : FUEL[styleOf(i)]; // which engine js/audio.js plays: 0 petrol, 1 diesel, none for electric
-      if (this.cars[i] && !!this.cars[i].userData.bus !== !!c.bus) { this.group.remove(this.cars[i]); this.cars[i] = null; }
-      const g = this.cars[i] ??= (() => { if (c.bus) { const b = makeBus(); this.group.add(b); return b; } const kind = i % 7 === 4 ? 'saloon' : styleOf(i), h = makeHatch(i % 7 === 4 ? 0xefefec : tintOf(i, kind), false, kind); if (i % 7 === 4) taxi(h); this.group.add(h); return h; })(), u = g.userData;
-      g.position.set(c.x, 0, c.z); g.rotation.y = c.psi; lights(g, { brake: c.a < -0.6 || c.v < 0.1, left: (c.ind < 0 || c.hazard) && blink, right: (c.ind > 0 || c.hazard) && blink }); if (c.repaired) { c.repaired = false; repair(u.shell); } for (const w of u.wheels) w.rotation.x += c.v * dt / (c.bus ? 0.48 : 0.31); u.pitch = (u.pitch || 0) + (-c.a * (c.bus ? 0.002 : 0.006) - (u.pitch || 0)) * Math.min(1, dt * 6); u.shell.rotation.x = u.pitch;
+      c.fuel = c.bus || c.lorry ? 1 : i % 7 === 4 ? 0 : FUEL[styleOf(i)]; // which engine js/audio.js plays: 0 petrol, 1 diesel, none for electric
+      if (this.cars[i] && (!!this.cars[i].userData.bus !== !!c.bus || !!this.cars[i].userData.lorry !== !!c.lorry)) { this.group.remove(this.cars[i]); this.cars[i] = null; }
+      const g = this.cars[i] ??= (() => { if (c.bus) { const b = makeBus(); this.group.add(b); return b; } if (c.lorry) { const b = makeLorry(i); this.group.add(b); return b; } const kind = i % 7 === 4 ? 'saloon' : styleOf(i), h = makeHatch(i % 7 === 4 ? 0xefefec : tintOf(i, kind), false, kind); if (i % 7 === 4) taxi(h); this.group.add(h); return h; })(), u = g.userData;
+      g.position.set(c.x, 0, c.z); g.rotation.y = c.psi; lights(g, { brake: c.a < -0.6 || c.v < 0.1, left: (c.ind < 0 || c.hazard) && blink, right: (c.ind > 0 || c.hazard) && blink }); if (c.repaired) { c.repaired = false; repair(u.shell); } for (const w of u.wheels) w.rotation.x += c.v * dt / (c.bus || c.lorry ? 0.49 : 0.31); u.pitch = (u.pitch || 0) + (-c.a * (c.bus || c.lorry ? 0.002 : 0.006) - (u.pitch || 0)) * Math.min(1, dt * 6); u.shell.rotation.x = u.pitch;
     });
     this.cars.forEach((g, i) => { g.visible = i < TR.cars.length; });
     this.crowd.update(TR.peds, dt, this.kerbH); this.surprises.update(TR.hz, dt, this.kerbH);

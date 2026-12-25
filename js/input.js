@@ -225,7 +225,7 @@ export class Input {
   }
   get ready() { const a = this.profile?.axes; return !!(a?.steer && a.throttle && a.brake) && !this.missing; }
 
-  cityLock(speed, range) { const [a, b] = CITY[this.settings.citySteer] || CITY.light; return Math.min(range, a + (b - a) * clamp((speed - 4) / 15, 0, 1)); }
+  cityLock(speed, range) { const [a, b] = CITY[this.settings.citySteer] || CITY.light; const w = a + (b - a) * clamp((speed - 4) / 15, 0, 1); return Math.min(range, w + Math.max(0, 900 - w) * clamp((speed - 20) / 12, 0, 1)); } // at motorway speed as calm as a real car
 
   chooseDevice(id) { this.settings.deviceId = id; this.pad = null; this.lost = false; this.usedWheel = this.whole = false; this.missing = null; this.slots = null; this.hat = false; this.seen = []; this.g = {}; this.spare = this.badGas = false; this.save(); }
 

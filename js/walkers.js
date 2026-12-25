@@ -106,7 +106,7 @@ export class Walkers {
   }
 
   update(dt) {
-    if (!this.traffic.count) { this.list = []; return; } this.time += dt; if ((this.lookT -= dt) <= 0) this.look();
+    if (!this.traffic.count) this.list = this.list.filter((p) => !this.hidden(p.x, p.z)); this.time += dt; if ((this.lookT -= dt) <= 0) this.look();
     for (const p of [...this.list]) this.step(p, dt);
     this.list = this.list.filter((p) => { if (this.away(p.x, p.z) > 145) p.left = true; return !p.left && !p.lead?.left; });
     if ((this.seatT = (this.seatT || 0) - dt) <= 0) { this.seatT = 0.25; if (this.list.filter((p) => !p.lead).length < this.wanted) this.seat(false); }

@@ -5,7 +5,7 @@
 A 3D driving simulator that helps you learn to drive and prepare for the Spanish driving test, made for a Logitech G29. It has two modes:
 
 - **Driving test in Spain**: drive an automatic through a Spanish town while an examiner gives directions in Spanish and marks you with the DGT's fault list.
-- **Free drive in the city**: no examiner and no marks. Drive the practice town, or the real streets of the centre of **Castellón de la Plana** or **Valencia**. Traffic can be empty, quiet, normal or busy, and a satnav can guide you.
+- **Free drive in the city**: no examiner and no marks. Drive the practice town, or the real streets of the centre of **Castellón de la Plana** or **Valencia**, or the motorway between them. Traffic can be empty, quiet, normal or busy, and a satnav can guide you.
 
 Both let you pick the car, the time of day and the weather.
 
@@ -27,7 +27,7 @@ It is the same browser engine, so it uses about the same power as playing in a t
 
 The top button on the home screen starts what you did last, with the same choices. Below it are the two modes, *Settings*, *Wheel setup* and *Full screen*. Each menu has a few pages along the top, and its main button stays in view at the bottom. Pausing (Options or Esc) offers resume, restart and quit; in free drive, its *This drive* page changes the destination, time, weather, traffic and hazards.
 
-Menus work from the wheel: paddles, D-pad or the red dial to move, D-pad left and right to change a setting, Cross or the centre of the dial to select, Circle to go back, L2 and R2 to change the page. In *Wheel setup* the buttons are being tested, so use Options to leave it.
+Menus work from the wheel: paddles, D-pad or the red dial to move, D-pad left and right to change a setting, Cross or the centre of the dial to select, Circle to go back, L2 and R2 to change the page. This includes *Wheel setup*; only while it asks you for a button does the next press answer it.
 
 Resuming while the car is moving counts down from three. During a test, *Restart* and *Quit* ask for a second press. The screen stays awake while you drive, and if you get stuck off the road the game shows which button puts you back.
 
@@ -116,6 +116,17 @@ Each city is an area of about 2 km across the centre, not the whole province. Bu
 
 To add a town, see `tools/build-city.py`: it turns an OpenStreetMap download into a file for `cities/`.
 
+## The motorway
+
+Under *Place*, choose *Motorway: Castellón to Valencia* or the other way round. It is the whole route of about 62 km (AP-7, A-7 and V-21) with its real bends, lanes, speed limits, exits and bridges. You start on a slip road: speed up, indicate left and join.
+
+- **Other traffic** overtakes, moves back to the right, joins and leaves. Lorries keep to about 90 km/h. With *Hazards* on, traffic sometimes slows suddenly and vans break down on the hard shoulder.
+- **Tips** appear when you stay in the left lane for no reason, follow too closely, drive too slowly or change lane without indicating. Nothing is marked: the test does not cover motorways.
+- **Satnav:** pick an exit, or the end. After an exit the screen goes dark for a moment and you join again at the next junction. At the end you carry on in the real city.
+- Slip roads are simplified, there are no tolls, and the scenery follows the kind of land on the map (orange groves, fields, buildings) but is invented.
+
+The map is `cities/motorway.json`, made by `tools/build-motorway.py`.
+
 ## The driving test
 
 Choose *Practice* (a line under the examiner says what to do next, and each mistake is explained as it happens; the line can be switched off) or *Exam* (no hints, and one eliminatoria ends it, as on the day). Both finish with parallel parking and a report. The menu remembers your most common mistakes.
@@ -128,11 +139,11 @@ You fail with 1 eliminatoria, 2 deficientes, 1 deficiente and 5 leves, or 10 lev
 
 **To park:** pass the free space, stop, keep the brake on and hold the left paddle for a moment (Q) for reverse, back in, then press the handbrake.
 
-**Hazards:** cyclists and e-scooters (*patinetes*) share the lane, children run out after a ball or a dog, doors open on parked cars, parked cars pull out, delivery vans block the lane and city buses call at their stops. To pass a van or a stopped bus, indicate left and go round when nobody is coming. There is always time to stop if you react and keep to the limit. Passing a cyclist or e-scooter with less than 1.5 m to spare is a *deficiente*, dangerously close or hitting anyone is an *eliminatoria* (sections 4.3 and 15.1; the exact distances for each are this game's choice). You may cross the centre line to pass one when nothing is coming. In free drive, *Hazards* can be none, some or lots.
+**Hazards:** cyclists and e-scooters (*patinetes*) share the lane, children run out after a ball or a dog, doors open on parked cars, parked cars pull out, delivery vans block the lane and city buses call at their stops. To pass a van or a stopped bus, indicate left and go round when nobody is coming. Children are playing on the pavement before they run out, and some never do; if you stop and wait, they stay there. There is always time to stop if you react and keep to the limit. Passing a cyclist or e-scooter with less than 1.5 m to spare is a *deficiente*, dangerously close or hitting anyone is an *eliminatoria* (sections 4.3 and 15.1; the exact distances for each are this game's choice). You may cross the centre line to pass one when nothing is coming. In free drive, *Hazards* can be none, some or lots.
 
 **Accidents:** if you hit someone they are knocked down, their bike or scooter is wrecked, and the car stops while the game says what happened. It is never gory. An exam ends there; in practice and free drive you carry on from a safe place.
 
-**Not simulated:** the vehicle-check questions, motorways and overtaking cars, main beam and fog lights, clutch control and stalling. The game cannot see your eyes, so mirror checks are a tip in the report, never a fault. In the test, speeds are always in km/h.
+**Not simulated:** the vehicle-check questions, motorways and overtaking cars in the test, main beam and fog lights, clutch control and stalling. The game cannot see your eyes, so mirror checks are a tip in the report, never a fault. In the test, speeds are always in km/h.
 
 It is practice for rules, signs, priorities and Spanish instructions. It does not replace lessons.
 
@@ -160,7 +171,8 @@ Browsers have no standard force feedback for wheels. The setup screen can send L
 - `js/specs.js` the four cars and how they drive, `js/engine.js` engine sounds, `js/walkers.js` where pedestrians walk, `js/people.js` how they look, `js/hazards.js` cyclists, e-scooters, children, car doors, vans and cars pulling out, `js/bus.js` the bus, `js/riders.js` how those look
 - `js/physics.js` car, `js/world.js` graphics, `js/audio.js` sound, `js/main.js` game loop
 - `js/town.js` streets and rules, `js/traffic.js` cars and pedestrians, `js/exam.js` the examiner and fault list, `js/free.js` free drive, `js/townview.js` town graphics, `js/weather.js` time of day, rain, fog and lamps, `js/looks.js` sky, reflections, textures, cars and trees, `js/voice.js` Spanish voice
-- `js/city.js` and `js/cityview.js` real cities, `js/gps.js` satnav, `js/crash.js` and `js/damage.js` collisions and dents, `cities/` map data
+- `js/motorway.js` and `js/motorwayview.js` the motorway, `js/lorry.js` the lorries
+- `js/city.js` and `js/cityview.js` real cities, `js/roadshape.js` smooth road outlines, `js/gps.js` satnav, `js/crash.js` and `js/damage.js` collisions and dents, `cities/` map data
 - `manifest.webmanifest`, `icons/` and `sw.js` the installable app and its offline copy; add new files to the list in `sw.js`. `index.html` and `sw.js` both drop a download that brings nothing for 6 seconds and ask for it again
 - `tools/` pretend wheel, autopilot and checks (instructions inside). Run them at <http://localhost:8141/>, which has separate storage, so your own settings are never touched
 - `vendor/` Three.js r188 (MIT)

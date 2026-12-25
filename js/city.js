@@ -7,6 +7,7 @@ import { Town, wrap } from './town.js';
 import { Traffic, extra, spots } from './traffic.js';
 import { Gps } from './gps.js';
 import { clamp } from './input.js';
+import { level, roadShape } from './roadshape.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)], CELL = 24, CYCLE = 46;
 const psiOf = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]);
@@ -33,8 +34,9 @@ export class City {
       return Math.min(t, e.len * 0.42, 16);
     });
     for (const [i, s, at, kind, group, phase] of d.stops) { const e = this.edges[i], along = s > 0 ? m(at) : e.len - m(at); e.stops[s].push({ s: Math.min(along, e.len - e.trim[s > 0 ? 1 : 0]), kind, group, phase }); }
+    this.shape = roadShape(this);
     for (const [i, s, lit] of d.zebras) {
-      const e = this.edges[i], u = m(s), [x, z, psi] = this.along(e, u); if (e.zebras.some((q) => Math.abs(q.s - u) < 7)) continue;
+      const e = this.edges[i], u = m(s), [x, z, psi] = this.along(e, u); if (e.zebras.some((q) => Math.abs(q.s - u) < 7) || this.zebras.some((q) => Math.hypot(q.x - x, q.z - z) < 5.5)) continue;
       const q = { edge: e, s: u, x, z, psi, lit: !!lit, mid: !lit, peds: [], cool: 0 }; e.zebras.push(q); this.zebras.push(q);
       for (const k of [1, -1]) for (const t of e.stops[k]) { const a = k > 0 ? u : e.len - u; if (t.kind === 3 && Math.abs(t.s - a) < 6) { t.s = Math.max(1, a - 3.2); q.signal = t; } } // the line goes before the crossing
     }
@@ -81,7 +83,7 @@ export class City {
   }
   turnPath(p, q) { // from the end of one lane to the start of the next
     const key = `${p.edge.i},${p.sense},${p.lane}>${q.edge.i},${q.sense},${q.lane}`; let t = this.paths.get(key); if (t) return t;
-    const a = p.pts.at(-1), b = q.pts[0], d = Math.hypot(b[0] - a[0], b[1] - a[1]), k = d * 0.38, c = [a[0] + Math.sin(p.psi1) * k, a[1] + Math.cos(p.psi1) * k], f = [b[0] - Math.sin(q.psi0) * k, b[1] - Math.cos(q.psi0) * k], P = [];
+    const a = p.pts.at(-1), b = q.pts[0], d = Math.hypot(b[0] - a[0], b[1] - a[1]), s0 = Math.sin(p.psi1), c0 = Math.cos(p.psi1), s1 = Math.sin(q.psi0), c1 = Math.cos(q.psi0), D = s0 * c1 - c0 * s1, X = b[0] - a[0], Y = b[1] - a[1], U = (X * c1 - Y * s1) / D, V = (Y * s0 - X * c0) / D * -1, arc = Math.abs(D) > 0.35 && U > 0.5 && V > 0.5 && U < d * 1.6 && V < d * 1.6, k = arc ? U * 0.6 : d * 0.38, m = arc ? V * 0.6 : k, c = [a[0] + s0 * k, a[1] + c0 * k], f = [b[0] - s1 * m, b[1] - c1 * m], P = [];
     const n = Math.max(2, Math.min(10, Math.ceil(d / 1.5))); for (let i = 0; i <= n; i++) { const v = i / n, u = 1 - v; P.push([0, 1].map((j) => u * u * u * a[j] + 3 * u * u * v * c[j] + 3 * u * v * v * f[j] + v * v * v * b[j])); }
     t = this.mkPath(P, { node: this.dest(p.edge, p.sense), from: p, to: q, turn: true, rel: wrap(q.psi0 - p.psi1) }); t.len = Math.max(t.len, 0.05); this.paths.set(key, t); return t;
   }
@@ -99,11 +101,7 @@ export class City {
     const [e, u, w, h] = best, sense = Math.cos(psi - h) >= 0 ? 1 : -1, s = sense > 0 ? u : e.len - u, lat = -w * sense, dest = this.dest(e, sense), lane = clamp(Math.floor((e.half - lat) / e.lw), 0, this.count(e, sense) - 1);
     return { edge: e, sense, dir: this.dir(e, sense), psi: sense > 0 ? h : wrap(h + Math.PI), s, u, lat, rem: e.len - e.trim[sense > 0 ? 1 : 0] - s, dest, lane };
   }
-  isRoad(x, z, more = 0) {
-    const l = this.near(x, z);
-    for (let j = 0; j < l.length; j += 2) { const e = l[j], a = e.pts[l[j + 1] - 1], b = e.pts[l[j + 1]], ex = b[0] - a[0], ez = b[1] - a[1], L = Math.hypot(ex, ez) || 1e-6, t = clamp(((x - a[0]) * ex + (z - a[1]) * ez) / L / L, 0, 1), dx = x - a[0] - ex * t, dz = z - a[1] - ez * t, left = ez * dx - ex * dz > 0; if (Math.hypot(dx, dz) <= (left ? e.wl : e.wr) + more) return true; }
-    return false;
-  }
+  isRoad(x, z, more = 0) { return this.shape.at(x, z) >= (more ? level(more) : 0.5); }
 
   // ---- lights: two phases, with a moment of red for everyone in between
   light(q, t) { const c = (t + q.group * 13.7 + q.phase * CYCLE / 2) % CYCLE; return c < 17.5 ? 'g' : c < 20.5 ? 'a' : 'r'; }
@@ -136,9 +134,9 @@ export class CityTraffic extends Traffic {
     if (c.src) { c.gone = true; return; }
     const T = this.town, P = this.player, now = performance.now();
     if (!this.pool || now - this.poolT > 1500) { this.poolT = now; this.pool = T.edges.filter((e) => e.ok && e.len > 18 && Math.hypot(clamp(P.x, e.x0, e.x1) - P.x, clamp(P.z, e.z0, e.z1) - P.z) < 210); }
-    for (let tries = 0; tries < 50; tries++) {
-      const e = pick(this.pool.length ? this.pool : T.edges), sense = e.oneway || pick([1, -1]); if (e.c < 1 && (c.bus || Math.random() < 0.7) || !e.ok) continue; const path = T.lanePath(e, sense, c.rider || c.bus ? 0 : Math.floor(Math.random() * T.count(e, sense))), s = Math.random() * Math.max(0, path.len - 8);
-      Object.assign(c, { loose: null, hazard: false, ease: 0, repaired: true, path, s, v: 4, a: 0, stuck: 0, waited: 0, ind: 0, next: null, q: null, pass: null, back: null, served: null, dwell: 0 }); this.place(c); if (!c.bus) c.psi = this.sample(path, s)[2];
+    for (let tries = 0; tries < 50 || !c.path && tries < 500; tries++) { // a bus needs a wide street, and there may be none close by
+      const e = pick(this.pool.length && tries < 45 ? this.pool : T.edges), sense = e.oneway || pick([1, -1]); if (e.c < 1 && (c.bus || Math.random() < 0.7) || !e.ok) continue; const path = T.lanePath(e, sense, c.rider || c.bus ? 0 : Math.floor(Math.random() * T.count(e, sense))), s = Math.random() * Math.max(0, path.len - 8);
+      Object.assign(c, { loose: null, hazard: false, ease: 0, repaired: true, path, s, v: 4, a: 0, stuck: 0, waited: 0, ind: 0, next: null, q: null, pass: null, back: null, served: null, dwell: 0 }); this.place(c);
       const d = Math.hypot(c.x - P.x, c.z - P.z); if (d > (P.v > 0 || tries > 30 ? 85 : 45) && d < (c.rider ? 190 : 260) && this.movers.every((o) => o === c || Math.hypot(o.x - c.x, o.z - c.z) > 13 + extra(o) + extra(c)) && !this.hz.vans.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 26 + extra(c))) break;
     }
     this.plan(c); c.w = this.on(c);
@@ -147,7 +145,7 @@ export class CityTraffic extends Traffic {
 
   // Junctions here are often chains of very short streets, so cars know their way for the next 45 m.
   plan(c) {
-    if (c.next === null) c.q = []; else if (c.q[0] === c.path) c.q.shift(); let len = c.q.reduce((s, p) => s + p.len, 0);
+    if (c.next == null || !c.q) c.q = []; else if (c.q[0] === c.path) c.q.shift(); let len = c.q.reduce((s, p) => s + p.len, 0);
     while (len < 45 && c.q.length < 16) { const p = this.follow(c.q.at(-1) || c.path, c.bus); if (!p) break; c.q.push(p); len += p.len; }
     c.next = c.q[0] || null; c.rel = c.next?.turn ? c.next.rel : 0; // to the left is positive
   }
@@ -162,7 +160,7 @@ export class CityTraffic extends Traffic {
 
   rank(e) { return e.ring ? 9 : e.c; }
   mayEnter(c) {
-    const T = this.town, p = c.path, t = c.next, n = t.node; if (n.ends.length < 3) return true; const lit = p.edge.stops[p.sense].some((q) => q.kind === 3), mine = this.rank(p.edge) - (p.edge.stops[p.sense].some((q) => q.kind < 3) ? 6 : 0);
+    const T = this.town, p = c.path, t = c.next, n = t?.node; if (!n) return true; if (n.ends.length < 3) return true; const lit = p.edge.stops[p.sense].some((q) => q.kind === 3), mine = this.rank(p.edge) - (p.edge.stops[p.sense].some((q) => q.kind < 3) ? 6 : 0);
     const cross = (path, s) => { for (let i = 0; i <= 6; i++) { const [x, z] = this.sample(path, s + (path.len - s) * i / 6); for (let j = 1; j <= 6; j++) { const [a, b] = this.sample(t, t.len * j / 6); if (Math.hypot(a - x, b - z) < 2.3) return true; } } return false; };
     if (c.stuck < 14) for (const b of this.movers) { if (b === c || b.path.node !== n || b.path.from.edge === p.edge) continue; if (cross(b.path, b.s)) return false; }
     const P = this.player; if (P.v > 0.5 && Math.hypot(P.x - n.x, P.z - n.z) < 7 && P.w?.edge !== p.edge) return false;
@@ -181,7 +179,7 @@ export class CityTraffic extends Traffic {
   drive(c, dt) {
     if (c.loose) { this.knocked(c, dt); return; }
     const T = this.town, P = this.player, away = Math.hypot(c.x - P.x, c.z - P.z); if (away > 310 || !c.next || (c.stuck > 40 && away > 70) || !Number.isFinite(c.x)) { if (away > 60 || !c.next && away > 40) { this.spawn(c); return; } }
-    const turnV = (t) => { const a = Math.abs(t.rel); return a < 0.35 ? 11 : a < 0.8 ? 7 : 4.6; }; const x0 = extra(c); let vt = c.bus && c.path.turn ? 4.2 : 14, stop = Math.min(this.round(c), this.halt(c, dt));
+    const turnV = (t) => { const a = Math.abs(t.rel); return a < 0.35 ? 11 : a < 0.8 ? 6.6 : 4.2; }; const x0 = extra(c); let vt = c.bus && c.path.turn ? 4.2 : 14, stop = Math.min(this.round(c), this.halt(c, dt));
     // Go through the streets and turns ahead: d is how far off each one starts.
     let d = -c.s; const seen = 9 + c.v * c.v / 3.2; for (const p of [c.path, ...c.q]) {
       if (d > seen) break; const to = Math.max(0, d), slow = (v) => { vt = Math.min(vt, Math.sqrt(v * v + 3.2 * to)); };
@@ -208,7 +206,7 @@ export class CityTraffic extends Traffic {
     if (stop < Infinity) vt = Math.min(vt, Math.sqrt(4 * Math.max(0, stop)));
     c.a = clamp((vt - c.v) * 2.2, -8, 1.9); c.v = Math.max(0, c.v + c.a * dt); if (c.v < 0.05 && vt < 0.05) c.v = 0; c.stuck = c.v < 0.2 && !(stop < 3 && c.path.edge?.stops[c.path.sense]?.some((q) => q.kind === 3)) ? c.stuck + dt : 0;
     c.s += c.v * dt; if (c.ease) c.ease = Math.max(0, c.ease - c.v * dt / 9);
-    for (let i = 0; i < 3 && c.s >= c.path.len && c.next; i++) { c.s -= c.path.len; c.back = c.path; c.path = c.next; c.waited = 0; this.plan(c); }
+    for (let i = 0; i < 3 && c.s >= c.path.len && c.next; i++) { c.s -= c.path.len; this.moved(c); }
     this.place(c); const t = c.path.turn ? c.path : c.next, off = c.path.turn ? 0 : c.path.len - c.s; c.ind = t?.turn && off < 32 && t.node.ends.length > 2 && Math.abs(t.rel) > 0.6 ? (t.rel > 0 ? -1 : 1) : 0; this.arrows(c); c.w = this.on(c);
   }
   ahead(c, d) { return this.reach(c, d); }

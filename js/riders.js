@@ -39,6 +39,9 @@ class Rider {
       const [a, b] = this.reach(this.hipY, this.hipZ, py + BODY.ANKLE * T + 0.01, pz - 0.05, (BODY.HIP - BODY.KNEE) * T, (BODY.KNEE - BODY.ANKLE) * T, 1); hip.rotation.x = -a - L; knee.rotation.x = a - b; foot.rotation.x = b;
     });
   }
+  signal(ind, dt) { // an arm out before turning
+    this.out ??= [0, 0]; this.p.arms.forEach(([a, b], i) => { const base = (this.arm0 ??= this.p.arms.map(([p, q]) => [p.rotation.x, p.rotation.z, q.rotation.x]))[i], s = i ? 1 : -1, on = ind === -s ? 1 : 0, k = this.out[i] += (on - this.out[i]) * Math.min(1, dt * 7); a.rotation.x = base[0] * (1 - k) - this.lean * 0.4 * k; a.rotation.z = base[1] + s * 1.35 * k; b.rotation.x = base[2] * (1 - k); });
+  }
   wreck(r, dt) { // the bike goes over and loses a wheel; its rider is thrown clear
     const f = r.fall, g = this.g, u = Math.min(1, f.t / 0.4), P = this.p; if (!this.broken) { this.broken = true; this.at = { x: r.x, z: r.z, psi: r.psi }; g.parent.add(P.g); P.g.scale.setScalar(1); this.free = { x: 0, v: 1.4 + f.v * 0.1 }; }
     g.position.set(this.at.x + (r.x - this.at.x) * 0.55 + Math.cos(f.psi) * f.side * 0.5 * u, 0.06 * u, this.at.z + (r.z - this.at.z) * 0.55 - Math.sin(f.psi) * f.side * 0.5 * u); g.rotation.set(0, this.at.psi + f.side * 0.7 * u, f.side * 1.48 * u, 'YXZ');
@@ -46,8 +49,8 @@ class Rider {
   }
   update(r, dt) {
     if (r.fall) { this.wreck(r, dt); return; }
-    const g = this.g, turn = dt > 0 ? Math.atan2(Math.sin(r.psi - (this.psi ?? r.psi)), Math.cos(r.psi - (this.psi ?? r.psi))) / dt : 0; this.psi = r.psi; g.position.set(r.x, 0, r.z); g.rotation.set(0, r.psi, 0); this.tilt = (this.tilt || 0) + (Math.max(-0.22, Math.min(0.22, -turn * r.v * 0.09)) - (this.tilt || 0)) * Math.min(1, dt * 5); g.rotateZ(this.tilt);
-    const k = g.scale.x; for (const [w, R] of this.wheels) w.rotation.x = r.roll / R / k; if (this.bike) { const c = r.roll / k / 0.34 * 0.42; this.crank.rotation.x = c; this.legs(c); }
+    const g = this.g, turn = dt > 0 ? Math.atan2(Math.sin(r.psi - (this.psi ?? r.psi)), Math.cos(r.psi - (this.psi ?? r.psi))) / dt : 0; this.psi = r.psi; g.position.set(r.x, 0, r.z); g.rotation.set(0, r.psi, 0); this.tilt = (this.tilt || 0) + (Math.max(-0.22, Math.min(0.22, -turn * r.v * 0.09)) - (this.tilt || 0)) * Math.min(1, dt * 5); this.foot = (this.foot || 0) + ((r.v < 0.25 && this.bike ? 1 : 0) - (this.foot || 0)) * Math.min(1, dt * 6); g.rotateZ(this.tilt + 0.1 * this.foot); this.signal(r.v > 0.6 && !r.path?.turn ? r.ind || 0 : 0, dt);
+    const k = g.scale.x; for (const [w, R] of this.wheels) w.rotation.x = r.roll / R / k; if (this.bike) { const c = r.roll / k / 0.34 * 0.42; this.crank.rotation.x = c; this.legs(c); if (this.foot > 0.02) { const [hip, knee] = this.p.legs[0], [a, b] = this.reach(this.hipY, this.hipZ, BODY.ANKLE * this.T - 0.03, 0.02, (BODY.HIP - BODY.KNEE) * this.T, (BODY.KNEE - BODY.ANKLE) * this.T, 1), f = this.foot; hip.rotation.x += (-a - this.lean - hip.rotation.x) * f; knee.rotation.x += (a - b - knee.rotation.x) * f; hip.rotation.z = -0.16 * f; } else this.p.legs[0][0].rotation.z = 0; } // a foot on the ground while waiting
   }
 }
 const pickOf = (a, i) => a[i % a.length];

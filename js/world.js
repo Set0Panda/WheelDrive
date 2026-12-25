@@ -263,5 +263,16 @@ export class World {
     this.debris.update(dt); this.weather.update(dt, car, { lights: opt.beams, wipers: opt.wipers }, mode, true); const own = this.hatch.userData.own; if (own) for (const m of own) m.emissiveIntensity = opt.beams ? 2.4 : opt.show != null || this.weather.time === 'day' ? 1 : 0.25;
   }
 
+  // The cockpit view as a small picture for the Seat page, whatever camera is in use.
+  seatPicture(canvas, car, opt) {
+    const R = this.renderer, seat = opt.seat, el = R.domElement, k = R.getPixelRatio(), w = Math.min(el.width, 1280), h = Math.round(w * el.height / el.width), was = [this.body.visible, this.hatch.visible, this.cockpit.visible, this.backView.visible], sky = this.sky.position.clone(), auto = R.shadowMap.autoUpdate;
+    const cam = this.seatCam ??= new THREE.PerspectiveCamera(64, 1, 0.05, this.camera.far); cam.near = this.camera.near; cam.aspect = w / h; cam.fov = seat.view; cam.updateProjectionMatrix();
+    this.body.visible = this.cockpit.visible = true; this.hatch.visible = false; this.car.updateMatrixWorld(true); this.drawGauge(car, opt); for (let i = 0; i < (this.seatSeen ? 1 : 4); i++) this.drawMirrors(); this.seatSeen = true;
+    cam.position.copy(this.body.localToWorld(new THREE.Vector3(0.36, 1.14 + seat.h, -0.22 + seat.d))); cam.quaternion.setFromRotationMatrix(this.car.matrixWorld).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.045, Math.PI, 0, 'YXZ'))); this.sky.position.copy(cam.position);
+    R.shadowMap.autoUpdate = false; R.setRenderTarget(null); R.setViewport(0, 0, w / k, h / k); R.setScissor(0, 0, w / k, h / k); R.setScissorTest(true); R.render(this.scene, cam);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } canvas.getContext('2d').drawImage(el, 0, el.height - h, w, h, 0, 0, w, h);
+    R.setScissorTest(false); R.setViewport(0, 0, el.width / k, el.height / k); R.shadowMap.autoUpdate = auto; this.sky.position.copy(sky); [this.body.visible, this.hatch.visible, this.cockpit.visible, this.backView.visible] = was;
+  }
+
   render() { this.drawMirrors(); if (this.high) this.post.render(this.scene, this.camera); else this.renderer.render(this.scene, this.camera); }
 }

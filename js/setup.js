@@ -63,6 +63,9 @@ export class Setup {
   // While it is asking for something, only that is on the screen, with how far along it is.
   step(at, of) { const on = at > 0; $('setup').classList.toggle('busy', on); $('gStep').hidden = !on; if (on) { $('gStep').firstElementChild.textContent = `Step ${at} of ${of}`; $('gStep').querySelector('b').style.width = `${at / of * 100}%`; } }
 
+  // The wheel also works this page, except while the next button it presses is the answer to a question.
+  get free() { const j = this.job; return !j || j === 'check' || j === 'centre' || AXES.some((a) => a[0] === j) && this.in.pad?.mapping !== 'standard'; }
+
   // Pedal check: press each one and let go, and hear what is wrong with it.
   check() {
     this.cancel(); this.page(0); const a = this.in.profile.axes;
@@ -130,7 +133,7 @@ export class Setup {
     $('gStart').hidden = $('gCheck').hidden = $('sCentre').hidden = $('sDefault').hidden = true;
     $('gSkip').hidden = $('gCancel').hidden = false;
     $('gSkip').textContent = this.job === 'centre' ? 'It is centred' : this.job === 'quarter' ? 'It is a quarter turn' : 'Skip';
-    if (this.job === 'centre') { this.say('Hold the wheel straight, feet off the pedals.'); return; }
+    if (this.job === 'centre') { this.say('Hold the wheel straight, feet off the pedals.'); $('gSkip').focus({ preventScroll: true }); return; }
     if (this.job === 'quarter') { this.say(PROMPT.quarter); this.down = this.in.pad.buttons.map((b) => b.pressed); return; }
     const isBtn = BUTTONS.find((b) => b[0] === this.job);
     this.say(PROMPT[this.job] || `Press the button for “${isBtn[1]}”.`);

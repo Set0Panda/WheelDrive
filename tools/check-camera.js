@@ -2,7 +2,7 @@
 // await import('/tools/check-camera.js'); await openPlace('castellon'); checkCamera()
 await import('/tools/simulate.js');
 const W = window.wheeldrive, f = sim.fake, NEAR = 0.2;
-window.openPlace = async (id) => { const S = W.input.settings; Object.assign(S, { city: id, dest: 'none', traffic: '0', gearbox: 'auto' }); sim.rest(); sim.tick(); if (W.mode !== 'home') document.getElementById('bHome').click(); document.getElementById('bFree').click(); S.city = id; await W.startFree(); sim.tick(5); if (W.mode !== 'drive' || (W.town.id || 'town') !== id) throw new Error(`not driving in ${id}`); return id; };
+window.openPlace = async (id) => { const S = W.input.settings; Object.assign(S, { city: id, dest: 'none', traffic: '0', gearbox: 'auto' }); sim.rest(); sim.tick(); if (W.mode !== 'home') document.getElementById('bHome').click(); document.getElementById('bFree').click(); S.city = id; await W.startFree(); sim.tick(5); if (W.mode !== 'drive' || ![id, 'motorway'].includes(W.town.id || 'town')) throw new Error(`not driving in ${id}`); return id; };
 const gap = (p, x, z) => { // metres to a building outline; negative when inside it
   let ins = false, best = 1e9; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [ax, az] = p[i], [bx, bz] = p[j]; if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) ins = !ins; const ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); best = Math.min(best, Math.hypot(x - ax - ex * t, z - az - ez * t)); } return ins ? -best : best;
 };

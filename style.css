@@ -130,8 +130,12 @@ button.listening { background: #f4c81d; color: #14171a; border-color: #f4c81d; }
 .btns.stack { flex-direction: column; margin: 0 0 26px; gap: 10px; } .stack button { min-height: 52px; font-size: 18px; text-align: left; padding: 10px 20px; } .stack .big { font-size: 24px; min-height: 66px; } #menu .pane { padding-top: 14px; }
 .btns.pairs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .pairs button { min-height: 48px; text-align: left; padding: 8px 20px; }
 #tWeak { width: 100%; text-align: left; min-height: 52px; margin: 12px 0 6px; border-color: var(--yellow); }
-.keyList { display: grid; grid-template-columns: minmax(130px, 34%) 1fr; margin: 8px 0 0; font-size: 17px; } .keyList dt, .keyList dd { margin: 0; padding: 11px 16px 11px 0; border-bottom: 1px solid #2a3036; } .keyList dt { color: var(--soft); }
-.drawer table { font-size: 16px; } .drawer td, .drawer th { padding: 11px 14px 11px 0; border-color: #2a3036; }
+.keyList { display: grid; grid-template-columns: minmax(130px, 34%) 1fr; margin: 8px 0 0; font-size: 17px; } .keyList dt, .keyList dd { margin: 0; padding: 8px 16px 8px 0; border-bottom: 1px solid #2a3036; } 
+kbd { display: inline-block; padding: 1px 9px; margin: 1px 0; font: inherit; font-size: .92em; white-space: nowrap; color: var(--text); background: #2b3136; border-radius: 5px; }
+.keyList .group { grid-column: 1 / -1; } .drawer .keyList .group, .drawer .group th { padding: 22px 0 6px; font-weight: 700; color: var(--text); border-bottom: 1px solid var(--line); } .drawer .keyList .group:first-child, .drawer .group:first-child th { padding-top: 6px; }
+.keyList dd, .drawer td:nth-child(n+2) { color: var(--soft); } .drawer table { font-size: 17px; margin-top: 4px; } .drawer td, .drawer th { padding: 8px 14px 8px 0; border-color: #2a3036; vertical-align: middle; } .drawer td:last-child, .drawer th:last-child { padding-right: 0; } .drawer td:last-child { white-space: nowrap; }
+.seatTop { display: flex; gap: 24px; align-items: center; justify-content: space-between; } .seatTop p { color: var(--soft); margin: 0; } .seatTop button { flex: none; }
+#seatPic { display: block; width: 100%; max-height: 38vh; object-fit: contain; object-position: left; margin: 20px 0 0; }
 /* wheel setup: what to do now is at the top of every page, and while it asks for something the rest makes way */
 #setup .guide { margin-top: 20px; padding: 20px 24px; } #setup .guide p { font-size: 20px; line-height: 1.35; } #setup .guide .btns { margin-top: 16px; } #setup .guide button { min-height: 48px; padding: 8px 22px; }
 #setup header { display: flex; flex-direction: column; } #setup .tabs { order: 2; } #setup:not([data-tab="0"]) .guide:not(.on):not(.told) { display: none; } #setup:not([data-tab="0"]) .guide.told .btns { display: none; }
@@ -143,3 +147,4 @@ button.listening { background: #f4c81d; color: #14171a; border-color: #f4c81d; }
 @media (max-width: 640px) { .drawer > header { padding: 20px 18px 0; } .drawer > .body { padding: 10px 18px 20px; } .drawer > footer { padding: 14px 18px; } .tabs { gap: 16px; overflow-x: auto; } .set { grid-template-columns: 1fr; gap: 8px; } }
 @media (max-height: 760px) { .drawer > header { padding-top: 20px; } .tabs { margin-top: 10px; } .set { min-height: 56px; padding: 6px 0; } .btns.stack { margin-bottom: 14px; } .drawer > footer { padding: 12px 44px 14px; } }
 @media (min-height: 1000px) and (min-width: 1700px) { .drawer { font-size: 18px; } .set { min-height: 78px; font-size: 20px; } .set small { font-size: 16px; } .tabs button { font-size: 20px; } }
+#away { position: absolute; inset: 0; z-index: 6; display: grid; place-content: center; text-align: center; background: #0b0e10; animation: hush .6s; } #away[hidden] { display: none; } #away b { font-size: 54px; color: var(--yellow); } #away p { margin: 8px 0 0; font-size: 26px; max-width: 24em; }

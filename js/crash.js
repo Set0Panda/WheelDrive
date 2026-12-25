@@ -83,7 +83,7 @@ export class Crash {
   step(dt, car) {
     const T = this.town, TR = this.traffic, M = car.spec.mass || MASS, speed = car.speed, speed0 = car.vx; this.events.length = 0;
     const sn = Math.sin(car.psi), cs = Math.cos(car.psi), me = { who: car, x: car.x, z: car.z, psi: car.psi, hl: HL, hw: HW, im: 1 / M, ii: 1 / (M * 1.7), vX: sn * car.vx + cs * car.vy, vZ: cs * car.vx - sn * car.vy, r: car.r };
-    const wrapCar = (c, v) => ({ who: c, x: c.x, z: c.z, psi: c.psi, hl: c.hl || HL, hw: c.hw || HW, im: c.bus ? IM / 7 : c.van ? IM / 1.7 : IM, ii: c.bus ? II / 40 : c.van ? II / 2 : II, vX: 0, vZ: 0, r: 0, ...v });
+    const wrapCar = (c, v) => ({ who: c, x: c.x, z: c.z, psi: c.psi, hl: c.hl || HL, hw: c.hw || HW, im: c.lorry ? IM / 16 : c.bus ? IM / 7 : c.van ? IM / 1.7 : IM, ii: c.lorry ? II / 200 : c.bus ? II / 40 : c.van ? II / 2 : II, vX: 0, vZ: 0, r: 0, ...v });
     const autos = TR.hz.out ? [...TR.cars, TR.hz.out] : TR.cars, loose = autos.filter((c) => c.loose), movers = [me, ...loose.map((c) => wrapCar(c, c.loose)), ...[...this.shoved].map((q) => wrapCar(q, q.body))], out = new Map(movers.map((m) => [m.who, m]));
     let worst = 0, mine = false, rear = false; this.struck = null; this.rammed = false; const D = TR.hz.doors[0];
     if (D && speed > 1.5 && Math.hypot(D.x - me.x, D.z - me.z) < 5) { const o = overlap(me, D); if (o) { TR.hz.tear(D, car); this.events.push({ a: car, b: null, x: o.x, z: o.z, nx: o.nx, nz: o.nz, v: speed }); me.vX *= 0.82; me.vZ *= 0.82; worst = speed; this.struck = { kind: 'door', v: speed }; } }
@@ -95,7 +95,7 @@ export class Crash {
       for (const o of movers) if (o !== m && (o.im && close(o, 3 + o.hl)) && (m === me || movers.indexOf(o) > i || !(Math.abs(o.vX) + Math.abs(o.vZ) > 0.02))) list.push(o);
       if (m === me) list.push(...TR.hz.doors);
       for (const q of T.parked) if (!q.body && !q.out && close(q, 5)) list.push(wrapCar(q)); for (const q of TR.hz.vans) if (!q.body && close(q, 6)) list.push(wrapCar(q));
-      for (const c of autos) if (!c.loose && close(c, c.hl ? 8 : 5)) list.push(wrapCar(c, { vX: Math.sin(c.psi) * c.v, vZ: Math.cos(c.psi) * c.v }));
+      for (const c of autos) if (!c.loose && close(c, c.hl > 6 ? 12 : c.hl ? 8 : 5)) list.push(wrapCar(c, { vX: Math.sin(c.psi) * c.v, vZ: Math.cos(c.psi) * c.v }));
       for (let pass = 0; pass < 2; pass++) for (const o of list) { const v = this.hit(m, o); if (!v) continue; if (m === me || o === me) { worst = Math.max(worst, v); const q = m === me ? o : m, w = q.who, f = (q.x - me.x) * sn + (q.z - me.z) * cs; if (w?.path && f < -1.5 && speed0 >= -0.2 && (w.v || 0) * Math.cos(w.psi - car.psi) > speed0) rear = true; else mine = true; } if (o.im) out.set(o.who, o); }
     });
     this.rammed = rear && !mine; // somebody drove into the back of us

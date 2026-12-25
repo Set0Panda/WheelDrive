@@ -5,13 +5,14 @@
 // order and without depth, so junctions of any shape join up and nothing flickers.
 import * as THREE from '../vendor/three.module.js';
 import * as L from './looks.js';
+import { level } from './roadshape.js';
 import { Quads, SIGN, TownView, WALLS, tex } from './townview.js';
 
 let seed = 5; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const UP = new THREE.Vector3(0, 1, 0), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), C = new THREE.Vector3();
 const TILE = 180, side = (e, s) => (s > 0 ? e.wr : e.wl);
 
-class Flat { // faces lying on the ground, always looking up
+export class Flat { // faces lying on the ground, always looking up
   constructor(tile = 1) { this.p = []; this.u = []; this.i = []; this.t = tile; }
   v(x, z) { this.p.push(x, 0, z); this.u.push(x / this.t, z / this.t); return this.p.length / 3 - 1; }
   tri(a, b, c) { const p = this.p, k = (p[b * 3] - p[a * 3]) * (p[c * 3 + 2] - p[a * 3 + 2]) - (p[b * 3 + 2] - p[a * 3 + 2]) * (p[c * 3] - p[a * 3]); if (k > 0) this.i.push(a, c, b); else this.i.push(a, b, c); }
@@ -37,31 +38,22 @@ export class CityView extends TownView {
 
   ground() {
     const G = this.group, T = this.town, [bx, bz] = T.box, B = this.base.mats; Object.assign(this.mats, { flat: B.flat, shop: B.shop, head: B.head, carLamps: B.carLamps });
-    const paving = this.mats.paving = L.paving(), grass = L.lawn(), asphalt = this.mats.asphalt = L.asphalt(), kerb = L.grime(new THREE.MeshStandardMaterial({ color: 0xb9b4a8, roughness: 0.9 }), { scale: 1.5, lo: 0.62, hi: 1.05 });
+    const paving = this.mats.paving = L.paving(), grass = L.lawn(), asphalt = this.mats.asphalt = L.asphalt();
     const plane = new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), uv = plane.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2250, uv.getY(i) * 2250);
     const land = new THREE.Mesh(plane, grass); land.renderOrder = -30; land.receiveShadow = true; G.add(land); // the only layer that writes depth
-    const pave = new Flat(1.7), lawn = new Flat(4), pond = new Flat(), walk = new Flat(1.7), edge = new Flat(), road = new Flat(3.2); pave.fan([[-bx - 45, -bz - 45], [bx + 45, -bz - 45], [bx + 45, bz + 45], [-bx - 45, bz + 45]]);
+    const pave = new Flat(1.7), lawn = new Flat(4), pond = new Flat(), walk = new Flat(1.7), road = new Flat(3.2); pave.fan([[-bx - 45, -bz - 45], [bx + 45, -bz - 45], [bx + 45, bz + 45], [-bx - 45, bz + 45]]);
     for (const p of T.green) lawn.poly(p); for (const p of T.water) pond.poly(p); for (const p of T.walk) walk.band(p, 2, 2);
-    const strip = (F, more) => {
-      for (const e of T.edges) F.band(e.pts, e.wl + more, e.wr + more);
-      for (const n of T.nodes) {
-        const arms = n.ends.map(([e, s]) => ({ h: T.leave(e, s), l: (s > 0 ? e.wl : e.wr) + more, r: (s > 0 ? e.wr : e.wl) + more, len: e.len })).sort((a, b) => a.h - b.h); if (!arms.length) continue;
-        F.disc(n.x, n.z, Math.min(...arms.map((a) => Math.min(a.l, a.r))) + (arms.length > 1 ? 0 : 0.3));
-        if (arms.length > 1) arms.forEach((a, i) => { // round the corner between neighbours
-          const b = arms[(i + 1) % arms.length]; let g = b.h - a.h; if (g <= 0) g += Math.PI * 2; if (g < 0.5 || g > 2.7) return; const k = Math.sin(g), da = [Math.sin(a.h), Math.cos(a.h)], db = [Math.sin(b.h), Math.cos(b.h)], u = b.r / k, v = a.l / k; if (u > a.len || v > b.len || u > 30 || v > 30) return; // the left edge of a meets the right edge of b
-          const I = [n.x + da[0] * u + db[0] * v, n.z + da[1] * u + db[1] * v], r = Math.max(0.5, 3.6 - more), P = [I]; for (let j = 0; j <= 6; j++) { const t = j / 6, p = (1 - t) ** 2, q = t * t; P.push([I[0] + r * (da[0] * p + db[0] * q), I[1] + r * (da[1] * p + db[1] * q)]); } F.fan([[n.x, n.z], P[1], I, P.at(-1)]); F.fan(P);
-        });
-      }
-    };
-    strip(edge, 0.24); strip(road, 0);
-    pave.mesh(paving, -29, G); walk.mesh(L.grime(new THREE.MeshStandardMaterial({ color: 0xc9b79c, roughness: 0.9, map: paving.map }), { scale: 0.4, lo: 0.75, hi: 1.05 }), -28, G); lawn.mesh(L.lawn(), -27, G); pond.mesh(new THREE.MeshStandardMaterial({ color: 0x3f6470, roughness: 0.12 }), -26, G); edge.mesh(kerb, -25, G); road.mesh(asphalt, -24, G);
+    // One sheet over the whole city: js/roadshape.js says where it is asphalt, and where the kerb runs.
+    const R = T.shape, mask = new THREE.DataTexture(R.data, R.N, R.N, THREE.RedFormat); mask.minFilter = THREE.LinearMipmapLinearFilter; mask.magFilter = THREE.LinearFilter; mask.generateMipmaps = true; mask.anisotropy = 8; mask.needsUpdate = true; road.fan([[-R.o, -R.o], [R.o, -R.o], [R.o, R.o], [-R.o, R.o]]);
+    pave.mesh(paving, -29, G); walk.mesh(L.grime(new THREE.MeshStandardMaterial({ color: 0xc9b79c, roughness: 0.9, map: paving.map }), { scale: 0.4, lo: 0.75, hi: 1.05 }), -28, G); lawn.mesh(L.lawn(), -27, G); pond.mesh(new THREE.MeshStandardMaterial({ color: 0x3f6470, roughness: 0.12 }), -26, G); road.mesh(L.shaped(asphalt, mask, R.o, level(0.26)), -24, G);
   }
   wear() {}
 
   marks() {
     const T = this.town, F = new Flat(), run = (e, s0, s1, lat, hw, dash, gap) => { for (let s = s0; s < s1 - 0.3; s += dash + gap) { const l = Math.min(dash, s1 - s), p = T.point(e, 1, s + l / 2, lat); F.rect(p.x, p.z, p.psi, l / 2 + (gap ? 0 : 0.05), hw); } };
     for (const e of T.edges) {
-      const a = e.trim[0], b = e.len - e.trim[1], n = e.f + e.back;
+      let a = e.trim[0], b = e.len - e.trim[1]; const n = e.f + e.back;
+      for (const q of e.stops[1]) if (e.len - q.s < 22) b = Math.min(b, q.s - 0.2); for (const q of e.stops[-1]) if (e.len - q.s < 22) a = Math.max(a, e.len - q.s + 0.2); if (b - a < 5) a = b; // lane lines end at the stop line, and there are none in the short links inside a junction
       if (e.c > 0) for (let k = 1; k < n; k++) { const lat = -e.half + k * e.lw, mid = e.back && k === e.back; if (mid && n > 2) { run(e, a, b, lat - 0.1, 0.05, 3, 0); run(e, a, b, lat + 0.1, 0.05, 3, 0); } else run(e, a, b, lat, 0.05, 2, mid ? 3 : 4); }
       if (e.park[0]) run(e, a + 4, b - 4, e.half + 0.05, 0.05, 1, 1); if (e.park[1]) run(e, a + 4, b - 4, -e.half - 0.05, 0.05, 1, 1);
       for (const s of [1, -1]) for (const q of e.stops[s]) { const N = T.count(e, s), mid = (T.laneLat(e, 0) + T.laneLat(e, N - 1)) / 2, hw = N * e.lw / 2 - 0.1, p = T.point(e, s, q.s, mid); if (q.kind === 2) for (let l = -hw + 0.4; l < hw; l += 1) { const r = T.point(e, s, q.s, mid + l); F.rect(r.x, r.z, r.psi, 0.2, 0.3); } else F.rect(p.x, p.z, p.psi, 0.2, hw); if (q.kind < 3 && q.s > 9) this.word(e, s, q.s - 5, mid, q.kind === 1 ? 'STOP' : '▽'); }

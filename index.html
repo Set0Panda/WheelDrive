@@ -47,6 +47,7 @@ addEventListener('error', (e) => {
 <canvas id="view" aria-label="Driving view"></canvas>
 
 <div id="hud" hidden>
+  <div id="away" hidden role="status"><b id="awayTitle" lang="es"></b><p id="awayText"></p></div>
   <div id="accident" hidden role="alert"><div><b id="aTitle" lang="es"></b><p id="aWhat"></p><span id="aTip"></span></div></div>
   <div id="corner">
     <div id="mapBox"><canvas id="map" width="640" height="640" aria-hidden="true"></canvas><div id="osm" hidden>© OpenStreetMap contributors</div></div>
@@ -142,11 +143,11 @@ addEventListener('error', (e) => {
       <label class="set"><span>Graphics<small>Choose Fast if it stutters</small></span><select id="oGfx"><option value="auto">Automatic</option><option value="high">High</option><option value="fast">Fast</option></select></label>
     </section>
     <section class="pane">
-      <p>Where you sit in the cockpit view. To see it move, pause a drive in that view and open Settings from there.</p>
+      <div class="seatTop"><p>Where you sit in the cockpit view. The picture shows what you will see.</p><button id="oSeat0">Reset the seat</button></div>
       <label class="set"><span>Seat height</span><input type="range" id="oSeatH" min="-0.08" max="0.08" step="0.01"></label>
       <label class="set"><span>Closer to the wheel</span><input type="range" id="oSeatD" min="-0.12" max="0.15" step="0.01"></label>
       <label class="set"><span>Width of view</span><input type="range" id="oView" min="50" max="85" step="1"></label>
-      <div class="btns"><button id="oSeat0">Reset the seat</button></div>
+      <canvas id="seatPic" role="img" aria-label="The view from the driver's seat"></canvas>
     </section>
     <section class="pane"><table><thead><tr><th></th><th id="oKeyHead">G29</th><th>Keyboard</th></tr></thead><tbody id="oKeyRows"></tbody></table></section>
   </div>
@@ -204,7 +205,7 @@ addEventListener('error', (e) => {
       <h2>How it is marked</h2>
       <p>You fail with one eliminatoria, two deficientes, one deficiente and five leves, or ten leves. Severities follow the DGT marking criteria of September 2019. This is practice, not official training: your driving school and the current DGT rules come first.</p>
       <h2>Not simulated</h2>
-      <p>The vehicle-check questions before the drive, motorways, overtaking cars, clutch stalls and where your eyes are looking.</p>
+      <p>The vehicle-check questions before the drive, motorways in the test, overtaking cars, clutch stalls and where your eyes are looking.</p>
     </section>
   </div>
   <footer><div class="btns"><button class="primary" id="tGo">Start</button><button id="tBack">Back</button></div><p class="padhelp"></p></footer>
@@ -232,7 +233,7 @@ addEventListener('error', (e) => {
     </section>
     <section class="pane"><div class="feel" id="feel"></div></section>
     <section class="pane">
-      <p>Press Assign, then the button on your wheel. Names light up when you press their button; Pause takes you back.</p>
+      <p>Press Assign, then the button on your wheel. Names light up when you press their button.</p>
       <div id="btnRows"></div>
       <p>On a G29 the D-pad also looks left and right and switches headlights and wipers.</p>
     </section>
@@ -251,7 +252,7 @@ addEventListener('error', (e) => {
       <details><summary>Raw signals from the controller</summary><div id="raw"></div></details>
     </section>
   </div>
-  <footer><div class="btns"><button id="sDone" class="primary">Done</button><label class="pick">Controller <select id="sDevice"></select></label></div><p id="sState"></p></footer>
+  <footer><div class="btns"><button id="sDone" class="primary">Done</button><label class="pick">Controller <select id="sDevice"></select></label></div><p id="sState"></p><p class="padhelp"></p></footer>
 </main>
 </body>
 </html>

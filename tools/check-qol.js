@@ -10,7 +10,7 @@ window.checkQol = async () => {
   const eye = () => [...W.world.camera.position.toArray(), ...W.world.camera.quaternion.toArray(), W.car.x, W.car.z].map((v) => v.toFixed(5)).join(), was = eye();
   for (const [t, k, g] of [['night', 'rain'], ['day', 'snow'], ['dusk', 'fog'], ['day', 'clear']]) { pick('mTime', t); pick('mSky', k); sim.tick(3); ok(`${t} ${k}`, W.world.weather.time === t && W.world.weather.sky === k); if (k === 'snow') ok('snow is slippery', W.traffic.grip < 0.7, W.traffic.grip); }
   ok('view kept still', eye() === was); pick('mTime', 'night'); pick('mSky', 'random'); ok('only the weather is drawn', W.world.weather.time === 'night'); pick('mTime', 'day'); pick('mSky', 'clear');
-  ok('controls listed', document.querySelector('#menu .keyList').children.length === 28 && /right paddle/.test(document.querySelector('#menu .keyList').textContent) && !/undefined|null|not set/.test(document.querySelector('#menu .keyList').textContent), document.querySelector('#menu .keyList').textContent);
+  ok('controls listed', document.querySelector('#menu .keyList').querySelectorAll('dd').length === 15 && /right paddle/.test(document.querySelector('#menu .keyList').textContent) && !/undefined|null|not set/.test(document.querySelector('#menu .keyList').textContent), document.querySelector('#menu .keyList').textContent);
   $('bDrive').click(); sim.tick(5); S.volume = 0.5; tap('volUp'); ok('volume up', S.volume === 0.6, S.volume); for (let i = 0; i < 8; i++) tap('volDown'); ok('volume down to off', S.volume === 0, S.volume);
   tap('repeat'); ok('repeat without a destination', /destination/.test($('msg').textContent), $('msg').textContent);
   $('bHome').click(); S.test.mode = 'exam'; $('bTest').click(); $('tGo').click(); sim.tick(20); await wait(1600); tap('repeat'); ok('examiner repeats', $('msg').textContent === W.exam.last?.en, $('msg').textContent);
@@ -55,4 +55,14 @@ window.checkFit = () => {
     }
   }
   $('oText').value = 'normal'; $('oText').dispatchEvent(new Event('change')); return bad.length ? bad : 'all fits';
+};
+// The wheel works the whole of Wheel setup: every page, a slider, assigning a button, and cancelling a guide.
+window.checkSetupWheel = () => {
+  const W = window.wheeldrive, S = W.setup, $ = (i) => document.getElementById(i), out = [], ok = (k, v) => { if (!v) out.push(k); }; sim.rest(); if (W.mode !== 'home') $('bHome').click(); sim.tick(5); $('bSetup').click(); sim.tick(3);
+  const tab = () => +$('setup').dataset.tab, press = (b) => sim.press(b), walk = (el, max = 60) => { for (let i = 0; i < max && document.activeElement !== el; i++) press(4); return document.activeElement === el; };
+  for (const want of [1, 2, 3, 0]) { press(6); ok(`page ${want}`, tab() === want); }
+  for (let t = 0; t < 4; t++) { const seen = new Set(); for (let i = 0; i < 70; i++) { press(21); seen.add(document.activeElement); } const all = [...$('setup').querySelectorAll('button, select, input, summary')].filter((e) => !e.disabled && e.tabIndex >= 0 && e.offsetParent && (e.tagName === 'SUMMARY' || !e.closest('details:not([open])'))); const miss = all.filter((e) => !seen.has(e)); ok(`page ${t} misses ${miss.map((e) => e.id || e.textContent)}`, !miss.length); press(6); }
+  press(6); press(6); const b = W.input.profile.buttons, as = S.asBtn.camera; ok('reach Assign', walk(as)); press(0); ok('listening', S.job === 'camera'); sim.tick(60); press(3); sim.tick(5); ok('assigned', S.job === null && b.camera === 3 && tab() === 2 && W.mode === 'setup');
+  ok('to the first page', (press(7), press(7), tab() === 0)); ok('reach guide', walk($('gStart'))); press(0); ok('guide started', S.job === 'centre'); press(2); ok('Circle cancels the guide', S.job === null && W.mode === 'setup'); ok('reach pedals', walk($('gCheck'))); press(0); ok('check started', S.job === 'check'); press(2); ok('and the check', S.job === null); press(2); ok('Circle leaves', W.mode === 'home');
+  return out.length ? out : 'ok';
 };
