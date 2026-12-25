@@ -78,7 +78,7 @@ export class World {
       return { rt, m, cam: new THREE.PerspectiveCamera(20, w / h, 0.1, 4000) };
     };
     this.mirrors = [
-      { ...make(0.27, 0.075, 0.02, 1.33, 0.36, 512, 144, -0.32), fov: 13, yaw: 0, pos: [0, 1.32, -1.2] },
+      { ...make(0.27, 0.075, 0.02, 1.33, 0.36, 896, 248, -0.32), fov: 13, yaw: 0, pos: [0, 1.32, -1.2] },
       { ...make(0.2, 0.14, 0.99, 0.985, 0.5, 256, 180, 0.5), fov: 26, yaw: 0.2, pos: [0.98, 1.0, 0.2] },
       { ...make(0.2, 0.14, -0.99, 0.985, 0.5, 256, 180, -0.85), fov: 26, yaw: -0.2, pos: [-0.98, 1.0, 0.2] }];
     this.mirrorTick = 0;
@@ -88,9 +88,20 @@ export class World {
     const pic = this.backView = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.125).rotateY(Math.PI), new THREE.MeshBasicMaterial({ map: rt.texture })), guide = new THREE.Mesh(pic.geometry, new THREE.MeshBasicMaterial({ map: lines, transparent: true })); guide.position.z = -0.001; pic.position.z = -0.0095; pic.visible = false; pic.add(guide); this.screen.add(pic);
   }
 
+  // The same mirror at the top right of the screen: always in the outside views, and in the cockpit when the window is too narrow to show the real one.
+  wantInset(opt) {
+    const s = opt.mirror || 'auto'; if (opt.show != null || s === 'off' || this.mode === 5) return false; if (s === 'on' || this.mode !== 1) return true;
+    const seat = opt.seat || { d: 0, view: 64 }; return 0.47 / (0.62 - seat.d) / (Math.tan(seat.view * Math.PI / 360) * this.camera.aspect) > 0.98;
+  }
+  drawInset() {
+    if (!this.inset) return; const R = this.renderer, w = innerWidth, h = innerHeight, I = this.insetScene ??= (() => { const s = new THREE.Scene(), cam = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1), rim = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x0b0d0e, depthTest: false })), pic = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.mirrors[0].rt.texture, depthTest: false })); pic.renderOrder = 1; s.add(rim, pic); return { s, cam, rim, pic }; })();
+    const W = Math.min(w * 0.29, 520), H = W * 0.075 / 0.27, x = w - 16 - W / 2, y = h - 16 - H / 2; Object.assign(I.cam, { right: w, top: h }); I.cam.updateProjectionMatrix(); I.rim.position.set(x, y, 0); I.rim.scale.set(W + 10, H + 10, 1); I.pic.position.set(x, y, 0); I.pic.scale.set(W, H, 1);
+    const auto = R.autoClear, sh = R.shadowMap.autoUpdate; R.autoClear = R.shadowMap.autoUpdate = false; R.render(I.s, I.cam); R.autoClear = auto; R.shadowMap.autoUpdate = sh;
+  }
+
   drawMirrors() {
-    if (!this.cockpit.visible) return;
-    const R = this.renderer, t = this.mirrorTick++, list = t % 2 ? [this.mirrors[0]] : [this.mirrors[t % 4 ? 1 : 2]]; if (this.backView.visible) list.push(this.backCam);
+    if (!this.cockpit.visible && !this.inset) return;
+    const R = this.renderer, t = this.mirrorTick++; if (!this.cockpit.visible && t % 2) return; const list = t % 2 || !this.cockpit.visible ? [this.mirrors[0]] : [this.mirrors[t % 4 ? 1 : 2]]; if (this.backView.visible) list.push(this.backCam);
     R.shadowMap.autoUpdate = false; this.car.visible = false;
     for (const k of list) {
       k.cam.fov = k.fov; k.cam.updateProjectionMatrix(); k.cam.position.copy(this.car.localToWorld(new THREE.Vector3(...k.pos)));
@@ -218,7 +229,7 @@ export class World {
     this.body.visible = !chase; this.hatch.visible = chase;
     if (chase) { const u = U; lights(this.hatch, { brake: braking, reverse: car.gear < 0, left: (ind < 0 || hz) && blink, right: (ind > 0 || hz) && blink }); u.shell.rotation.set(car.pitch * 1.8, 0, car.roll * 1.8); u.wheels.forEach((w, i) => { w.rotation.x = car.wheelSpin; if (i < 2) w.rotation.y = car.steer; }); }
     this.arrows[0].visible = (ind < 0 || hz) && blink; this.arrows[1].visible = (ind > 0 || hz) && blink;
-    this.backView.visible = car.gear < 0;
+    this.backView.visible = car.gear < 0; this.inset = this.wantInset(opt);
     this.glance += ((ctl.look || 0) - this.glance) * Math.min(1, dt * 10);
     if (this.town) this.town.update(dt);
     this.cockpit.visible = mode === 1;
@@ -274,5 +285,5 @@ export class World {
     R.setScissorTest(false); R.setViewport(0, 0, el.width / k, el.height / k); R.shadowMap.autoUpdate = auto; this.sky.position.copy(sky); [this.body.visible, this.hatch.visible, this.cockpit.visible, this.backView.visible] = was;
   }
 
-  render() { this.drawMirrors(); if (this.high) this.post.render(this.scene, this.camera); else this.renderer.render(this.scene, this.camera); }
+  render() { this.drawMirrors(); if (this.high) this.post.render(this.scene, this.camera); else this.renderer.render(this.scene, this.camera); this.drawInset(); }
 }

@@ -12,6 +12,9 @@ import { level, roadShape } from './roadshape.js';
 const pick = (a) => a[Math.floor(Math.random() * a.length)], CELL = 24, CYCLE = 46;
 const psiOf = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]);
 
+// Street out and its direction, street in and its direction, the motorway they lead to, the city at the other end, the place in the middle.
+const WAYS = { castellon: [128, -1, 128, 1, 'apv', 'Valencia', 'p0'], valencia: [968, 1, 961, 1, 'apc', 'Castellón', 'p1'] };
+
 export class City {
   constructor(d) {
     this.id = d.id; this.name = d.name; this.source = d.source; this.data = d; this.real = true; this.paths = new Map(); this.buildings = []; this.zebras = [];
@@ -49,8 +52,15 @@ export class City {
     }
     this.houses = d.builds.map(([lv, l]) => ({ lv, p: pts(l) })); this.green = d.green.map(pts); this.water = d.water.map(pts); this.walk = d.walk.map(pts); this.trees = pts(d.trees).filter(([x, z]) => !this.isRoad(x, z, 0.6));
     this.places = Object.fromEntries(d.places.map(([name, kind, e, s], i) => [`p${i}`, [name, `${kind}: ${name}`, this.edges[e], m(s)]]));
+    if (WAYS[d.id]) { // where the street to the motorway leaves the map, and where you come back in
+      const [out, os, into, is, to, name, mid] = WAYS[d.id], e = this.edges[out], w = this.way = { edge: e, sense: os, into: this.edges[into], is, to, name, mid }, s = os > 0 ? e.len - 11 : 11, es = `${name} por la autopista`;
+      this.places = { way: [es, `${name}, by motorway (62 km)`, e, s], round: [es, `${name} and back, by motorway (124 km)`, e, s], ...this.places };
+    }
     this.driven(); this.trees = this.trees.filter(([x, z]) => this.clear(x, z, 1.4)); this.placeParked(); this.start = this.findStart(d.start.map(m));
   }
+
+  over(w) { const G = this.way; return G && w?.edge === G.edge && w.sense === G.sense && w.rem < 13 ? { way: G.to, name: G.name } : null; } // left the city by the street to the motorway
+  get entry() { const G = this.way; return this.point(G.into, G.is, 12, this.laneLat(G.into, 0)); }
 
   // ---- geometry along a street
   seg(e, u) { let i = 1; while (i < e.cum.length - 1 && e.cum[i] < u) i++; return i; }
@@ -255,7 +265,7 @@ export class CityGps extends Gps {
     const T = this.town, key = `${w.edge.i},${w.sense},${this.dest.id}`; if (this.at !== key || this.dest.edge === w.edge) { const old = this.route; this.at = key; this.route = this.plan(w); if (this.route) { this.route.s = w.s; this.route.total = this.route.cost; } else this.route = old; }
     const r = this.route; if (!r) { this.next = null; return; } this.left = Math.max(0, r.total - (w.s - r.s)); if (w.wrong) { this.wrongWay(w.edge); return; } this.warned = null;
     if (this.fresh) { this.fresh = false; this.onSay(`Vamos a ${this.dest.es}.`); }
-    if (w.edge === this.dest.edge && !r.steps.length && this.left < 10) { this.onSay('Ha llegado a su destino.'); this.next = { icon: 'pin', es: 'Ha llegado a su destino.', en: `You have arrived: ${this.dest.es}.`, d: 0 }; this.pause = 5; this.route = null; return; }
+    if (w.edge === this.dest.edge && !r.steps.length && this.left < 10 && !['way', 'round'].includes(this.dest.id)) { /* the motorway is not an arrival: the trip goes on */ this.onSay('Ha llegado a su destino.'); this.next = { icon: 'pin', es: 'Ha llegado a su destino.', en: `You have arrived: ${this.dest.es}.`, d: 0 }; this.pause = 5; this.route = null; return; }
     // Every street at a junction, no-entry ones too, as the driver sees them: a fork needs a word even when it hardly bends.
     const seen = (s) => s.node.ends.filter(([e]) => e !== s.from && e !== s.edge).map(([e, k]) => wrap(T.leave(e, k) - T.dir(s.from, s.fs))), fork = (s) => { const o = seen(s).filter((a) => Math.abs(a) < 0.95 && Math.abs(a) <= Math.abs(s.rel) + 0.2); return o.length ? (o.some((a) => a < s.rel) ? o.some((a) => a > s.rel) ? null : 'left' : 'right') : null; };
     let d = w.edge.len - w.s, step = null, outs = 0, i = 0;

@@ -18,7 +18,7 @@ export class Gps {
   street(e) { return streetName(e); }
   go(id, car) { // 'none', 'random' or a place
     this.roam = id === 'random'; this.key = null; this.route = this.next = null; this.told = null; this.pause = 0; this.rest = null;
-    if (this.roam) { const here = this.dest?.id, ids = Object.keys(this.places).filter((k) => { const p = this.spot(k); return k !== here && (!car || Math.hypot(p.x - car.x, p.z - car.z) > 90); }); id = ids[Math.floor(Math.random() * ids.length)]; }
+    if (this.roam) { const here = this.dest?.id, ids = Object.keys(this.places).filter((k) => { const p = this.spot(k); return k !== here && k !== 'way' && k !== 'round' && (!car || Math.hypot(p.x - car.x, p.z - car.z) > 90); }); id = ids[Math.floor(Math.random() * ids.length)]; }
     this.dest = this.places[id] ? this.spot(id) : null; this.fresh = !!this.dest; this.planned = null; this.warned = null;
   }
   spot(id) { const [es, en, edge, s] = PLACES[id], e = this.town.edges.find((q) => q.id === edge), p = this.town.point(e, 1, s, 0); return { id, es, en, edge: e, s, x: p.x, z: p.z }; }

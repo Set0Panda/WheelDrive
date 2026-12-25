@@ -1,0 +1,27 @@
+// The whole round trip between the two cities, without a menu: await import('/tools/check-trip.js');
+// await tripLeg() again and again (each takes under 40 s); it says where the car is and what is next.
+await import('/tools/check-motorway.js'); await import('/tools/check-city.js');
+const W = window.wheeldrive, c = W.car, $ = (id) => document.getElementById(id), away = () => !$('away').hidden;
+window.tripStart = async (home = 'castellon', dest = 'round') => { await openPlace(home); $('mDest').value = dest; $('mDest').onchange({ target: $('mDest') }); sim.tick(5); return state(); };
+const state = () => ({ in: W.town.id || 'motorway', street: c.w?.edge?.name, dest: W.input.settings.dest, tour: JSON.stringify(W.input.settings.tour), left: Math.round(W.gps.left), hold: $('prnd').textContent, kmh: Math.round(c.speed * 3.6), says: $('msg').textContent, away: away(), cam: W.world.mode });
+const dark = async () => { const o = []; let last; for (let i = 0; i < 1500 && away(); i++) { sim.tick(4); if ($('awayText').textContent !== last) o.push($('awayTitle').textContent, last = $('awayText').textContent); await new Promise((r) => setTimeout(r, 15)); } return o; };
+window.tripLeg = async (secs = 170) => { // one stage by robot, then the dark screen if there is one
+  const from = W.town.id || 'motorway', T = W.town; let r; sim.rest();
+  if (from === 'motorway') { const w = c.w, e = w.edge; if (w.s < e.to - 2500 && w.s > e.from + 1200) { const p = T.point(e, 1, e.to - 1800, T.laneLat(e, 0)); W.free.w = null; Object.assign(c, { x: p.x, z: p.z, psi: p.psi, vx: 25, vy: 0, r: 0 }); W.traffic.reset(c); } r = JSON.parse(wayBot(20, { keep: true })); r = { joined: r.joined, s: r.s, hits: r.hits, off: r.off, min: r.min }; } else r = tripRobot(secs);
+  const seen = away() ? await dark() : []; sim.tick(3); return JSON.stringify({ from, r, seen, now: state() });
+};
+// Moves the car along the satnav's own route to just before its end, checking every street on the way, then lets it roll.
+window.tripRobot = () => {
+  const G = W.gps, T = W.town, o = { wrongWay: 0, streets: 0 }, S = G.route?.steps || []; for (const s of S) { o.streets++; if (s.edge.oneway && s.sense < 0) o.wrongWay++; } o.metres = Math.round(G.left); const L = S.at(-1); if (!L) return o;
+  const d = G.dest, at = Math.max(1, (L.sense > 0 ? d.s : L.edge.len - d.s) - 45), p = T.point(L.edge, L.sense, at, T.laneLat(L.edge, 0)); W.free.w = null; Object.assign(c, { x: p.x, z: p.z, psi: p.psi, vx: 8, vy: 0, r: 0 }); W.traffic.reset(c);
+  for (let i = 0; i < 900 && !away() && G.dest === d; i++) { const w = c.w; c.vx = 8; if (w?.edge) { const q = T.point(w.edge, w.sense, w.s, T.laneLat(w.edge, 0)); Object.assign(c, { x: q.x, z: q.z, psi: q.psi }); } sim.tick(); } o.arrived = G.dest !== d; return o;
+};
+// The robot really drives to the edge of the city, from step k of the route on empty roads: await fromStep('castellon', -1, 30000)
+window.fromStep = async (id, k, ms) => {
+  await openPlace(id); const T = W.town, G = W.gps; W.traffic.setCount(0); G.go('way', c); sim.tick(3); const S = G.route.steps, s = S[k];
+  if (s) { const p = T.point(s.edge, s.sense, Math.min(4, s.edge.len / 2), T.laneLat(s.edge, 0)); Object.assign(c, { x: p.x, z: p.z, psi: p.psi, vx: 3, vy: 0, r: 0 }); W.free.w = null; sim.tick(2); }
+  const tk = sim.tick, st = performance.now(), ev = new Map(), go = G.go; let n = 0, still = 0, why = '', r = '';
+  sim.tick = (q = 1) => { if (away()) why = 'reached the motorway'; else if (performance.now() - st > ms) why = 'time'; else if ((still = Math.abs(c.speed) < 0.05 ? still + 1 : 0) > 4000) why = 'stuck'; if (why) throw new Error(why); n++; tk(q); for (const e of W.crash.events) { const b = e.b === c ? e.a : e.b, l = b ? `${b.x | 0},${b.z | 0} ${b.path ? 'car' : ''}` : 'wall'; ev.set(l, (ev.get(l) || 0) + 1); } };
+  G.go = () => {}; try { r = cityDrive(['way'], 900); } catch (e) { r = e.message; } G.go = go; sim.tick = tk; sim.rest();
+  return JSON.stringify([id, `${k}/${S.length}`, r, `${Math.round(n / 60)} s`, `${Math.round(G.left)} m left`, [c.x | 0, c.z | 0], c.w?.edge?.name, [...ev]]);
+};

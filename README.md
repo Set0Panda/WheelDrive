@@ -56,11 +56,13 @@ Resuming while the car is moving counts down from three. During a test, *Restart
 
 **Paddles in Automatic** (Settings): by default they are the indicators, as they are the easiest thing to reach while steering. Choose *Drive and reverse* to keep them for gears.
 
-**Steering** (Settings): *Light* is the default and needs little turning to park, then firms up with speed. *Medium* and *Like a real car* need more.
+**Steering** (Settings): *Light* is the default and needs little turning to park, then firms up with speed. From about 70 km/h all three get steadily calmer, so at 120 km/h a small movement of the wheel only drifts the car across its lane. *Medium* and *Like a real car* need more.
 
 **Cars on the street:** seven models (hatchback, SUV, saloon, electric, city car, estate, van), each with its own lamps, grille and wheels. The four you can drive also differ inside, in the finish across the dashboard.
 
 **Cameras:** cockpit, bonnet, chase and far chase, plus a parking view from above that is offered below 10 km/h and goes back to your driving view when you speed up. The game remembers your choice. The outside cameras move closer to the car instead of going into a building or a balcony.
+
+**Rear-view mirror:** the cockpit has its own three mirrors. In the bonnet and chase views the rear-view mirror is at the top right of the screen. *Settings > Rear-view mirror* can show it always or never.
 
 **Graphics** (Settings): *Automatic* starts high and turns the detail down by itself if it stutters for several seconds. You can also fix it at *High* or *Fast*.
 
@@ -117,6 +119,8 @@ Each city is an area of about 2 km across the centre, not the whole province. Bu
 To add a town, see `tools/build-city.py`: it turns an OpenStreetMap download into a file for `cities/`.
 
 ## The motorway
+
+**From city to city in one drive:** in Castellón or Valencia, set the satnav to the other city *by motorway*, or to the round trip. It guides you out of the city, the screen goes dark for a moment while you change map, and you carry on along the motorway and to the town hall at the other end. There is no menu on the way. The streets between the city centre and the motorway are left out.
 
 Under *Place*, choose *Motorway: Castellón to Valencia* or the other way round. It is the whole route of about 62 km (AP-7, A-7 and V-21) with its real bends, lanes, speed limits, exits and bridges. You start on a slip road: speed up, indicate left and join.
 

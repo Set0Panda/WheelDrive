@@ -81,6 +81,7 @@ export class Motorway {
     if (!w?.edge) return null; if (w.slip?.q.kind === 'x' && w.slip.u > 185) return { exit: w.slip.q }; if (w.s > w.edge.to - 40) return { city: ENDS[w.edge.i][0], name: ENDS[w.edge.i][1] }; return null;
   }
   next(q) { const e = q.edge, i = e.slips.find((o) => o.kind === 'i' && o.s > q.s) || e.slips[0], s = i.s - 200, r = this.ramp(e, s), p = this.point(e, 1, s, r.lat); return { ...p, psi: p.psi + Math.atan(60 * 200 / 67600) }; } // back on at the junction after exit q
+  get entry() { const g = this.start, r = this.ramp(g.edge, g.s), p = this.point(g.edge, 1, g.s, r.lat); return { ...p, psi: p.psi + Math.atan(60 * r.u / 67600) }; }
   asTrack() { return { halfWidth: 1e6, barrier: 1e9, length: 1, slopeAlong: () => 0, at: () => ({ x: 0, y: 0, z: 0, psi: 0 }), locate: () => ({ i: 0, s: 0, lat: 0, psi: 0, grade: 0, kerb: false, y: 0 }) }; }
 }
 
