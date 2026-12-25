@@ -6,7 +6,7 @@ import { wrap } from './town.js';
 import { Traffic } from './traffic.js';
 import { Hazards } from './hazards.js';
 import { Crash } from './crash.js';
-import { Gps } from './gps.js';
+import { Gps, near } from './gps.js';
 import { FreeDrive } from './free.js';
 import { clamp } from './input.js';
 import { TOWNS, townAt } from './places.js';
@@ -82,6 +82,12 @@ export class Motorway {
     if (!w?.edge) return null; if (w.slip?.q.kind === 'x' && w.slip.u > 185) return { exit: w.slip.q }; if (w.s > w.edge.to - 40) return { city: ENDS[w.edge.i][0], name: ENDS[w.edge.i][1] }; return null;
   }
   next(q) { const e = q.edge, i = e.slips.find((o) => o.kind === 'i' && o.s > q.s) || e.slips[0], s = i.s - 200, r = this.ramp(e, s), p = this.point(e, 1, s, r.lat); return { ...p, psi: p.psi + Math.atan(60 * 200 / 67600) }; } // back on at the junction after exit q
+  ahead(w, goal) { // "Skip ahead": to the last junction before the satnav's exit, or the hard shoulder about 2 km before it when there is none nearby
+    const e = w?.edge; if (!e || goal?.edge !== e || w.slip?.q.kind === 'x' || goal.s - w.s < 6000) return null;
+    const i = e.slips.filter((o) => o.kind === 'i' && o.s < goal.s - 1800).at(-1); if (i && goal.s - i.s < 3800) return this.next({ edge: e, s: i.s - 1 });
+    const clear = (s) => { for (let d = -60; d <= 480; d += 20) if (this.aux(e, s + d) || this.ramp(e, s + d)) return false; return true; };
+    for (let s = goal.s - 2300; s > goal.s - 4300; s -= 50) if (clear(s)) return this.point(e, 1, s, this.outer(e, s) - 1.2); return null;
+  }
   get way() { return this.side ? 'apc' : 'apv'; }
   townOf(q) { return townAt(q.edge.i ? 'apc' : 'apv', q.ref); } // the real town behind an exit, if the game has it
   placeOf(id) { const i = this.edges[this.side].slips.findIndex((q) => q.kind === 'x' && this.townOf(q) === id); return i < 0 ? 'end' : `x${i}`; } // the satnav's name for the way to a town
@@ -207,7 +213,7 @@ export class MotorwayFree extends FreeDrive {
 }
 
 // ---- the satnav: exits instead of turns
-const far = (d) => (d >= 1000 ? `${(d / 1000).toFixed(d < 9950 ? 1 : 0)} km` : `${Math.max(10, Math.round(d / 50) * 50)} m`);
+const far = (d) => near(d, 50);
 export class MotorwayGps extends Gps {
   get places() { return this.town.places; }
   street(e) { return this.town.street(e, this.s || 0); }

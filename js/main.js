@@ -10,14 +10,14 @@ import { FreeDrive } from './free.js';
 import { TownView } from './townview.js';
 import { DESTINATIONS } from './destinations.js';
 import { refuge } from './refuge.js';
-import { TOWNS, district, farEnd, heading, isTrip, wayTo } from './places.js';
+import { SORTS, TOWNS, district, farEnd, heading, isTrip, wayTo } from './places.js';
 import { City, CityGps, CityTraffic } from './city.js';
 import { CityView } from './cityview.js';
 import { Motorway, MotorwayCrash, MotorwayFree, MotorwayGps, MotorwayTraffic, SIDES } from './motorway.js';
 import { MotorwayView } from './motorwayview.js';
 import { Exam, FAULTS, LESSONS, lessonFor, verdict } from './exam.js';
 import { GRIP, needs, settle } from './weather.js';
-import { Gps, ICON, PLACES } from './gps.js';
+import { Gps, ICON, PLACES, units } from './gps.js';
 import { Crash } from './crash.js';
 import { SPECS } from './specs.js';
 import { speak, hush, hasSpanish } from './voice.js';
@@ -78,7 +78,7 @@ function setMode(m) {
   if (m !== 'drive') { ffb.stop(); hush(); }
   if (m === 'setup') setup.open();
   if (m === 'menu') {
-    $('bEnd').hidden = game !== 'test'; listKeys(); $('bDrive').focus({ preventScroll: true });
+    $('bEnd').hidden = game !== 'test'; listKeys(); const on = skipSpot(); $('bSkip').hidden = !on; if (on) $('bSkip').textContent = `Skip ahead, close to ${gps.dest.en.replace(/^Exit/, 'exit')}`; $('bDrive').focus({ preventScroll: true });
   }
   if (m === 'home') {
     const h = history(), ok = h.filter((x) => x.pass).length;
@@ -184,7 +184,7 @@ let pull = 0, indWas = 0; // how long the left paddle has been held, and the ind
 const stalk = () => input.pad && gears() === 'auto' && S.paddles !== 'gears';
 const leaveP = () => `You are in P. Hold the brake, then ${/paddle/.test(button('shiftUp')) ? 'pull the' : 'press'} ${button('shiftUp')} for D.`;
 function showHud() {
-  const t = game === 'test';
+  const t = game === 'test'; units.mph = !t && S.units === 'mph'; $('xLeft').textContent = '';
   $('mapBox').hidden = t && (exam.exam || !S.test.map); $('where').hidden = $('xBar').hidden = false; street = null; $('hud').classList.toggle('testing', t); $('exam').hidden = !t && !(game === 'free' && gps.next); $('xHint').hidden = !t; $('xTime').hidden = $('xCount').hidden = !t; $('xLimit').hidden = false; $('xHint').textContent = ''; $('prnd').hidden = !inTown() || gears() !== 'auto'; $('xFault').hidden = true;
 }
 // ---- time of day and weather, for the test and free drive
@@ -322,6 +322,12 @@ function freeStep(dt, st) {
   if (free.tip) { say(free.tip, 4.5); free.tip = null; }
   const o = town.over?.(free.w); if (o) travel(o);
 }
+// The long empty middle of a motorway trip can be left out: join again at the last junction before your exit.
+function skipSpot() { return game === 'free' && !trip && !accident && town.ahead ? town.ahead(town.where(car.x, car.z, car.psi), gps.dest) : null; }
+function skipAhead() {
+  const p = skipSpot(); if (!p) return; resume(); wait = 0; trip = { skip: p, t: 0, rolling: gears() === 'auto' && !hold && car.gear > 0 };
+  $('awayTitle').textContent = town.street(gps.dest.edge, gps.dest.s); $('awayText').textContent = `Skipping ahead. You join the motorway again, close to ${gps.dest.en.replace(/^Exit/, 'exit')}.`; $('away').hidden = false;
+}
 // The end of a stretch of motorway. The screen goes dark while the car is moved, so nothing slides past.
 let trip = null;
 function travel(o) {
@@ -337,23 +343,24 @@ function travel(o) {
 function tripStep(dt) { // returns true while the car is not yours
   if (!trip) return false; trip.t += dt; if (trip.t < 0.7) return true;
   if (!trip.moved) { trip.moved = true; const d = gps.dest;
-    if (trip.exit) { mend(); free.safe = town.next(trip.exit); putCar(free.safe); exam.ind = 0; traffic.reset(car); if (d && (d.slip === trip.exit || !d.edge || d.s < traffic.player.w.s)) { S.dest = 'none'; input.save(); fillDest(); gps.go('none'); } world.snapCamera(); if (world.town) world.town.nearT = 0; }
+    if (trip.skip) { mend(); free.safe = trip.skip; free.w = null; putCar(free.safe); exam.ind = 0; traffic.reset(car); world.snapCamera(); if (world.town) world.town.nearT = 0; }
+    else if (trip.exit) { mend(); free.safe = town.next(trip.exit); putCar(free.safe); exam.ind = 0; traffic.reset(car); if (d && (d.slip === trip.exit || !d.edge || d.s < traffic.player.w.s)) { S.dest = 'none'; input.save(); fillDest(); gps.go('none'); } world.snapCamera(); if (world.town) world.town.nearT = 0; }
     else { const id = trip.way || trip.city, sum = tally, seen = gps.dest, wanted = S.tour?.to || (seen && here in SIDES && (seen.slip ? town.townOf(seen.slip) : town.way === 'apv' ? 'valencia' : 'castellon')); S.city = id; $('fCity').value = id; delete S.spots[here];
       (realms[id] ? Promise.resolve() : loadCity(id)).then(() => { if (game !== 'free' || !trip) return; const keep = trip, T = realms[id].town, paused = mode === 'menu'; T.face?.(id);
         S.dest = trip.way ? trip.goal ? T.placeOf(trip.goal) : 'none' : !wanted ? 'none' : wanted === id ? T.way.mid : `to_${wanted}`; // the wrong exit: the satnav leads back to the motorway
         startFree(true, () => (keep.way ? T.entryFrom(keep.from, keep.goal) : T.entry)); tally = sum; trip = keep; trip.ready = true; if (paused) setMode('menu'); }, () => { trip = null; $('away').hidden = true; goHome(`The map of ${id in SIDES ? 'the motorway' : CITIES[id]} did not load. Check your connection and try again.`); }); }
   }
-  if (trip.t > 3.4 && (trip.exit || trip.ready)) { const roll = trip.rolling; trip = null; $('away').hidden = true; if (roll) { hold = false; say(town.next ? 'Still in D: speed up, indicate left and join.' : `Welcome to ${CITIES[here]}. You are still in D.`, 4); } else if (gears() === 'auto') say(leaveP(), 5); return false; } return true;
+  if (trip.t > 3.4 && (trip.exit || trip.skip || trip.ready)) { const roll = trip.rolling; trip = null; $('away').hidden = true; if (roll) { hold = false; say(town.next ? 'Still in D: speed up, indicate left and join.' : `Welcome to ${CITIES[here]}. You are still in D.`, 4); } else if (gears() === 'auto') say(leaveP(), 5); return false; } return true;
 }
 // Reached the place the satnav was set to. On a round trip that is where the way back begins.
 function arrived(id) {
-  const R = S.tour; S.dest = 'none';
+  const R = S.tour; S.dest = 'none'; if (!R && !town.next) say('You have arrived. To go somewhere else, pause and choose This drive.', 5);
   if (R && id === town.way?.mid && here === R.to) { if (R.back) { S.tour = { to: R.home, last: true }; S.dest = `to_${R.home}`; gps.go(S.dest, car); say(`Now back to ${CITIES[R.home]}.`, 4); } else { S.tour = null; if (R.last) say(tallyText('Round trip complete:') || 'Round trip complete.', 7); } }
   fillDest(); input.save();
 }
 let shownNav = '';
 function banner(n) { // the satnav's next instruction, in the examiner's place
-  $('exam').hidden = !n; if (!n) { shownNav = ''; return; } $('xEn').textContent = n.en; if (shownNav === n.es) return; shownNav = n.es; $('xEs').textContent = n.es;
+  $('exam').hidden = !n; const togo = gps.togo(); if ($('xLeft').textContent !== togo) $('xLeft').textContent = togo; if (!n) { shownNav = ''; return; } $('xEn').textContent = n.en; if (shownNav === n.es) return; shownNav = n.es; $('xEs').textContent = n.es;
   $('xIcon').innerHTML = `<svg viewBox="0 0 54 60"><path d="${ICON[n.icon]}" fill="none" stroke="#f4c81d" stroke-width="7"/></svg>`;
 }
 function heavy(hit) { // is this one bad enough to stop for?
@@ -395,6 +402,7 @@ for (const m of PANELS) $(m).querySelectorAll('.tabs button').forEach((b, i) => 
 $('bFree').onclick = openRide; $('fGo').onclick = () => startFree(); $('fBack').onclick = leave;
 $('bRestart').onclick = () => { if (confirmed($('bRestart'), 'Lose this test? Press again')) restart(); };
 $('bEnd').onclick = () => exam.finish('quit');
+$('bSkip').onclick = skipAhead;
 $('tGo').onclick = () => startTest(); $('rBack').onclick = () => { showReport(kept); $('rDone').focus(); }; $('tBack').onclick = $('rDone').onclick = leave; $('rAgain').onclick = openTest;
 for (const k in LESSONS) $('tLessons').append(new Option(LESSONS[k].name, k));
 if (!['practice', 'exam'].includes(S.test.mode) && !LESSONS[S.test.mode]) S.test.mode = 'practice';
@@ -407,9 +415,9 @@ $('bFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen
 S.traffic ??= '15'; S.risk ??= '1';
 for (const [id, k] of [['oSteer', 'citySteer'], ['oTraffic', 'traffic'], ['fTraffic', 'traffic'], ['oRisk', 'risk'], ['fRisk', 'risk']]) { if (id[0] === 'f') $(id).innerHTML = $('o' + id.slice(1)).innerHTML; $(id).value = S[k]; $(id).onchange = (e) => { S[k] = e.target.value; input.save(); $('fTraffic').value = $('oTraffic').value = S.traffic; $('fRisk').value = $('oRisk').value = S.risk; }; }
 const scenes = document.querySelectorAll('[data-scene]'), showScene = () => { for (const e of scenes) e.value = S.scene[e.dataset.scene]; }; showScene(); // the test and free drive share these
-function groups(l) { const all = Object.entries(l), box = (label, list) => { const g = document.createElement('optgroup'); g.label = label; g.append(...list.map(([k, p]) => new Option(p[1], k))); return g; }, far = all.filter(([k]) => isTrip(k)), near = all.filter(([k]) => !isTrip(k)); return far.length ? [box('Here', near), box('Other towns, by motorway', far)] : near.map(([k, p]) => new Option(p[1], k)); }
+function groups(l) { const all = Object.entries(l), box = (label, list) => { const g = document.createElement('optgroup'); g.label = label; g.append(...list.map(([k, p]) => new Option(p[1], k))); return g; }, far = all.filter(([k]) => isTrip(k)), near = all.filter(([k]) => !isTrip(k)); const sort = (p) => SORTS.findIndex(([, r]) => r.test(p[1])), here = SORTS.map(([name], i) => box(name, near.filter(([, p]) => sort(p) === i))).filter((b) => b.children.length); return far.length ? [here[0], box('Other towns, by motorway', far), ...here.slice(1)] : near.map(([k, p]) => new Option(p[1], k)); }
 function fillDest() { // the places on offer depend on the map; the list is there before the map itself is loaded
-  const l = S.city === 'town' ? PLACES : Object.fromEntries(Object.entries(DESTINATIONS[S.city] || {}).map(([k, n]) => [k, [n, n]])); if (!l[S.dest] && S.dest !== 'random') S.dest = 'none';
+  const l = S.city === 'town' ? PLACES : Object.fromEntries(Object.entries(DESTINATIONS[S.city] || {}).map(([k, n]) => [k, [n, S.units === 'mph' ? n.replace(/\((\d+) km\)/, (_, q) => { const m = Math.round(q / 1.609); return `(${m} ${m === 1 ? 'mile' : 'miles'})`; }) : n]])); if (!l[S.dest] && S.dest !== 'random') S.dest = 'none';
   for (const id of ['fDest', 'mDest']) { $(id).replaceChildren(new Option('No destination', 'none'), new Option('Surprise me, one after another', 'random'), ...groups(l)); $(id).value = S.dest; }
   $('fMapNote').hidden = S.city === 'town'; $('osm').hidden = S.city === 'town';
 }
@@ -443,7 +451,7 @@ S.paddles ??= 'stalks'; $('oPaddles').value = S.paddles; $('oPaddles').onchange 
 $('oGear').value = S.gearbox; $('oUnits').value = S.units; for (const k of ['own', 'around']) if (!(S[k] >= 0 && S[k] <= 1)) S[k] = 1;
 $('oVol').value = S.volume; $('oOwn').value = S.own; $('oAround').value = S.around; $('oAids').checked = S.aids; S.creep ??= true; for (const [id, k] of [['oPark', 'sensors'], ['oChime', 'chime']]) { S[k] ??= true; $(id).checked = S[k]; $(id).onchange = (e) => { S[k] = e.target.checked; input.save(); }; } $('oCreep').checked = S.creep; $('oCreep').onchange = (e) => { S.creep = e.target.checked; input.save(); };
 $('oGear').onchange = (e) => { S.gearbox = e.target.value; input.save(); listKeys(); };
-$('oUnits').onchange = (e) => { S.units = e.target.value; input.save(); };
+$('oUnits').onchange = (e) => { S.units = e.target.value; input.save(); fillDest(); };
 // Moving a slider plays a moment of what it controls, so the two can be balanced without driving off.
 let demo = null; const soundNote = () => { $('oMute').hidden = S.volume > 0; }; soundNote();
 for (const [id, k] of [['oVol', 'volume'], ['oOwn', 'own'], ['oAround', 'around']]) $(id).oninput = (e) => { S[k] = +e.target.value; muted = false; soundNote(); input.save(); sound.start(); demo = { k, t: 1.6, at: demo?.at || 0 }; };

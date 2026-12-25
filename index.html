@@ -55,7 +55,7 @@ addEventListener('error', (e) => {
   </div>
   <div id="top">
   <div id="where" hidden><b id="wStreet"></b><span id="wTown"></span></div>
-  <div id="exam" hidden><div id="xIcon" aria-hidden="true"></div><div><b id="xEs"></b><span id="xEn"></span></div></div>
+  <div id="exam" hidden><div id="xIcon" aria-hidden="true"></div><div><b id="xEs"></b><span id="xEn"></span><small id="xLeft"></small></div></div>
   <div id="xHint" hidden></div>
   <div id="xFault" role="status" hidden></div>
   <div id="gap" hidden></div>
@@ -97,6 +97,7 @@ addEventListener('error', (e) => {
       <p class="note" id="menuNote"></p>
       <p class="note quiet" hidden>Sound is off. Turn it up in Settings.</p>
       <div class="btns stack">
+        <button id="bSkip" hidden></button>
         <button id="bRestart">Restart</button>
         <button id="bEnd" hidden>End and see report</button>
       </div>

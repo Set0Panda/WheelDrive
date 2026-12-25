@@ -9,6 +9,20 @@ export const TOWNS = {
   alboraya: { name: 'Alboraia', apv: '14', apc: '15' },
   valencia: { name: 'Valencia', short: 'Valencia' },
 };
+// The free map calls some offices "town halls" and gives schools their full official names: leave out what is not worth
+// driving to, and shorten the rest. Labels read "Kind: name".
+const DROP = new Set(['Coordinadora Valenciana de ONGD', 'Oficina del NIF', 'Asisa', 'Iluziona', 'PUERTA ENTRADA', 'Hospital de Día de Salud Mental Cardenal Costa', 'Colegio de Ingenieros de Caminos, Canales y Puertos', 'Academia la Pagoda - FEDELE Valencia']);
+const METRO = new Set(['Plaça Espanya', 'Bailén', 'Machado', 'Alboraia Palmaret', 'Massamagrell', 'La Pobla de Farnals']);
+export const spelled = (name) => name.replace('Jersulaem', 'Jerusalem');
+export function tidy(label) { // null: leave it out
+  const i = label.indexOf(': '); if (i < 0) return label; let kind = label.slice(0, i), name = spelled(label.slice(i + 2)); if (DROP.has(name)) return null;
+  if (kind === 'Railway station' && METRO.has(name)) kind = 'Metro station';
+  name = name.replace(/^Tenencia de Alcaldía Grao.*/, 'El Grau office').replace(/^Ajuntament (de |d')/, '').replace(/^Agència de Lectura Municipal .* - /, '').replace(/^Cuartel de la Guardia Civil.*/, 'Guardia Civil').replace(/^Centrale de /, '').replace(/ - Virgen de los Desamparados$/, '')
+    .replace(/^(Col·legi d'Educació Infantil i Primària|Secció d'Educació Secundària de l'Institut d'Educació Secundària|Institut d'Educació Secundària|Centre Públic de Formació de Persones Adultes) (de )?/, '');
+  return `${kind}: ${name[0].toUpperCase()}${name.slice(1)}`;
+}
+// The headings in the satnav's list.
+export const SORTS = [['Main places', /^(El Grau|Town|Hospital|Railway|Metro|Bus|Market|University)/], ['Everyday places', /^(Petrol|Police|School|Driving|Library)/], ['Sights and culture', /./]];
 const ORDER = Object.keys(TOWNS);
 export const MOTORWAYS = { apv: 0, apc: 1 }; // towards Valencia, towards Castellón
 export const heading = (from, to) => (ORDER.indexOf(to) > ORDER.indexOf(from) ? 'apv' : 'apc');

@@ -5,10 +5,10 @@
 // Headings replace the town's four directions: `dir` here is an angle, psi.
 import { Town, wrap } from './town.js';
 import { Traffic, extra, spots } from './traffic.js';
-import { Gps } from './gps.js';
+import { Gps, near } from './gps.js';
 import { clamp } from './input.js';
 import { level, roadShape } from './roadshape.js';
-import { TOWNS, farEnd, isTrip, others } from './places.js';
+import { TOWNS, farEnd, isTrip, others, spelled, tidy } from './places.js';
 
 const ROADS = { castellon: 0, borriana: 8, vallduixo: 19, sagunto: 41, pucol: 45, pobla: 52, alboraya: 58, valencia: 62 }; // kilometres along the motorway
 const pick = (a) => a[Math.floor(Math.random() * a.length)], CELL = 24, CYCLE = 46;
@@ -51,10 +51,10 @@ export class City {
       const [a, b] = [e.pts[i - 1], e.pts[i]], r = e.hw + 6; for (let x = Math.floor((Math.min(a[0], b[0]) - r) / CELL); x <= (Math.max(a[0], b[0]) + r) / CELL; x++) for (let z = Math.floor((Math.min(a[1], b[1]) - r) / CELL); z <= (Math.max(a[1], b[1]) + r) / CELL; z++) { const k = x * 4096 + z; if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(e, i); }
     }
     this.houses = d.builds.map(([lv, l]) => ({ lv, p: pts(l) })); this.green = d.green.map(pts); this.water = d.water.map(pts); this.walk = d.walk.map(pts); this.trees = pts(d.trees).filter(([x, z]) => !this.isRoad(x, z, 0.6));
-    this.places = Object.fromEntries(d.places.map(([name, kind, e, s], i) => [`p${i}`, [name, /^(El Grau|Town centre)/.test(kind) ? kind : `${kind}: ${name}`, this.edges[e], m(s)]]));
+    this.places = Object.fromEntries(d.places.map(([name, kind, e, s], i) => [`p${i}`, [spelled(name), tidy(/^(El Grau|Town centre)/.test(kind) ? kind : `${kind}: ${name}`), this.edges[e], m(s)]]).filter(([, p]) => p[1]));
     if (d.gate) { // the street that leaves the map for the motorway, the one you come back in on, and everywhere it leads
       const [out, os, into, is] = d.gate, e = this.edges[out], far = farEnd(d.id), at = os > 0 ? e.len - 11 : 11, km = this.kms = ROADS[d.id], short = (o) => TOWNS[o].short || TOWNS[o].name;
-      this.way = { edge: e, sense: os, into: this.edges[into], is, mid: Object.keys(this.places)[d.places.findIndex((p) => /Town/.test(p[1]))] || 'p0' };
+      this.way = { edge: e, sense: os, into: this.edges[into], is, mid: Object.keys(this.places).find((k) => /^Town/.test(this.places[k][1])) || Object.keys(this.places)[0] };
       this.places = { ...this.places, ...Object.fromEntries(others(d.id).map((o) => [`to_${o}`, [`${short(o)} por la autopista`, `${TOWNS[o].name}, by motorway (${Math.abs(ROADS[o] - km)} km)`, e, at]])), round: [`${short(far)} por la autopista`, `${TOWNS[far].name} and back, by motorway (${2 * Math.abs(ROADS[far] - km)} km)`, e, at] };
     }
     this.driven(); this.trees = this.trees.filter(([x, z]) => this.clear(x, z, 1.4)); this.placeParked(); this.start = this.findStart(d.start.map(m));
@@ -277,7 +277,6 @@ export class CityGps extends Gps {
         outs = 1; let j = i + 1; for (; j < r.steps.length && r.steps[j].edge.ring; j++) outs += r.steps[j].node.out.some(([e]) => !e.ring && e.ok) ? 1 : 0; step = s.from.ring ? null : s; if (step) { step.out = r.steps[j]?.edge; break; } }
       else if (!s.from.ring && Math.abs(s.rel) > 0.6 && (arms.length > 1 || s.node.ends.length > 2) || !s.from.ring && Math.abs(s.rel) <= 0.6 && fork(s)) { step = s; outs = 0; break; }
       d += s.edge.len; }
-    const near = (q) => (q >= 1000 ? `${(q / 1000).toFixed(1)} km` : `${Math.max(10, Math.round(q / 10) * 10)} m`);
     if (w.edge.ring && r.steps.length) { const s = r.steps.find((q) => !q.edge.ring); if (s) { this.next = { icon: 'ring', es: 'Siga por la glorieta.', en: `Leave at ${s.edge.name || 'your exit'}`, d: 0 }; return; } }
     if (!step) { this.next = { icon: 'up', es: 'Siga recto hasta su destino.', en: `Straight on to ${this.dest.es}, ${near(this.left)}`, d: this.left }; return; }
     const ORD = [['primera', 'first'], ['segunda', 'second'], ['tercera', 'third'], ['cuarta', 'fourth'], ['quinta', 'fifth'], ['sexta', 'sixth']], k = ORD[Math.min(outs, 6) - 1], into = (outs ? step.out : step.edge)?.name, cap = (t) => t[0].toUpperCase() + t.slice(1);

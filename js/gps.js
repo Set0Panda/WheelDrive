@@ -10,7 +10,10 @@ export const PLACES = { // [Spanish, English, street, metres along it]
   school: ['el colegio', 'School', 'A3B3', 55], library: ['la biblioteca', 'Library', 'B0C0', 60], fuel: ['la gasolinera', 'Petrol station', 'E0E3', 175], driving: ['la autoescuela', 'Driving school', 'B2C2', 80],
 };
 const short = (t) => t.replace(/^(Carrer|Calle) (?:de la |de les |de los |de las |dels |del |de l'|de |d')?/i, 'C/ ').replace(/^(Avinguda|Avenida) /i, 'Av. ').replace(/^Pla[çz]a /i, 'Pl. ').replace(/^(Passeig|Paseo) /i, 'P. ');
-const ORD = [['primera', 'first'], ['segunda', 'second'], ['tercera', 'third']], near = (d) => (d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.max(10, Math.round(d / 10) * 10)} m`);
+const ORD = [['primera', 'first'], ['segunda', 'second'], ['tercera', 'third']], round = (d, step) => Math.max(step > 10 ? step : 10, Math.round(d / step) * step);
+// Distances on screen: metric, or miles and yards for somebody who drives free with the speed in mph.
+export const units = { mph: false };
+export const near = (d, step = 10) => { const big = units.mph ? 1609.34 : 1000, n = d / big; return d >= (units.mph ? 320 : 1000) ? `${n.toFixed(n < 9.95 ? 1 : 0)} ${units.mph ? 'miles' : 'km'}` : units.mph ? `${round(d * 1.0936, step)} yards` : `${round(d, step)} m`; };
 
 export class Gps {
   constructor(town) { this.town = town; this.onSay = () => {}; this.dest = null; this.route = null; this.next = null; this.left = 0; }
@@ -23,6 +26,12 @@ export class Gps {
     this.dest = this.places[id] ? this.spot(id) : null; this.fresh = !!this.dest; this.planned = null; this.warned = null;
   }
   spot(id) { const [es, en, edge, s] = PLACES[id], e = this.town.edges.find((q) => q.id === edge), p = this.town.point(e, 1, s, 0); return { id, es, en, edge: e, s, x: p.x, z: p.z }; }
+
+  // How far and roughly how long, for the line under the instruction. Towns average 26 km/h with their lights, the motorway 108.
+  togo() {
+    if (!this.dest || !this.next || this.pause > 0 || !(this.left > 300) || ['pin', 'back'].includes(this.next.icon)) return ''; const min = Math.max(1, Math.round(this.left / (this.town.next ? 30 : 7.2) / 60));
+    return `${near(this.left)} ${isTrip(this.dest.id) ? 'to the motorway' : 'to go'}, about ${min} min`;
+  }
 
   // Dijkstra over streets, each with a direction of travel, so one-way streets and "no U-turns" come for free.
   plan(w) {

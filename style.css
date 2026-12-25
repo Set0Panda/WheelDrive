@@ -72,7 +72,7 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 3px; padding:
 .peds { display: flex; gap: 8px; margin-top: 12px; } .peds span { flex: 1; height: 44px; background: #0009; display: flex; align-items: flex-end; } .peds i { width: 100%; height: 100%; transform-origin: bottom; transform: scaleY(0); }
 .peds .t { background: var(--green); } .peds .b { background: var(--red); } .peds .c { background: #6fa8dc; }
 #exam { display: flex; align-items: center; gap: 16px; padding: 12px 22px 12px 14px; background: #14171ae0; border-left: 6px solid var(--yellow); max-width: 100%; }
-#exam b { display: block; font-size: 23px; line-height: 1.2; } #exam span { color: var(--soft); }
+#exam b { display: block; font-size: 23px; line-height: 1.2; } #exam span { color: var(--soft); } #exam small { display: block; margin-top: 3px; font-size: 16px; color: #dfe6ea; } #exam small:empty { display: none; }
 #xIcon { width: 54px; height: 54px; flex: none; } #xIcon:empty { display: none; } #xIcon svg { width: 100%; height: 100%; display: block; }
 #xHint { padding: 7px 18px; background: #14171ac8; font-size: 21px; font-weight: 700; text-align: center; max-width: 100%; } #xHint:empty { display: none; }
 #prnd { display: flex; gap: 14px; margin-top: 6px; font-size: 19px; font-weight: 700; } #prnd i { font-style: normal; opacity: 0.35; } #prnd i.on { opacity: 1; color: var(--yellow); }

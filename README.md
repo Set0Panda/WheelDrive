@@ -87,7 +87,7 @@ Pick one under *Car* before a test or a free drive. All four are driving school 
 - **Hybrid saloon:** pulls away silently on its battery; the petrol engine starts by itself when you ask for more. No gear changes.
 - **Electric:** silent when stopped, then a hum and a rising motor whine. It slows down clearly when you lift off the throttle.
 
-**Satnav:** it only plans legal routes. If you turn into a one-way street from the wrong end, it tells you to turn round instead of guiding you along it.
+**Satnav:** the list is grouped, and the line under each instruction shows roughly how far and how long is left. With the speed in mph, free drive shows miles and yards. It only plans legal routes. If you turn into a one-way street from the wrong end, it tells you to turn round instead of guiding you along it.
 
 **Sound** (Settings): *Overall volume* sets everything, including the Spanish voices. *Your car* (engine, tyres, indicators, crashes) and *Surroundings* (other cars, wind, rain) set the balance. Moving a slider plays a short sample.
 
@@ -122,7 +122,7 @@ To add a town, see `tools/build-city.py`: it turns an OpenStreetMap download int
 
 ## The motorway
 
-**From town to town in one drive:** in any real town, set the satnav to another one *by motorway*. It guides you out of town, the screen goes dark for a moment while you change map, and you carry on along the motorway, off at the right exit, and to the middle of the other town. There is no menu on the way. In Castellón and Valencia you can also choose the round trip.
+**From town to town in one drive:** in any real town, set the satnav to another one *by motorway*. It guides you out of town, the screen goes dark for a moment while you change map, and you carry on along the motorway, off at the right exit, and to the middle of the other town. There is no menu on the way. To leave out the long empty part of the motorway, pause and choose *Skip ahead*: the screen goes dark, and you join again shortly before your exit. In Castellón and Valencia you can also choose the round trip.
 
 These exits lead into a real town; the others bring you back to the motorway:
 
