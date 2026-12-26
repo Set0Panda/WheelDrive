@@ -24,6 +24,7 @@ import { Basics, STEPS } from './basics.js';
 import { Cruise } from './cruise.js';
 import { TIPS } from './tips.js';
 import { CHAPTERS, PART, PHRASES, chapter, nextChapter, picture, wheelPic } from './tutorial.js';
+import { Drivers, MOST, own, shared, fit, okLessons, okTests, addLessons, addTests, readDrivers } from './drivers.js';
 import { speak, hush, hasVoice, setVoice, voicesFor, natural, label as voiceName, onVoices, talking } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
@@ -68,7 +69,7 @@ function showTab(m, i) {
   all.forEach((b, k) => { b.setAttribute('aria-selected', k === i); b.tabIndex = k === i ? 0 : -1; }); $(m).querySelectorAll('.pane').forEach((p, k) => { p.hidden = k !== i; }); $(m).querySelector('.body').scrollTop = 0;
 }
 function turnPage(m, d) { const l = tabsOf(m), all = [...$(m).querySelectorAll('.tabs button')]; if (l.length < 2 || !l[0].offsetParent) return; const b = l[(l.findIndex((x) => x.tabIndex === 0) + d + l.length) % l.length]; b.click(); b.focus(); }
-const PANELS = ['home', 'menu', 'settings', 'setup', 'test', 'ride', 'report', 'learn', 'brief'];
+const PANELS = ['home', 'menu', 'settings', 'setup', 'test', 'ride', 'report', 'learn', 'brief', 'who'];
 function setMode(m) {
   if ((m === 'setup' || m === 'settings') && (mode === 'home' || mode === 'menu')) back = mode;
   mode = m; input.capture = m === 'drive'; input.pressed.clear();
@@ -88,6 +89,7 @@ function setMode(m) {
     $('bEnd').hidden = game !== 'test'; const ag = game === 'free' && !basics && !trip && free.again; $('bAgain').hidden = !ag; if (ag) $('bAgain').textContent = `Try that again: ${ag.name}`; listKeys(); const on = skipSpot(); $('bSkip').hidden = !on && !basics?.step; if (basics) $('bSkip').textContent = 'Skip this step'; else if (on) $('bSkip').textContent = `Skip ahead, close to ${gps.dest.en.replace(/^Exit/, 'exit')}`; $('bDrive').focus({ preventScroll: true });
   }
   if (m === 'home') {
+    $('bWho').textContent = `${/^driver/i.test(drivers.me.name) ? '' : 'Driver: '}${drivers.me.name}`;
     const h = history().filter((x) => !x.early), ok = h.filter((x) => x.pass).length;
     $('hTest').textContent = h.length ? `Passed ${ok} of your last ${h.length} session${h.length === 1 ? '' : 's'}` : 'Town traffic, an examiner and DGT marking';
     const did = lessons(), n = nextChapter(did); $('hLearn').textContent = !n ? 'All chapters finished. Go back to any of them' : Object.keys(did).length ? `Next: ${n.name}` : 'New here? Learn to drive step by step';
@@ -146,7 +148,7 @@ async function loadCity(id) {
   const t = new City(d), tr = new CityTraffic(t), g = new CityGps(t), c = new Crash(t, tr); g.onSay = satnavSays; const v = new CityView(t, tr, realms.town.view); c.posts(v.solid.filter(([x, z, r]) => t.clear(x, z, 0.92 + r))); for (const w of v.walls) c.wall(...w); for (const p of t.shore) p.forEach((a, i) => { const b = p[i + 1]; if (!b) return; const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(L / 8); for (let j = 0; j < n; j++) { const f = (j + 0.5) / n; c.wall(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, Math.atan2(b[0] - a[0], b[1] - a[1]), L / n / 2, 0.4); } }); // nobody drives into the sea
   realms[id] = { town: t, roads: t.asTrack(), traffic: tr, gps: g, crash: c, free: new FreeDrive(t, tr, exam), view: v };
 }
-function leave() { if (mode === 'brief') { hush(); if (cardFrom === 'test') openTest(); else openLearn(); return; } if (mode === 'learn') { setMode('home'); return; } if (mode === 'setup' && setup.job) return; if (mode === 'test' || mode === 'ride' || mode === 'report') { if (shown == null) goHome(); else setMode('home'); } else if (back === 'menu' && game) setMode('menu'); else setMode('home'); }
+function leave() { if (mode === 'brief') { hush(); if (cardFrom === 'test') openTest(); else openLearn(); return; } if (mode === 'learn' || mode === 'who') { setMode('home'); return; } if (mode === 'setup' && setup.job) return; if (mode === 'test' || mode === 'ride' || mode === 'report') { if (shown == null) goHome(); else setMode('home'); } else if (back === 'menu' && game) setMode('menu'); else setMode('home'); }
 function resume() {
   if (swap) { const p = town.next || wrecked || accident ? free.safe : { x: car.x, z: car.z, psi: car.psi }; mend(); changeCar(); putCar(p); world.snapCamera(); say(`${SPECS[S.car].name}. ${gears() === 'auto' ? leaveP() : ''}`, 5); }
   sound.start(); showHud(); if (mode === 'menu' && car.speed > 2) wait = 3; else wait = 0; // moving: time to get hands and feet back
@@ -523,12 +525,18 @@ $('oUnits').onchange = (e) => { S.units = e.target.value; input.save(); fillDest
 // Everything this browser remembers, as one line of text to paste into another one.
 let duck = 1;
 const moved = (t) => { $('oMoved').hidden = !t; $('oMoved').textContent = t; };
-const pack = () => `WD1.${btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ s: { ...S, deviceId: null }, l: lessons(), t: history() }))))}`;
+// The people who play here. Changing driver reloads the page, which then starts with that driver's own save.
+const drivers = new Drivers({
+  get: () => ({ s: S, l: lessons(), t: history() }),
+  set: ({ s, l, t }) => { for (const k in own(S)) delete S[k]; Object.assign(S, s); input.save(); try { localStorage.setItem(LESS, JSON.stringify(l)); localStorage.setItem(HIST, JSON.stringify(t)); } catch { /* private mode */ } },
+});
+const again = (ms = 500) => setTimeout(() => location.reload(), ms), swapTo = (go) => { try { if (go()) { $('wNote').textContent = 'One moment…'; $('who').inert = true; again(); return true; } } catch { $('wNote').textContent = 'This browser does not let the game save, so there can only be one driver.'; } return false; };
+const pack = () => { const { s, ...rest } = { s: { ...S, deviceId: null }, l: lessons(), t: history() }; return `WD1.${btoa(Array.from(new TextEncoder().encode(JSON.stringify({ s, ...rest, d: drivers.all() })), (c) => String.fromCharCode(c)).join(''))}`; };
 function unpack(text) { // null when it is not one of ours
   try {
     const d = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(text.trim().replace(/^WD1\./, '')), (c) => c.charCodeAt(0)))), obj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
-    if (!text.trim().startsWith('WD1.') || !obj(d.s) || !obj(d.s.profiles)) return null;
-    return { s: Object.fromEntries(Object.entries(d.s).filter(([k, v]) => !['__proto__', 'deviceId'].includes(k) && (S[k] == null || (v !== null && typeof v === typeof S[k])))), l: obj(d.l) ? d.l : {}, t: Array.isArray(d.t) ? d.t.filter((x) => obj(x) && Number.isFinite(x.d)) : [] };
+    if (!text.trim().startsWith('WD1.') || !obj(d.s) || !obj(d.s.profiles)) return null; const who = readDrivers(d.d); for (const p of who?.list || []) p.s = fit(p.s, S);
+    return { s: fit(d.s, S), l: okLessons(d.l), t: okTests(d.t), who };
   } catch { return null; }
 }
 const codeRow = (name, value, on) => { $('oCodeRow').hidden = !name; $('oCodeName').textContent = name; $('oCode').value = value; $('oCode').readOnly = !on; $('oCode').oninput = on; if (name) { $('oCode').focus(); $('oCode').select(); } };
@@ -538,13 +546,44 @@ $('oCopy').onclick = async () => {
 };
 $('oPaste').onclick = () => {
   if (game) { moved('Finish your drive first, then paste from the home screen.'); return; }
-  moved('This replaces the wheel setup and options in this browser. Finished lessons and results are added together.');
+  moved('This replaces the wheel setup and options in this browser. Drivers, finished lessons and results are added together.');
   codeRow('Press Ctrl+V here', '', () => {
     if (!$('oCode').value.trim()) return; const d = unpack($('oCode').value); if (!d) { moved('That is not a WheelDrive settings code. Copy it again in the other browser.'); return; }
-    const l = lessons(); for (const [k, n] of Object.entries(d.l)) if (Number.isFinite(n)) l[k] = Math.max(l[k] || 0, n); const t = [...history(), ...d.t], seen = new Set();
-    Object.assign(S, d.s); input.save(); try { localStorage.setItem(LESS, JSON.stringify(l)); localStorage.setItem(HIST, JSON.stringify(t.filter((x) => !seen.has(x.d) && seen.add(x.d)).sort((a, b) => a.d - b.d).slice(-20))); } catch { /* private mode */ }
-    codeRow('', ''); moved('Done. Loading your settings…'); setTimeout(() => location.reload(), 900);
+    codeRow('', ''); restore(d); moved('Done. Loading your settings…');
   });
+};
+function restore(d) { // options are replaced, lessons and results are added together
+  if (d.who) { drivers.merge(d.who); Object.assign(S, shared(d.s)); input.save(); } else { Object.assign(S, d.s); drivers.live.set({ s: own(S), l: addLessons(lessons(), d.l), t: addTests(history(), d.t) }); } // files from before there were drivers have one
+  again(900);
+}
+// The page where you choose who is driving.
+const progress = (l, t) => { const n = CHAPTERS.filter((c) => l[c.id]).length, h = t.filter((x) => !x.early); return [n ? `${n} of ${CHAPTERS.length} chapters` : '', h.length ? `passed ${h.filter((x) => x.pass).length} of ${h.length} tests` : ''].filter(Boolean).join(', ') || 'Nothing finished yet'; };
+function openWho() {
+  const me = drivers.me; $('wNote').textContent = ''; $('wName').value = me.name; $('wNow').textContent = progress(lessons(), history()); $('wNew').value = ''; $('wNew').placeholder = drivers.spare(); $('wAddRow').hidden = $('wAdd').hidden = drivers.full; $('wFull').hidden = !drivers.full;
+  const rest = drivers.d.list.filter((p) => p !== me); $('wOthers').hidden = !rest.length;
+  $('wList').replaceChildren(...rest.map((p) => {
+    const row = el('div'), go = el('button', '', p.name), x = el('button', 'quietly', 'Remove'); go.append(el('small', '', progress(p.l, p.t))); go.onclick = () => swapTo(() => drivers.use(p.id)); x.setAttribute('aria-label', `Remove ${p.name}`);
+    x.onclick = () => { if (x.textContent === 'Remove') { x.textContent = 'Sure?'; $('wNote').textContent = `Remove ${p.name}? Their lessons, results and options will be lost.`; return; } drivers.remove(p.id); openWho(); $('wNote').textContent = `${p.name} has been removed.`; }; x.onblur = () => { if (x.textContent !== 'Remove') { x.textContent = 'Remove'; $('wNote').textContent = ''; } };
+    row.append(go, x); return row;
+  }));
+  setMode('who'); ($('wList').querySelector('button') || $('wBack')).focus({ preventScroll: true });
+}
+$('bWho').onclick = openWho; $('wBack').onclick = leave; $('wFull').textContent = `There is room for ${MOST} drivers. Remove one to add another.`;
+$('wName').onchange = () => { const ok = drivers.rename($('wName').value); $('wNote').textContent = ok ? 'Name saved.' : 'Choose a name that nobody else has.'; if (!ok) $('wName').value = drivers.me.name; };
+$('wAdd').onclick = () => { const name = $('wNew').value; if (!swapTo(() => drivers.add(name)) && !$('wNote').textContent) $('wNote').textContent = 'Choose a name that nobody else has.'; };
+$('wNew').onkeydown = (e) => { if (e.key === 'Enter') $('wAdd').click(); };
+// The same line of text, kept in a file.
+const filed = (t) => { $('oFiled').hidden = !t; $('oFiled').textContent = t; };
+$('oSave').onclick = () => {
+  const d = new Date(), two = (n) => String(n).padStart(2, '0'), a = el('a'); a.download = `WheelDrive save ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.txt`; a.href = URL.createObjectURL(new Blob([pack()], { type: 'text/plain' })); a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000); filed(`Look for "${a.download}" in your Downloads folder.`);
+};
+$('oLoad').onclick = () => { if (game) filed('Finish your drive first, then load the file from the home screen.'); else $('oFile').click(); };
+$('oFile').onchange = async () => {
+  const f = $('oFile').files[0]; $('oFile').value = ''; if (!f) return; const d = f.size < 1e6 ? unpack(await f.text().catch(() => '')) : null; if (!d) { filed(`"${f.name}" is not a WheelDrive save file. Nothing was changed.`); return; }
+  const b = $('oLoad'), when = new Date(f.lastModified).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }); filed(`Load the save from ${when}? It replaces the wheel setup and options here. Lessons and results are added together.`);
+  b.textContent = 'Yes, load it'; const ask = b.onclick, done = () => { b.textContent = 'Load a file'; b.onclick = ask; b.onblur = null; };
+  b.onclick = () => { done(); restore(d); filed('Done. Loading your save…'); }; b.focus(); b.onblur = () => { done(); filed(''); };
 };
 // Who reads the instructions out. The browser can take a moment to list its voices, so the lists are filled when it does.
 S.voices = { es: '', en: '', rate: 1, level: 0.5, ...S.voices }; setVoice(S.voices);

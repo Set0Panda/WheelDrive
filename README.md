@@ -108,6 +108,10 @@ Pick one under *Car* before a test or a free drive. All four are driving school 
 
 **Voices** (Settings > Sound): choose who reads the Spanish and the English, how loud and how fast. The car goes quieter while they speak. Microsoft Edge has natural-sounding voices and Chrome has Google's, used by default; they come over the internet, so the phrase being read goes to Microsoft or Google. Without a connection, or in a browser without them, the game uses the voices built into Windows, which sound more robotic.
 
+**Drivers** (home screen): up to eight people can share the game, with no passwords. Each has their own lessons, results, car, seat, cameras and driving options; the wheel setup, gears, graphics and sound are shared. A new driver starts with the options in use at that moment.
+
+**Save file** (Settings > Driving): the game saves by itself in each browser, but clearing the browser's data wipes that. *Save to a file* puts the wheel setup and every driver's options, lessons and results in a small text file in Downloads; *Load a file* brings them back.
+
 **Another browser** (Settings > Driving): *Copy my settings* puts your wheel setup, options and progress on the clipboard; *Paste settings* in the other browser, or in the installed app, puts them there.
 
 The hybrid and the electric car are always automatic. Flat out, all four take about 5 seconds to reach 50 km/h.
@@ -213,6 +217,7 @@ Browsers have no standard force feedback for wheels. The setup screen can send L
 - `js/specs.js` the four cars and how they drive, `js/engine.js` engine sounds, `js/walkers.js` where pedestrians walk, `js/people.js` how they look, `js/hazards.js` cyclists, e-scooters, children, car doors, vans and cars pulling out, `js/bus.js` the bus, `js/riders.js` how those look
 - `js/tips.js` free drive's tips, `js/tutorial.js` the tutorial's chapters, pictures and phrases, `js/basics.js` the steps of its first chapter, `js/cruise.js` cruise control
 - `js/physics.js` car, `js/world.js` graphics, `js/audio.js` sound, `js/main.js` game loop
+- `js/drivers.js` driver profiles and joining saves
 - `js/town.js` streets and rules, `js/traffic.js` cars and pedestrians, `js/exam.js` the examiner and fault list, `js/free.js` free drive, `js/townview.js` town graphics, `js/weather.js` time of day, rain, fog and lamps, `js/looks.js` car bodies and paint, sky, reflections, textures, cars and trees, `js/voice.js` Spanish voice
 - `js/motorway.js` and `js/motorwayview.js` the motorway, `js/lorry.js` the lorries
 - `js/places.js` the real towns and their motorway exits, `js/destinations.js` where the satnav can go (rerun `tools/check-destinations.js` after rebuilding a map), `js/city.js` and `js/cityview.js` real cities, `js/roadshape.js` smooth road outlines, `js/gps.js` satnav, `js/refuge.js` the parking space you restart from, `js/crash.js` and `js/damage.js` collisions and dents, `cities/` map data
