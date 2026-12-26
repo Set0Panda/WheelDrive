@@ -2,7 +2,7 @@
 // always read by a Spanish voice and the English by an English one, never the other way round.
 // Edge also has natural voices, which come over the internet: they are used first, with the built-in ones in reserve.
 const synth = window.speechSynthesis, HOME = { es: ['es-ES'], en: ['en-GB', 'en-US'] };
-const pick = { es: '', en: '', rate: 1 }, failed = new Map(); let all = [], turn = 0, timer = 0;
+const pick = { es: '', en: '', rate: 1, level: 0.5 }, failed = new Map(); let all = [], turn = 0, timer = 0, since = 0;
 export const natural = (v) => /natural/i.test(v.name);
 const good = (v) => (natural(v) ? 4 : /google/i.test(v.name) ? 2 : 0), usable = (v) => v.localService || (navigator.onLine !== false && (failed.get(v.name) || 0) < 2);
 export const voicesFor = (k) => { const v = all.filter((x) => x.lang.replace('_', '-').startsWith(k)), near = v.filter((x) => HOME[k].includes(x.lang.replace('_', '-'))); return near.length ? near : v; };
@@ -27,20 +27,22 @@ const ES = [[/\bkm\/h\b/g, 'kilómetros por hora'], [/(\d) ?km\b/g, '$1 kilómet
 export const spoken = (k, text) => [...(k === 'es' ? ES : EN), ...BOTH].reduce((t, [a, b]) => t.replace(a, b), text).replace(/([.,!?])\s*,/g, '$1').replace(/\s+([.,!?])/g, '$1').replace(/\s+/g, ' ').trim();
 
 function say(list, volume) {
-  const me = ++turn; clearTimeout(timer); synth.cancel();
+  const me = ++turn; since = 0; clearTimeout(timer); synth.cancel();
   list.forEach(([k, text], i) => {
-    const v = voiceFor(k), u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = pick.rate; u.volume = Math.min(1, volume + 0.3);
+    const v = voiceFor(k), u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = pick.rate; u.volume = Math.min(1, (volume + 0.3) * 2 * pick.level); const over = () => { if (me === turn) since = 0; }; u.onend = u.onerror = over;
+    u.onstart = () => { if (me === turn) since = performance.now(); };
     if (!v.localService) { // no answer from the internet: once more, then a voice that is on this PC
       const again = (n) => { if (me !== turn) return; failed.set(v.name, (failed.get(v.name) || 0) + n); say(list.slice(i), volume); };
-      u.onerror = (e) => { if (!/cancel|interrupt|not-allowed/.test(e.error)) again(1); }; u.onstart = () => { if (me !== turn) return; clearTimeout(timer); failed.delete(v.name); };
+      u.onerror = (e) => { over(); if (!/cancel|interrupt|not-allowed/.test(e.error)) again(1); }; u.onstart = () => { if (me !== turn) return; clearTimeout(timer); failed.delete(v.name); since = performance.now(); };
       if (!i) timer = setTimeout(() => again(2), 3500);
     }
     synth.speak(u);
   });
 }
 export function speak(which, es, en, volume = 1) { // which: '' (off), 'es', 'en' or 'both', the Spanish first
-  if (!which || volume <= 0 || !synth) return;
+  if (!which || volume <= 0 || !pick.level || !synth) return;
   const list = [['es', es], ['en', en]].filter(([k, t]) => t && voiceFor(k) && (which === 'both' || which === k)).map(([k, t]) => [k, spoken(k, t)]);
   if (list.length) say(list, volume); else hush();
 }
-export const hush = () => { turn++; clearTimeout(timer); synth?.cancel(); };
+export const talking = () => since > 0 && performance.now() - since < 15000; // the car goes quieter meanwhile
+export const hush = () => { turn++; since = 0; clearTimeout(timer); synth?.cancel(); };

@@ -139,12 +139,18 @@ addEventListener('error', (e) => {
       <label class="set"><span>Parking sensors<small>Beep and show the distance. Off in an exam</small></span><input type="checkbox" id="oPark"></label>
       <label class="set"><span>Speed limit chime<small>Off in an exam</small></span><input type="checkbox" id="oChime"></label>
       <label class="set"><span>Tips in free drive<small>A missed STOP, red light or indicator. Nothing is marked</small></span><input type="checkbox" id="oTips"></label>
+      <h2>Move to another browser</h2>
+      <p>Every browser keeps its own wheel setup, options and progress. Copy them here, then paste them into WheelDrive there.</p>
+      <div class="btns"><button id="oCopy">Copy my settings</button><button id="oPaste">Paste settings</button></div>
+      <label class="set" id="oCodeRow" hidden><span id="oCodeName"></span><input type="text" id="oCode" autocomplete="off" spellcheck="false"></label>
+      <p id="oMoved" class="note" hidden></p>
     </section>
     <section class="pane">
       <p id="oMute" class="note" hidden>Overall volume is at 0, so you will not hear anything.</p>
       <label class="set"><span>Overall volume<small>Everything, voices too</small></span><input type="range" id="oVol" min="0" max="1" step="0.05"></label>
       <label class="set"><span>Your car<small>Engine or motor, tyres, indicators, crashes</small></span><input type="range" id="oOwn" min="0" max="1" step="0.05"></label>
       <label class="set"><span>Surroundings<small>Other cars, wind and rain</small></span><input type="range" id="oAround" min="0" max="1" step="0.05"></label>
+      <label class="set"><span>Voices<small>The car goes quieter while they speak</small></span><input type="range" id="oTalk" min="0" max="1" step="0.05"></label>
       <label class="set"><span>Spanish voice<small>The examiner and the satnav</small></span><select id="oVoEs"></select></label>
       <label class="set"><span>English voice<small>Tutorial tips and translations</small></span><select id="oVoEn"></select></label>
       <label class="set"><span>Speaking speed</span><select id="oRate"><option value="0.85">Slower</option><option value="1">Normal</option><option value="1.15">Faster</option></select></label>

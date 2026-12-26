@@ -24,7 +24,7 @@ import { Basics, STEPS } from './basics.js';
 import { Cruise } from './cruise.js';
 import { TIPS } from './tips.js';
 import { CHAPTERS, PART, PHRASES, chapter, nextChapter, picture, wheelPic } from './tutorial.js';
-import { speak, hush, hasVoice, setVoice, voicesFor, natural, label as voiceName, onVoices } from './voice.js';
+import { speak, hush, hasVoice, setVoice, voicesFor, natural, label as voiceName, onVoices, talking } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
 const input = new Input();
@@ -520,8 +520,34 @@ $('oVol').value = S.volume; $('oOwn').value = S.own; $('oAround').value = S.arou
 $('oGear').onchange = (e) => { S.gearbox = e.target.value; input.save(); listKeys(); };
 $('oUnits').onchange = (e) => { S.units = e.target.value; input.save(); fillDest(); };
 // Moving a slider plays a moment of what it controls, so the two can be balanced without driving off.
+// Everything this browser remembers, as one line of text to paste into another one.
+let duck = 1;
+const moved = (t) => { $('oMoved').hidden = !t; $('oMoved').textContent = t; };
+const pack = () => `WD1.${btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ s: { ...S, deviceId: null }, l: lessons(), t: history() }))))}`;
+function unpack(text) { // null when it is not one of ours
+  try {
+    const d = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(text.trim().replace(/^WD1\./, '')), (c) => c.charCodeAt(0)))), obj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+    if (!text.trim().startsWith('WD1.') || !obj(d.s) || !obj(d.s.profiles)) return null;
+    return { s: Object.fromEntries(Object.entries(d.s).filter(([k, v]) => !['__proto__', 'deviceId'].includes(k) && (S[k] == null || (v !== null && typeof v === typeof S[k])))), l: obj(d.l) ? d.l : {}, t: Array.isArray(d.t) ? d.t.filter((x) => obj(x) && Number.isFinite(x.d)) : [] };
+  } catch { return null; }
+}
+const codeRow = (name, value, on) => { $('oCodeRow').hidden = !name; $('oCodeName').textContent = name; $('oCode').value = value; $('oCode').readOnly = !on; $('oCode').oninput = on; if (name) { $('oCode').focus(); $('oCode').select(); } };
+$('oCopy').onclick = async () => {
+  codeRow('', ''); const code = pack();
+  try { await navigator.clipboard.writeText(code); moved('Copied. Open WheelDrive in the other browser, then Settings, Paste settings.'); } catch { codeRow('Copy this with Ctrl+C', code); moved('Then open WheelDrive in the other browser, and choose Settings, Paste settings.'); }
+};
+$('oPaste').onclick = () => {
+  if (game) { moved('Finish your drive first, then paste from the home screen.'); return; }
+  moved('This replaces the wheel setup and options in this browser. Finished lessons and results are added together.');
+  codeRow('Press Ctrl+V here', '', () => {
+    if (!$('oCode').value.trim()) return; const d = unpack($('oCode').value); if (!d) { moved('That is not a WheelDrive settings code. Copy it again in the other browser.'); return; }
+    const l = lessons(); for (const [k, n] of Object.entries(d.l)) if (Number.isFinite(n)) l[k] = Math.max(l[k] || 0, n); const t = [...history(), ...d.t], seen = new Set();
+    Object.assign(S, d.s); input.save(); try { localStorage.setItem(LESS, JSON.stringify(l)); localStorage.setItem(HIST, JSON.stringify(t.filter((x) => !seen.has(x.d) && seen.add(x.d)).sort((a, b) => a.d - b.d).slice(-20))); } catch { /* private mode */ }
+    codeRow('', ''); moved('Done. Loading your settings…'); setTimeout(() => location.reload(), 900);
+  });
+};
 // Who reads the instructions out. The browser can take a moment to list its voices, so the lists are filled when it does.
-S.voices ??= { es: '', en: '', rate: 1 }; setVoice(S.voices);
+S.voices = { es: '', en: '', rate: 1, level: 0.5, ...S.voices }; setVoice(S.voices);
 const trial = (k) => speak(k, 'En cien metros, gire a la derecha.', 'In 100 metres, turn right.', muted ? 0 : S.volume);
 onVoices(() => {
   for (const [id, k] of [['oVoEs', 'es'], ['oVoEn', 'en']]) { const v = voicesFor(k).sort((a, b) => natural(b) - natural(a)); $(id).replaceChildren(new Option(v.length ? 'Automatic' : 'None on this PC', ''), ...v.map((x) => new Option(voiceName(x), x.name))); $(id).value = v.some((x) => x.name === S.voices[k]) ? S.voices[k] : ''; }
@@ -529,6 +555,7 @@ onVoices(() => {
 });
 for (const [id, k] of [['oVoEs', 'es'], ['oVoEn', 'en']]) $(id).onchange = (e) => { S.voices[k] = e.target.value; setVoice(S.voices); input.save(); trial(k); };
 $('oRate').value = S.voices.rate; $('oRate').onchange = (e) => { S.voices.rate = +e.target.value; setVoice(S.voices); input.save(); trial('es'); };
+$('oTalk').value = S.voices.level; $('oTalk').oninput = (e) => { S.voices.level = +e.target.value; setVoice(S.voices); muted = false; input.save(); }; $('oTalk').onchange = () => (S.voices.level ? trial(S.gpsVoice === 'en' ? 'en' : 'es') : hush());
 let demo = null; const soundNote = () => { $('oMute').hidden = S.volume > 0; }; soundNote();
 for (const [id, k] of [['oVol', 'volume'], ['oOwn', 'own'], ['oAround', 'around']]) $(id).oninput = (e) => { S[k] = +e.target.value; muted = false; soundNote(); input.save(); sound.start(); demo = { k, t: 1.6, at: demo?.at || 0 }; };
 function playDemo(dt) {
@@ -713,7 +740,7 @@ function tick(dt, now) {
   }
   sound.rain = inTown() && scene.sky === 'rain';
   if (mode === 'drive') demo = null;
-  if (!demo || !playDemo(dt)) sound.update(car, muted ? 0 : S.volume, mode === 'drive', { inside: world.mode === 1, cars: traffic.cars, own: S.own, around: S.around });
+  if (!demo || !playDemo(dt)) { duck += ((talking() ? 0.4 : 1) - duck) * Math.min(1, dt * 8); sound.update(car, muted ? 0 : S.volume, mode === 'drive', { inside: world.mode === 1, cars: traffic.cars, own: S.own * duck, around: S.around * duck }); }
   if (world.town) { const p = world.town.pin; p.visible = game === 'free' && !!gps.dest && !(gps.pause > 0); if (p.visible) p.position.set(gps.dest.x, 0, gps.dest.z); }
   world.update(car, st, mode === 'drive' ? dt : 0, view(st));
   { const y = world.inset && S.mirrorAt === 'middle' ? Math.round(world.insetH / (S.text === 'large' ? 1.25 : 1)) : 0; if (y !== topY) { topY = y; $('top').style.top = y ? `${y}px` : ''; } } // street name and directions under the mirror

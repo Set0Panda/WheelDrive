@@ -106,7 +106,9 @@ Pick one under *Car* before a test or a free drive. All four are driving school 
 
 **Sound** (Settings): *Overall volume* sets everything, including the voices. *Your car* (engine, tyres, indicators, crashes) and *Surroundings* (other cars, wind, rain) set the balance. Moving a slider plays a short sample. The examiner and the satnav can speak Spanish, Spanish and then English, English, or not at all (*Driving test* and *Free drive*); in *Exam* the examiner always speaks Spanish.
 
-**Voices** (Settings > Sound): choose who reads the Spanish and the English, and how fast. Microsoft Edge has natural-sounding voices, used by default; they come over the internet, so the phrase being read goes to Microsoft. Without a connection, or in a browser without them, the game uses the voices built into Windows, which sound more robotic.
+**Voices** (Settings > Sound): choose who reads the Spanish and the English, how loud and how fast. The car goes quieter while they speak. Microsoft Edge has natural-sounding voices and Chrome has Google's, used by default; they come over the internet, so the phrase being read goes to Microsoft or Google. Without a connection, or in a browser without them, the game uses the voices built into Windows, which sound more robotic.
+
+**Another browser** (Settings > Driving): *Copy my settings* puts your wheel setup, options and progress on the clipboard; *Paste settings* in the other browser, or in the installed app, puts them there.
 
 The hybrid and the electric car are always automatic. Flat out, all four take about 5 seconds to reach 50 km/h.
 

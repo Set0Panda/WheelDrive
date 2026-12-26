@@ -17,6 +17,6 @@ window.checkVoice = async () => {
   set('speak', (u) => { log.push(u.voice.name.replace(/Microsoft | Online.*/g, '')); if (!u.voice.localService && how === 'fail') setTimeout(() => u.onerror({ error: 'synthesis-failed' }), 5); if (how === 'fine') setTimeout(() => u.onstart?.(), 5); });
   const run = async (h, ms, which = 'es') => { how = h; log.length = 0; window.dispatchEvent(new Event('online')); V.speak(which, 'Siga recto.', 'Straight on.', 0.5); await new Promise((r) => setTimeout(r, ms)); return log.join(); }; let r;
   r = await run('fine', 60, 'both'); ok('natural voices first', r === 'Elvira,Sonia', r); r = await run('fail', 100); ok('failing twice moves to the PC voice', r === 'Elvira,Elvira,Helena', r); r = await run('silent', 3700); ok('so does no answer', r === 'Elvira,Helena', r);
-  V.setVoice({ es: 'Helena' }); r = await run('fine', 60); ok('your choice wins', r === 'Helena', r); V.setVoice({ es: '' });
+  V.setVoice({ es: 'Helena' }); r = await run('fine', 60); ok('your choice wins', r === 'Helena', r); V.setVoice({ es: '' }); r = await run('fine', 60); ok('talking while it speaks', V.talking()); V.hush(); ok('and not after', !V.talking()); V.setVoice({ level: 0 }); r = await run('fine', 40); ok('voices at 0 say nothing', r === '', r); V.setVoice({ level: 0.5 });
   for (const k in keep) delete S[k]; window.SpeechSynthesisUtterance = U; S.dispatchEvent(new Event('voiceschanged')); return out;
 };
