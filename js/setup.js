@@ -1,5 +1,5 @@
 // The wheel setup screen: assign by moving, see it live, tune the feel.
-import { AXES, BUTTONS, Detector, buttonName, clamp, defaultProfile, isG29, looksLikeWheel, steerNorm, where as onDevice } from './input.js';
+import { AXES, BUTTONS, Detector, buttonName, clamp, defaultProfile, deviceName, isG29, looksLikeWheel, steerNorm, where as onDevice } from './input.js';
 const HAT = { lights: 'D-pad up', wipers: 'D-pad down', lookLeft: 'D-pad left', lookRight: 'D-pad right' }; // these work there too, whatever is assigned
 
 const $ = (id) => document.getElementById(id);
@@ -199,7 +199,7 @@ export class Setup {
     const key = pads.map((p) => p.id).join('|') + (pad?.id ?? '');
     if (key !== this.devKey) {
       this.devKey = key;
-      $('sDevice').replaceChildren(...pads.map((p) => new Option(isG29(p.id) ? 'Logitech G29' : p.id, p.id, false, p.id === pad?.id)));
+      $('sDevice').replaceChildren(...pads.map((p) => new Option(deviceName(p), p.id, false, p.id === pad?.id)));
       $('sDevice').disabled = !pads.length;
     }
     $('sBody').hidden = $('guide').hidden = !pad; $('setup').querySelector('.tabs').hidden = !pad;

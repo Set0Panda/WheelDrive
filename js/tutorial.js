@@ -65,4 +65,12 @@ export function wheelPic(hot = []) {
 ${key('triangle', 136, 47, '△')}${key('square', 121, 62, '□')}${key('circle', 151, 62, '○')}${key('cross', 136, 77, '✕')}
 ${pedal('clutch', 206, 'Clutch')}${pedal('brake', 250, 'Brake')}${pedal('throttle', 294, 'Gas')}</svg>`;
 }
+// An ordinary gamepad, the same way. The parts go by button number, 'b4', and 'rs' is the right stick.
+export function padPic(hot = []) {
+  const on = (k) => (hot.includes(k) ? ME : '#59636a'), dot = (k, x, y) => `<circle cx="${x}" cy="${y}" r="9" fill="${on(k)}"/>`, bar = (k, x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${on(k)}"/>`;
+  return `<svg viewBox="0 0 330 160" aria-hidden="true">${bar('b6', 82, 4, 40, 16)}${bar('b7', 208, 4, 40, 16)}${bar('b4', 74, 24, 56, 9)}${bar('b5', 200, 24, 56, 9)}
+<path d="M92 38h146q30 0 38 34l12 58q4 26-18 26-14 0-26-18l-14-20H100l-14 20q-12 18-26 18-22 0-18-26l12-58q8-34 38-34z" fill="#2f373d"/>
+<circle cx="98" cy="70" r="16" fill="${on('ls')}"/>${dot('b3', 236, 54)}${dot('b0', 236, 88)}${dot('b2', 219, 71)}${dot('b1', 253, 71)}<circle cx="198" cy="104" r="16" fill="${on('rs')}"/>
+${bar('b12', 128, 86, 10, 14)}${bar('b13', 128, 110, 10, 14)}${bar('b14', 114, 100, 14, 10)}${bar('b15', 138, 100, 14, 10)}${bar('b8', 142, 64, 12, 7)}${bar('b9', 176, 64, 12, 7)}</svg>`;
+}
 export const picture = (id) => (id === 'basics' ? box(`<g transform="translate(66 30)">${wheelPic(['padL', 'padR', 'brake', 'throttle']).replace('<svg viewBox="0 0 330 160"', '<svg width="348" height="169" viewBox="0 0 330 160"')}</g>`) : PICS[id]);

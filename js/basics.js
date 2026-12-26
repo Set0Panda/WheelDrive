@@ -3,8 +3,8 @@
 const kmh = (n) => n / 3.6;
 
 export const STEPS = [
-  { title: 'Get ready to drive', use: (k) => (k.auto ? ['brake', 'shiftUp'] : ['clutch', 'handbrake']), text: (k) => (k.auto ? `Hold the brake, then ${/paddle/.test(k.up) ? 'pull' : 'press'} ${k.up} for D.` : `Release the handbrake with ${k.hand} and choose first gear.`), done: (s) => !s.hold && s.gear > 0 },
-  { title: 'Move off', use: () => ['left', 'throttle'], text: (k) => `Check your mirrors, indicate left with ${k.left}, then press the throttle gently.`,
+  { title: 'Get ready to drive', use: (k) => (k.auto ? ['brake', 'shiftUp'] : ['clutch', 'handbrake']), text: (k) => (k.auto ? `Hold ${k.foot}, then ${/paddle/.test(k.up) ? 'pull' : 'press'} ${k.up} for D.` : `Release the handbrake with ${k.hand} and choose first gear.`), done: (s) => !s.hold && s.gear > 0 },
+  { title: 'Move off', use: () => ['left', 'throttle'], text: (k) => `Check your mirrors, indicate left with ${k.left}, then press ${k.gas} gently.`,
     done: (s, m, b) => { if (s.speed < 2 && s.ind < 0) m.told = true; if (s.speed < 3.5) return false; if (!m.told) b.note = 'Next time, indicate before you pull away.'; return true; } },
   { title: 'Hold a steady speed', use: () => ['throttle'], text: (k) => `Keep between ${k.mph ? '15 and 22 mph' : '25 and 35 km/h'} for four seconds.`, done: (s, m) => { m.t = s.speed > kmh(24) && s.speed < kmh(36) ? (m.t || 0) + s.dt : 0; return m.t > 4; } },
   { title: 'Stop smoothly', use: () => ['brake'], text: () => 'Get moving, then brake gently to a complete stop. Ease off the pedal just before you stop.',

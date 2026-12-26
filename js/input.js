@@ -43,6 +43,9 @@ const PAD = {
   buttons: { shiftUp: 5, shiftDown: 4, handbrake: 0, camera: 3, reset: 1, pause: 9, indLeft: 14, indRight: 15, lookLeft: 10, lookRight: 11, lights: 2, wipers: 8 },
 };
 
+// An ordinary gamepad: left stick and triggers to drive, right stick to look. The bumpers are its paddles.
+const GAMEPAD = { axes: PAD.axes, buttons: { shiftUp: 5, shiftDown: 4, handbrake: 0, camera: 3, reset: 1, pause: 9, indLeft: 14, indRight: 15, lookLeft: null, lookRight: null, lights: 12, wipers: 13, repeat: 2, cruise: 8, volUp: null, volDown: null } };
+
 // In PlayStation 4 mode (c260) the same wheel sends different signals. G HUB switches it to the normal mode when it is plugged in.
 export const isPs4 = (id) => /046d/i.test(id) && /c260/i.test(id);
 export const isG29 = (id) => !isPs4(id) && (/046d/i.test(id) && /c24f/i.test(id) || /\bG29\b/i.test(id));
@@ -52,15 +55,20 @@ const G29_NAMES = { 0: 'Cross', 1: 'Square', 2: 'Circle', 3: 'Triangle', 4: 'Rig
 const SLOT = 100, OFF = { pressed: false, value: 0 };
 const shortId = (id) => (id || '').replace(/\s*\((?:STANDARD GAMEPAD )?Vendor.*$/i, '').slice(0, 28) || 'second device';
 export const where = (pad, i) => (i < SLOT ? '' : ` on ${shortId(pad.slots?.[Math.floor(i / SLOT) - 1] ?? undefined)}`);
-export const buttonName = (pad, i) => (i == null ? 'not set' : (isG29(pad.id) && G29_NAMES[i]) || `button ${i % SLOT}${where(pad, i)}`);
+export const buttonName = (pad, i) => (i == null ? 'not set' : (isG29(pad.id) && G29_NAMES[i]) || (isGamepad(pad) && (isSony(pad.id) ? SONY : XBOX)[i]) || `button ${i % SLOT}${where(pad, i)}`);
+const DPAD = { 12: 'D-pad up', 13: 'D-pad down', 14: 'D-pad left', 15: 'D-pad right' };
+const XBOX = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT', 8: 'View', 9: 'Menu', 10: 'left stick press', 11: 'right stick press', ...DPAD }, SONY = { 0: 'Cross', 1: 'Circle', 2: 'Square', 3: 'Triangle', 4: 'L1', 5: 'R1', 6: 'L2', 7: 'R2', 8: 'Share', 9: 'Options', 10: 'L3', 11: 'R3', ...DPAD };
+export const isGamepad = (pad) => pad?.mapping === 'standard' && !looksLikeWheel(pad.id);
+const isSony = (id) => /054c|dualsense|dualshock|playstation|^wireless controller/i.test(id);
+export const deviceName = (pad) => (isG29(pad.id) ? 'Logitech G29' : !isGamepad(pad) ? pad.id : isSony(pad.id) ? 'PlayStation gamepad' : /xbox|xinput|045e/i.test(pad.id) ? 'Xbox gamepad' : shortId(pad.id));
 const PART = /pedal|shifter|hand ?brake/i; // sold on their own: never the wheel itself
 export const looksLikeWheel = (id) => isG29(id) || !PART.test(id) && /wheel|racing|driving force|thrustmaster|fanatec|clubsport|podium|moza|simagic|simucube|asetek|cammus|pxn|\bG(25|27|920|923)\b|\bT(80|128|150|248|300|500|818)|\bTMX\b|vendor: (044f|0eb7|346e)/i.test(id);
 
 export function defaultProfile(pad) {
-  const base = isG29(pad.id) && pad.axes.length > 5 ? G29 : pad.mapping === 'standard' ? PAD : { axes: {}, buttons: {} };
+  const base = isG29(pad.id) && pad.axes.length > 5 ? G29 : isGamepad(pad) ? GAMEPAD : pad.mapping === 'standard' ? PAD : { axes: {}, buttons: {} };
   const p = structuredClone(base);
   p.tuning = { ...TUNING };
-  if (base === PAD && !looksLikeWheel(pad.id)) Object.assign(p.tuning, { range: 90, lock: 90, linearity: 1.8, steerDz: 0.1 });
+  if (base === GAMEPAD) Object.assign(p.tuning, { range: 90, lock: 90, linearity: 1.6, steerDz: 0.1 });
   return p;
 }
 
@@ -230,7 +238,7 @@ export class Input {
 
   cityLock(speed, range) { const [a, b] = CITY[this.settings.citySteer] || CITY.light; const w = a + (b - a) * clamp((speed - 4) / 15, 0, 1); return Math.min(range, w) * clamp((speed / 19) ** 2.2, 1, 3.4); } // the faster, the less a turn of the wheel does: at 120 km/h a real car needs about 5 degrees to change lane gently
 
-  chooseDevice(id) { this.settings.deviceId = id; this.pad = null; this.lost = false; this.usedWheel = this.whole = false; this.missing = null; this.slots = null; this.hat = false; this.seen = []; this.g = {}; this.spare = this.badGas = false; this.save(); }
+  chooseDevice(id) { this.settings.deviceId = id; this.pad = null; this.lost = false; this.usedWheel = this.whole = false; this.stick = 0; this.held = {}; /* the press that chose it does nothing else */ this.missing = null; this.slots = null; this.hat = false; this.seen = []; this.g = {}; this.spare = this.badGas = false; this.save(); }
 
   // The wheel plus every other device, as if they were one controller.
   join(pad, pads) {
@@ -249,11 +257,23 @@ export class Input {
     });
     return { id: pad.id, index: pad.index, mapping: pad.mapping, connected: true, axes, buttons, slots: this.slots };
   }
+  // In the menus, pressing a button on the gamepad or on the wheel makes that the one in use.
+  swapDevice(pads) {
+    const was = this.others || {}, seen = this.others = {}; if (this.capture || this.noSwap) return;
+    for (const p of pads) {
+      if (p.id === this.settings.deviceId || isPs4(p.id) || !(isGamepad(p) || looksLikeWheel(p.id))) continue;
+      const down = p.buttons.map((b) => b.pressed), old = was[p.id]; seen[p.id] = down;
+      if (old && down.some((d, i) => d && old[i] === false) && (!this.pad || isGamepad(this.pad) !== isGamepad(p)) && !(this.settings.profiles[this.settings.deviceId]?.extra || []).includes(p.id)) { this.chooseDevice(p.id); return; }
+    }
+  }
+  rumble(strong, weak, ms) { // only gamepads have this
+    if (!isGamepad(this.pad)) return; try { this.pads().find((p) => p.id === this.pad.id)?.vibrationActuator?.playEffect?.('dual-rumble', { startDelay: 0, duration: ms, strongMagnitude: clamp(strong, 0, 1), weakMagnitude: clamp(weak, 0, 1) })?.catch?.(() => {}); } catch { /* not on this one */ }
+  }
   // Remember which device a control was assigned on.
   keep(i) { if (i < SLOT) return; const k = Math.floor(i / SLOT) - 1, e = this.profile.extra ??= []; while (e.length <= k) e.push(null); e[k] = this.slots[k]; }
 
   findPad() {
-    const pads = this.pads(), want = this.settings.deviceId;
+    const pads = this.pads(); this.swapDevice(pads); const want = this.settings.deviceId;
     let pad = want && (pads.find((p) => p.id === want) || pads.find((p) => sameWheel(p.id, want)));
     this.ps4 = !pad && pads.some((p) => isPs4(p.id));
     // Never jump to another controller because the one in use dropped out.
@@ -307,13 +327,16 @@ export class Input {
     s.gap = !!off && this.gone <= GRACE && this.usedWheel; // a hiccup: hold the wheel and brake where they were, throttle off
     let ws = s.gap ? this.lastSteer : 0, wt = 0, wb = s.gap ? this.lastBrake : 0, wc = 0, hand = 0;
     if (!s.gap) s.hGear = 0;
-    const now = {};
+    const now = {}, gp = isGamepad(this.pad), v2 = speed * speed + 1;
+    // A stick or a key goes from side to side at once, so at speed full lock means about what the tyres can use.
+    const lim = clamp(30 / v2 + 0.012, 0, 1);
     if (this.pad) {
       const p = this.profile;
       if (p.axes.steer) {
         const n = steerNorm(p.axes.steer, this.axis(p.axes.steer.i));
         s.wheelDeg = n * p.tuning.range / 2;
-        ws = steerCurve(n, { ...p.tuning, lock: this.cityLock(speed, p.tuning.range) });
+        if (gp) { const to = steerCurve(n, p.tuning) * lim; this.stick = (this.stick || 0) + (to - (this.stick || 0)) * Math.min(1, dt * 9); ws = Math.abs(this.stick) < 0.0005 ? 0 : this.stick; if (this.capture) s.wheelDeg = ws * 200; }
+        else ws = steerCurve(n, { ...p.tuning, lock: this.cityLock(speed, p.tuning.range) });
       }
       wt = this.steady('throttle', this.pedal('throttle'), dt); wc = this.steady('clutch', this.pedal('clutch'), dt);
       wb = Math.min(1, this.steady('brake', this.pedal('brake'), dt) / p.tuning.brakeFull);
@@ -325,6 +348,10 @@ export class Input {
       [['navUp', -1, 12], ['navRight', -3 / 7, 15], ['navDown', 1 / 7, 13], ['navLeft', 5 / 7, 14]].forEach(([n, v, i]) => { now[n] = b ? !!b[i]?.pressed : hat != null && Math.abs(hat - v) < 0.06; });
       // While driving, the D-pad is under the left thumb: look left and right, headlights, wipers. On a gamepad it is the indicators.
       if (this.capture && hat != null && !b) for (const [to, from] of [['lookLeft', 'navLeft'], ['lookRight', 'navRight'], ['lights', 'navUp'], ['wipers', 'navDown']]) now[to] ||= now[from];
+      if (gp && !this.capture) { // menus: the left stick too, and holding a direction repeats it
+        const [x = 0, y = 0] = this.pad.axes, far = Math.max(Math.abs(x), Math.abs(y)) > 0.6, flat = Math.abs(x) > Math.abs(y); if (far) now[flat ? (x > 0 ? 'navRight' : 'navLeft') : y > 0 ? 'navDown' : 'navUp'] = true;
+        const dir = ['navUp', 'navDown', 'navLeft', 'navRight'].find((d) => now[d]); this.holdT = dir && this.held[dir] ? (this.holdT || 0) + dt : 0; if (this.holdT > 0.45) { this.holdT -= 0.12; this.pressed.add(dir); }
+      }
       // The G29's red dial: one short press per click, 21 to the right and 22 to the left, 23 in the centre. A click can bounce into the other direction.
       if (isG29(this.pad.id)) for (const [n, i] of [['dialRight', 21], ['dialLeft', 22], ['dialPress', 23]]) now[n] = !!this.pad.buttons[i]?.pressed && (i === 23 || !Object.values(p.buttons).includes(i));
       if (now.dialRight && now.dialLeft) { now.dialRight = !!this.held.dialRight; now.dialLeft = !!this.held.dialLeft; }
@@ -338,13 +365,13 @@ export class Input {
 
     const L = k.has('ArrowLeft') || k.has('KeyA'), R = k.has('ArrowRight') || k.has('KeyD');
     const up = k.has('ArrowUp') || k.has('KeyW'), dn = k.has('ArrowDown') || k.has('KeyS');
-    // Keys are all-or-nothing, so limit lock at speed to about what the tyres can use.
-    const lim = clamp(38 / (speed * speed + 1) * 2.4 + 0.24, 0.24, 1);
     const target = (R - L) * lim;
-    const rate = (target === 0 || Math.sign(target) !== Math.sign(this.kbSteer) ? 4.5 : 2.2) * dt;
+    const rate = (target === 0 || Math.sign(target) !== Math.sign(this.kbSteer) ? 4.5 : 2.2) * dt * Math.max(0.12, Math.sqrt(lim));
     this.kbSteer += clamp(target - this.kbSteer, -rate, rate); if (!Number.isFinite(this.kbSteer)) this.kbSteer = 0;
-    this.kbThrottle += clamp(+up - this.kbThrottle, -6 * dt, 3.5 * dt);
-    this.kbBrake += clamp(+dn - this.kbBrake, -8 * dt, 4 * dt);
+    // A key is a pedal pressed gently that goes further down the longer you hold it. With Shift it goes straight to the floor.
+    const hard = k.has('ShiftLeft') || k.has('ShiftRight');
+    this.kbThrottle += clamp(+up - this.kbThrottle, -6 * dt, (hard ? 5 : this.kbThrottle < 0.4 ? 1.6 : 0.3) * dt);
+    this.kbBrake += clamp(+dn - this.kbBrake, -8 * dt, (hard ? 8 : this.kbBrake < 0.3 ? 2.4 : 0.35) * dt);
 
     // A pedal that reads "pressed" before the drive starts must not launch the car.
     if (wt < 0.15) this.gasFree = true;
@@ -365,7 +392,8 @@ export class Input {
     s.brake = Math.max(wb, this.kbBrake);
     s.kbBrake = dn; s.kbThrottle = up;
     s.clutch = wc;
-    s.look = (now.lookRight || k.has('KeyG') ? 1 : 0) - (now.lookLeft || k.has('KeyF') ? 1 : 0);
+    const rx = gp ? this.pad.axes[2] || 0 : 0; // the right stick
+    s.look = (now.lookRight || rx > 0.5 || k.has('KeyG') ? 1 : 0) - (now.lookLeft || rx < -0.5 || k.has('KeyF') ? 1 : 0);
     s.handbrake = Math.max(hand, k.has('Space') ? 1 : 0);
     return s;
   }

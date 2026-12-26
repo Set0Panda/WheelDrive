@@ -34,7 +34,7 @@ window.checkDevices = (names = Object.keys(FLEET)) => {
       ok('finished', I.ready && !W.setup.job, $('gText').textContent);
     }
     ok('rotation', d.turn === 90 || I.profile.tuning.range === d.turn, I.profile.tuning.range);
-    set(d.steer, left(90)); let s = sim.tick(); ok('90 degrees left', Math.abs(s.wheelDeg + (d.turn === 90 ? 45 : 90)) < 6, s.wheelDeg); set(d.steer, 0); s = sim.tick(); ok('straight', Math.abs(s.steer) < 0.02 && s.throttle + s.brake === 0, [s.steer, s.throttle, s.brake]);
+    set(d.steer, left(90)); let s = sim.tick(); ok('90 degrees left', Math.abs(s.wheelDeg + (d.turn === 90 ? 45 : 90)) < 6, s.wheelDeg); set(d.steer, 0); s = sim.tick(d.turn === 90 ? 60 : 1); ok('straight', Math.abs(s.steer) < 0.02 && s.throttle + s.brake === 0, [s.steer, s.throttle, s.brake]);
     set(d.gas, 1); s = sim.tick(12); ok('full throttle', s.throttle > 0.97 && s.brake === 0, [s.throttle, s.brake]); set(d.gas, 0); set(d.brake, 1); s = sim.tick(12); ok('full brake', s.brake > 0.97 && s.throttle === 0, [s.throttle, s.brake]); set(d.brake, 0); sim.tick(3);
     $('raw').parentElement.open = true; sim.tick(2); ok('raw list', $('raw').children.length === f.axes.length + sim.more.reduce((a, m) => a + m.axes.length, 0) + 1, $('raw').children.length); $('raw').parentElement.open = false;
     $('sDone').click(); sim.autoP = false; W.startFree(); sim.tick(10); const b = I.profile.buttons;

@@ -2,7 +2,7 @@
   "id": "/WheelDrive/",
   "name": "WheelDrive",
   "short_name": "WheelDrive",
-  "description": "Learn to drive and practise the Spanish driving test with a steering wheel or keyboard.",
+  "description": "Learn to drive and practise the Spanish driving test with a steering wheel, gamepad or keyboard.",
   "lang": "en",
   "start_url": "./",
   "scope": "./",

@@ -1,4 +1,4 @@
-import { Input, buttonName, defaultProfile, isG29 } from './input.js';
+import { Input, buttonName, defaultProfile, deviceName, isG29, isGamepad } from './input.js';
 import { Car } from './physics.js';
 import { World, CAMS } from './world.js';
 import { Sound, prepare } from './audio.js';
@@ -23,7 +23,7 @@ import { SPECS } from './specs.js';
 import { Basics, STEPS } from './basics.js';
 import { Cruise } from './cruise.js';
 import { TIPS } from './tips.js';
-import { CHAPTERS, PART, PHRASES, chapter, nextChapter, picture, wheelPic } from './tutorial.js';
+import { CHAPTERS, PART, PHRASES, chapter, nextChapter, picture, padPic, wheelPic } from './tutorial.js';
 import { Drivers, MOST, own, shared, fit, okLessons, okTests, addLessons, addTests, readDrivers } from './drivers.js';
 import { speak, hush, hasVoice, setVoice, voicesFor, natural, label as voiceName, onVoices, talking } from './voice.js';
 
@@ -93,7 +93,7 @@ function setMode(m) {
     const h = history().filter((x) => !x.early), ok = h.filter((x) => x.pass).length;
     $('hTest').textContent = h.length ? `Passed ${ok} of your last ${h.length} session${h.length === 1 ? '' : 's'}` : 'Town traffic, an examiner and DGT marking';
     const did = lessons(), n = nextChapter(did); $('hLearn').textContent = !n ? 'All chapters finished. Go back to any of them' : Object.keys(did).length ? `Next: ${n.name}` : 'New here? Learn to drive step by step';
-    carryOn(); $(S.last ? 'bGo' : 'bLearn').focus({ preventScroll: true });
+    carryOn(); $('bGo').focus({ preventScroll: true });
   }
   if (m === 'setup') $('sDone').focus({ preventScroll: true });
   if (m === 'settings') listKeys();
@@ -124,8 +124,8 @@ function goHome(note = '') {
 // One press starts what you did last, with the same choices.
 const picked = (id) => $(id).selectedOptions[0]?.textContent || '';
 function carryOn() {
-  const t = S.last === 'test', L = LESSONS[S.test.mode]; $('bGo').hidden = !S.last; $('bLearn').classList.toggle('primary', !S.last); if (!S.last) return;
-  $('gName').textContent = t ? L ? `Lesson: ${L.name}` : S.test.mode === 'exam' ? 'Start another exam' : 'Practise the test again' : 'Carry on driving';
+  const t = S.last === 'test', L = LESSONS[S.test.mode]; $('bGo').hidden = false;
+  $('gName').textContent = t ? L ? `Lesson: ${L.name}` : S.test.mode === 'exam' ? 'Start another exam' : 'Practise the test again' : S.last ? 'Carry on driving' : 'Start driving';
   $('gWhat').textContent = [t ? '' : S.city === 'town' ? 'Practice town' : WAYS[S.city] || CITIES[S.city], picked('fCar'), S.scene.time === 'random' ? 'any time' : picked('fTime').toLowerCase(), S.scene.sky === 'random' ? 'any weather' : picked('fSky').toLowerCase()].filter(Boolean).join(', ');
 }
 let accident = null; // someone was knocked down, or a hard crash: the car stops, and you see what happened
@@ -183,9 +183,9 @@ function pause(note = '') { keepSpot(); $('menuNote').textContent = note || (gam
 function awaitWheel(dt) {
   const b = input.ready && input.profile.axes.steer;
   if (!b) { drop.away += dt; drop.back = drop.calm = 0; return; }
-  if (drop.away > 120) { drop = null; $('menuNote').textContent = 'The wheel is back. Resume when you are ready.'; return; }
+  if (drop.away > 120) { drop = null; $('menuNote').textContent = `The ${thing()} is back. Resume when you are ready.`; return; }
   const x = input.pad.axes[b.i] ?? 0; drop.back += dt; drop.calm = Math.abs(x - drop.x) > 0.004 ? 0 : drop.calm + dt; drop.x = x;
-  $('menuNote').textContent = 'The wheel is back. Carrying on when it stops turning.';
+  $('menuNote').textContent = gamepad() ? 'The gamepad is back. Carrying on.' : 'The wheel is back. Carrying on when it stops turning.';
   if (drop.back > 2.5 && drop.calm > 1.2) { resume(); wait = 3; }
 }
 function restart() { if (basics) startBasics(); else if (game === 'test') startTest(exam.lesson?.spot, tutor); else startFree(true); }
@@ -193,9 +193,11 @@ function place() { const R = realms[here]; traffic.grip = GRIP[scene.sky] || 1; 
 function setCam(m) { if (m != null) world.mode = m; if (world.mode !== 5) S.cams.town = world.mode; input.save(); world.snapCamera(); say(CAMS[world.mode], 1.2); }
 
 const KEYS = { shiftUp: 'E', shiftDown: 'Q', handbrake: 'Space', indLeft: 'Z', indRight: 'X', lookLeft: 'F', lookRight: 'G', lights: 'L', wipers: 'K', camera: 'C', reset: 'T', pause: 'Esc', repeat: 'N', cruise: 'B', volUp: '=', volDown: '-' }; // for anything the wheel has no button for
-let pull = 0, indWas = 0; // how long the left paddle has been held, and the indicator before that
+let rumbleT = 0, pull = 0, indWas = 0; // how long the left paddle has been held, and the indicator before that
+const gamepad = () => isGamepad(input.pad), thing = () => (gamepad() ? 'gamepad' : 'wheel');
 const stalk = () => input.pad && gears() === 'auto' && S.paddles !== 'gears';
-const leaveP = () => `You are in P. Hold the brake, then ${/paddle/.test(button('shiftUp')) ? 'pull the' : 'press'} ${button('shiftUp')} for D.`;
+const foot = () => (input.pad ? gamepad() ? `the brake (${buttonName(input.pad, 6)})` : 'the brake' : 'the down arrow to brake'), gas = () => (input.pad ? gamepad() ? `the throttle (${buttonName(input.pad, 7)})` : 'the throttle' : 'the up arrow');
+const leaveP = () => `You are in P. Hold ${foot()}, then ${/paddle/.test(button('shiftUp')) ? 'pull the' : 'press'} ${button('shiftUp')} for D.`;
 function showHud() {
   const t = game === 'test'; units.mph = !t && S.units === 'mph'; $('xLeft').textContent = $('xIcon').className = ''; showStep.now = null;
   $('osm').hidden = here === 'town'; $('mapBox').hidden = t && (exam.exam || !S.test.map); $('where').hidden = $('xBar').hidden = false; street = null; $('hud').classList.toggle('testing', t); $('exam').hidden = !t && !(game === 'free' && gps.next); $('xHint').hidden = !t; $('xTime').hidden = $('xCount').hidden = !t; $('xLimit').hidden = false; $('xHint').textContent = ''; $('prnd').hidden = !inTown() || gears() !== 'auto'; $('xFault').hidden = true;
@@ -235,14 +237,15 @@ function startBasics() {
   if (game === 'test') keepTest(); useRealm('town'); game = 'free'; basics = new Basics(); tutor = 'basics'; scene = settle('day', 'clear'); beams = wipers = hazard = false; exam.needs = needs(scene); shown = null; lostT = 0; tally = null;
   place(); traffic.count = traffic.risk = 0; mend(); gps.go('none'); free.start(car); putCar(free.safe); traffic.reset(car); world.snapCamera(); acc = 0; showHud(); resume(); showStep();
 }
-const stepNames = () => { const st = stalk(), D = input.pad && (isG29(input.pad.id) || input.hat), two = st ? 'both paddles together' : `${button('indLeft')} and ${button('indRight')} together`; return { auto: gears() === 'auto', mph: S.units === 'mph', up: `${/paddle/.test(button('shiftUp')) ? 'the ' : ''}${button('shiftUp')}`, hand: button('handbrake'), left: st ? `the ${button('shiftDown')}` : button('indLeft'), right: st ? `the ${button('shiftUp')}` : button('indRight'), lights: button('lights'), hazard: input.pad ? two : 'H', lookLeft: D ? 'D-pad left' : button('lookLeft'), lookRight: D ? 'D-pad right' : button('lookRight'), reverse: st ? `hold the ${button('shiftDown')}` : `press ${button('shiftDown')}` }; };
+const stepNames = () => { const st = stalk(), D = input.pad && (isG29(input.pad.id) || input.hat), G = gamepad(), the = (n) => `${/paddle/.test(button(n)) ? 'the ' : ''}${button(n)}`, two = st ? G ? `${button('shiftDown')} and ${button('shiftUp')} together` : 'both paddles together' : `${button('indLeft')} and ${button('indRight')} together`; return { foot: foot(), gas: gas(), auto: gears() === 'auto', mph: S.units === 'mph', up: `${/paddle/.test(button('shiftUp')) ? 'the ' : ''}${button('shiftUp')}`, hand: button('handbrake'), left: st ? the('shiftDown') : button('indLeft'), right: st ? the('shiftUp') : button('indRight'), lights: button('lights'), hazard: input.pad ? two : 'H', lookLeft: G ? 'the right stick' : D ? 'D-pad left' : button('lookLeft'), lookRight: G ? 'the same stick' : D ? 'D-pad right' : button('lookRight'), reverse: st ? `hold ${the('shiftDown')}` : `press ${button('shiftDown')}` }; };
 // Where a control is on the drawing of the wheel; the pedals and the D-pad go by their own names.
 function partOf(n) {
-  const b = input.profile.buttons, st = stalk(); if (n === 'lookLeft') return 'dLeft'; if (n === 'lookRight') return 'dRight';
+  const b = input.profile.buttons, st = stalk(); if (gamepad()) { const i = { brake: 6, throttle: 7, dUp: 12, dDown: 13 }[n] ?? b[n === 'left' ? st ? 'shiftDown' : 'indLeft' : n === 'right' ? st ? 'shiftUp' : 'indRight' : n]; return /^look/.test(n) ? 'rs' : i == null ? '' : `b${i}`; }
+  if (n === 'lookLeft') return 'dLeft'; if (n === 'lookRight') return 'dRight';
   if (n === 'left') return PART[b[st ? 'shiftDown' : 'indLeft']]; if (n === 'right') return PART[b[st ? 'shiftUp' : 'indRight']]; return n in b ? PART[b[n]] : n;
 }
 function showStep() { const s = basics.step; $('exam').hidden = !s; if (!s) return; const k = stepNames(), tip = s.text(k); if (showStep.now === s.title + tip) return; showStep.now = s.title + tip; // the button names change when a wheel is plugged in
-  $('xIcon').className = isG29(input.pad?.id || '') ? 'wheel' : ''; $('xIcon').innerHTML = $('xIcon').className ? wheelPic(s.use(k).map(partOf)) : ''; $('xEs').textContent = s.title; $('xEn').textContent = tip; if (!muted) speak(S.test.voice && 'en', '', `${s.title}. ${tip}`, S.volume); $('xLeft').textContent = `Step ${basics.i + 1} of ${STEPS.length}`; }
+  { const pic = isG29(input.pad?.id || '') ? wheelPic : gamepad() ? padPic : null; $('xIcon').className = pic ? 'wheel' : ''; $('xIcon').innerHTML = pic ? pic(s.use(k).map(partOf)) : ''; } $('xEs').textContent = s.title; $('xEn').textContent = tip; if (!muted) speak(S.test.voice && 'en', '', `${s.title}. ${tip}`, S.volume); $('xLeft').textContent = `Step ${basics.i + 1} of ${STEPS.length}`; }
 let bravo = 0, noteWas = '';
 function basicsStep(dt, st) {
   if (basics.over) { if ((bravo -= dt) <= 0) { finished('basics'); goHome(); openLearn('Well done, you know the controls. Here is your next chapter.'); } return; }
@@ -252,7 +255,7 @@ function basicsStep(dt, st) {
 }
 exam.onSay = (es, en, icon) => {
   $('xEs').textContent = es; $('xEn').textContent = S.test.en || tutor ? en : ''; $('xIcon').className = '';
-  $('xIcon').innerHTML = icon ? `<svg viewBox="0 0 54 60"><path d="${ICON[icon]}" fill="none" stroke="#f4c81d" stroke-width="7"/></svg>` : '';
+  $('xIcon').innerHTML = icon ? `<svg viewBox="0 0 54 60"><path d="${ICON[icon]}" fill="none" stroke="#fff" stroke-width="7"/></svg>` : '';
   if (!muted) speak(examVoice(), es, en, S.volume);
 };
 const examVoice = () => (S.test.voice && exam.exam ? 'es' : S.test.voice); // the real examiner speaks Spanish
@@ -275,23 +278,32 @@ function changeSky(k) {
 }
 // Every control as it is set up right now: what it does, on the wheel, on the keyboard.
 const plainG29 = { id: 'G29', mapping: '', axes: Array(10).fill(0), buttons: [] };
+// The keyboard works the menus like the wheel does: arrows, Enter, Backspace, Page Up and Page Down.
+const MENUKEY = { ArrowUp: 'navUp', ArrowDown: 'navDown', ArrowLeft: 'navLeft', ArrowRight: 'navRight', PageUp: 'pageBack', PageDown: 'pageOn', Enter: 'dialPress', Backspace: 'reset' };
+addEventListener('keydown', (e) => {
+  const n = MENUKEY[e.key], t = e.target, tag = t.tagName, text = tag === 'INPUT' && t.type !== 'range' && t.type !== 'checkbox'; if (!n || mode === 'drive' || !mode || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (n === 'dialPress' && (tag !== 'SELECT' || picking) || text && !/^Arrow(Up|Down)$/.test(e.key)) return; // Enter presses a button by itself, and typing is typing
+  e.preventDefault(); if (n === 'reset' && e.repeat || mode === 'home' && n === 'reset') return; menuPad((q) => q === n);
+});
 function listKeys() {
-  const pad = input.pad || plainG29, b = (input.pad ? input.profile : defaultProfile(plainG29)).buttons, g29 = isG29(pad.id), auto = gears() === 'auto', st = auto && S.paddles !== 'gears';
+  const pad = input.pad || plainG29, b = (input.pad ? input.profile : defaultProfile(plainG29)).buttons, g29 = isG29(pad.id), gp = isGamepad(pad), auto = gears() === 'auto', st = auto && S.paddles !== 'gears';
   const n = (k) => (b[k] == null ? '' : `{${buttonName(pad, b[k]).replace(/^(Right|Left)/, (w) => w.toLowerCase())}}`), any = (...l) => l.filter(Boolean).join(' or ') || 'not set', two = (x, y) => (/paddle/.test(n(x)) && /paddle/.test(n(y)) ? '{paddles}' : n(x) && n(y) ? `${n(x)} ${n(y)}` : ''), d = (t) => (g29 ? t : '');
   const rows = [ // a title on its own starts a group; {names} are drawn as keys
+    ['Driving'],
+    ['Steer', gp ? '{left stick}' : 'wheel', '{←} {→} or {A} {D}'], ['Throttle, brake', gp ? `{${buttonName(pad, 7)}} {${buttonName(pad, 6)}}` : 'pedals', '{↑} {↓} or {W} {S}'], ['Press a pedal all the way', gp ? 'pull further' : 'press further', '{Shift} with it'],
     ['Gears'],
     ...(auto ? [['Park to Drive', `brake + ${n('shiftUp')}`, '{E}'], ['Park to Reverse', `brake + ${n('shiftDown')}`, '{Q}'], ['Drive to Reverse', st ? `stop, hold ${n('shiftDown')}` : `stop, ${n('shiftDown')}`, '{Q}'], ['Reverse to Drive', `stop, ${n('shiftUp')}`, '{E}']] : [['Shift down, up', any(two('shiftDown', 'shiftUp')), '{Q} {E}']]),
     [auto ? 'Park' : 'Handbrake', any(n('handbrake')), '{Space}'],
     ['Signals and lights'],
-    ['Indicators', any(st && two('shiftDown', 'shiftUp'), two('indLeft', 'indRight')), '{Z} {X}'], ['Hazard lights', st ? '{both paddles}' : 'both indicators', '{H}'], ['Headlights', any(d('{D-pad up}'), n('lights')), '{L}'], ['Wipers', any(d('{D-pad down}'), n('wipers')), '{K}'], ['Cruise control, free drive', any(n('cruise')), '{B}'],
+    ['Indicators', any(st && two('shiftDown', 'shiftUp'), two('indLeft', 'indRight')), '{Z} {X}'], ['Hazard lights', st ? gp ? `${n('shiftDown')} + ${n('shiftUp')}` : '{both paddles}' : 'both indicators', '{H}'], ['Headlights', any(d('{D-pad up}'), n('lights')), '{L}'], ['Wipers', any(d('{D-pad down}'), n('wipers')), '{K}'], ['Cruise control, free drive', any(n('cruise')), '{B}'],
     ['View'],
-    ['Look left, right', any(d('{D-pad}'), two('lookLeft', 'lookRight')), '{F} {G}'], ['Change camera', any(n('camera')), '{C} or {1} to {5}'],
+    ['Look left, right', any(d('{D-pad}'), gp && '{right stick}', two('lookLeft', 'lookRight')), '{F} {G}'], ['Change camera', any(n('camera')), '{C} or {1} to {5}'],
     ['Everything else'],
-    ['Repeat the instruction', any(g29 && b.repeat === 23 ? '{red dial}' : n('repeat')), '{N}'], ['Volume, or cruise speed', any(two('volDown', 'volUp')), '{-} {=}'], ['Back to the road', any(n('reset')), '{T}'], ['Pause', any(n('pause')), '{Esc}']];
+    ['Repeat the instruction', any(g29 && b.repeat === 23 ? '{red dial}' : n('repeat')), '{N}'], ['Volume, or cruise speed', gp && !two('volDown', 'volUp') ? 'speed: {D-pad down} {D-pad up}' : any(two('volDown', 'volUp')), '{-} {=}'], ['Back to the road', any(n('reset')), '{T}'], ['Pause', any(n('pause')), '{Esc}']];
   const el = (t, x, c) => { const e = document.createElement(t); if (c) e.className = c; e.append(...x.split(/(\{[^}]+\})/).filter(Boolean).map((q) => { if (q[0] !== '{') return q; const k = document.createElement('kbd'); k.textContent = q.slice(1, -1); return k; })); return e; };
   for (const l of document.querySelectorAll('.keyList')) l.replaceChildren(...rows.flatMap(([t, w, k]) => (w == null ? [el('dt', t, 'group')] : [el('dt', t), el('dd', input.pad ? w : k)])));
   $('oKeyRows').replaceChildren(...[...rows, ['Restart, mute', '', '{R} {M}']].map(([t, w, k]) => { const tr = document.createElement('tr'); if (w == null) { const h = el('th', t); h.colSpan = 3; tr.className = 'group'; tr.append(h); } else tr.append(el('td', t), el('td', w), el('td', k)); return tr; }));
-  $('oKeyHead').textContent = g29 ? 'G29' : 'Your wheel';
+  $('oKeyHead').textContent = g29 ? 'G29' : gp ? 'Gamepad' : 'Your wheel';
 }
 const SEV = { E: 'Eliminatoria', D: 'Deficiente', L: 'Leve' };
 exam.onFault = (f) => {
@@ -419,7 +431,7 @@ function arrived(id) {
 let shownNav = '';
 function banner(n) { // the satnav's next instruction, in the examiner's place
   $('exam').hidden = !n; const togo = gps.togo(); if ($('xLeft').textContent !== togo) $('xLeft').textContent = togo; if (!n) { shownNav = ''; return; } $('xEn').textContent = n.en; if (shownNav === n.es) return; shownNav = n.es; $('xEs').textContent = n.es;
-  $('xIcon').innerHTML = `<svg viewBox="0 0 54 60"><path d="${ICON[n.icon]}" fill="none" stroke="#f4c81d" stroke-width="7"/></svg>`;
+  $('xIcon').innerHTML = `<svg viewBox="0 0 54 60"><path d="${ICON[n.icon]}" fill="none" stroke="#fff" stroke-width="7"/></svg>`;
 }
 function heavy(hit) { // is this one bad enough to stop for?
   const s = crash.struck; if (s && s.kind !== 'door') { startAccident(s.kind, s.v, s.kind === 'dog' ? 'crash' : hit); return true; }
@@ -427,7 +439,7 @@ function heavy(hit) { // is this one bad enough to stop for?
 }
 function bump(dt) { // collisions, with their dents and noise
   const hit = crash.step(dt, car); let v = 0; for (const e of crash.events) { wrecked = true; if (e.v > 0.8) world.crash(car, e); v = Math.max(v, e.v); }
-  if (v > 0.8 && performance.now() > (bump.quiet || 0)) { if (!accident) bumped(); sound.crash(v); bump.quiet = performance.now() + 120; }
+  if (v > 0.8 && performance.now() > (bump.quiet || 0)) { if (!accident) bumped(); sound.crash(v); if (S.rumble) input.rumble(v / 8, v / 5, 260); bump.quiet = performance.now() + 120; }
   if (car.scrape && !accident) { bumped(); wrecked = true; if (crash.scraped > 1.5) say(`Scraping the ${town.next ? 'barrier' : 'wall'}! Brake gently and steer away.`, 1.5); }
   if (car.scrape && (scrapeT += dt) > 0.07) { scrapeT = 0; world.scrape(car, crash.rub); }
   return hit;
@@ -518,7 +530,7 @@ for (const [id, k] of Object.entries(SEAT)) $(id).oninput = (e) => { S.seat[k] =
 $('oSeat0').onclick = () => { Object.assign(S.seat, { h: 0, d: 0, view: 64 }); seats(); world.seatMoved = true; input.save(); };
 S.paddles ??= 'stalks'; $('oPaddles').value = S.paddles; $('oPaddles').onchange = (e) => { S.paddles = e.target.value; input.save(); listKeys(); };
 $('oGear').value = S.gearbox; $('oUnits').value = S.units; for (const k of ['own', 'around']) if (!(S[k] >= 0 && S[k] <= 1)) S[k] = 1;
-$('oVol').value = S.volume; $('oOwn').value = S.own; $('oAround').value = S.around; $('oAids').checked = S.aids; S.creep ??= true; for (const [id, k] of [['oPark', 'sensors'], ['oChime', 'chime'], ['oTips', 'tips']]) { S[k] ??= true; $(id).checked = S[k]; $(id).onchange = (e) => { S[k] = e.target.checked; input.save(); }; } $('oCreep').checked = S.creep; $('oCreep').onchange = (e) => { S.creep = e.target.checked; input.save(); };
+$('oVol').value = S.volume; $('oOwn').value = S.own; $('oAround').value = S.around; $('oAids').checked = S.aids; S.creep ??= true; for (const [id, k] of [['oPark', 'sensors'], ['oChime', 'chime'], ['oTips', 'tips'], ['oRumble', 'rumble']]) { S[k] ??= true; $(id).checked = S[k]; $(id).onchange = (e) => { S[k] = e.target.checked; input.save(); }; } $('oCreep').checked = S.creep; $('oCreep').onchange = (e) => { S.creep = e.target.checked; input.save(); };
 $('oGear').onchange = (e) => { S.gearbox = e.target.value; input.save(); listKeys(); };
 $('oUnits').onchange = (e) => { S.units = e.target.value; input.save(); fillDest(); };
 // Moving a slider plays a moment of what it controls, so the two can be balanced without driving off.
@@ -650,17 +662,19 @@ function hud(st) {
 
 function menuDevice() {
   const pad = input.pad; let html, warn = false;
-  if (pad && input.ready) html = [isG29(pad.id) ? 'Logitech G29' : pad.id, ` connected. ${button('pause')} pauses and resumes.`.replace(/\. b/, '. B')];
+  if (pad && input.ready) html = [deviceName(pad), ` connected. ${button('pause')} pauses and resumes.`.replace(/\. b/, '. B')];
   else if (input.missing) { html = [`${input.missing} is not connected.`, ' Plug it in, or assign its controls again in Wheel setup.']; warn = true; }
   else if (pad) { html = ['New wheel or controller found.', ' Open Wheel setup: it shows you what to press, and takes about a minute.']; warn = true; }
   else if (input.ps4) { html = ['Your G29 is in PlayStation 4 mode.', ' Start Logitech G HUB, or set the switch on the wheel to PS3, then plug it in again.']; warn = true; }
-  else if (input.lost) { html = ['Wheel disconnected.', ' Plug it back in and it will be picked up again. A port on the PC itself is more reliable than a USB hub.']; warn = true; }
+  else if (input.lost) { html = ['Your controller is disconnected.', ' Plug it back in and it will be picked up again. A port on the PC itself is more reliable than a USB hub. The keyboard works meanwhile.']; warn = true; }
   else if (input.blocked) { html = ['Steering wheels are blocked here.', ' The site showing this page does not allow them. The keyboard still works.']; warn = true; }
-  else html = ['No wheel yet.', ' Press any button on it so the browser can see it, or use the keyboard.'];
+  else if (matchMedia('(hover: none) and (pointer: coarse)').matches) { html = ['This game needs a computer.', ' Open it on a PC or Mac and play with the keyboard, a gamepad or a steering wheel.']; warn = true; }
+  else html = ['No wheel or gamepad yet.', ' Press any button on it so the browser can see it, or use the keyboard.'];
   // A worn or loose pedal can report "fully pressed" with nobody touching it.
   if (!(pad && input.ready && input.pedal('throttle') > 0.95)) stuckAt = performance.now();
   if (performance.now() - stuckAt > 4000) { html = ['Your throttle pedal reads as fully pressed.', ` If your foot is off it, tap it a few times and check its cable.${gears() === 'auto' && input.profile.axes.clutch ? ' You can still drive: the clutch pedal works as the throttle.' : ''}`]; warn = true; }
-  const t = html.join(''), help = pad && input.ready && input.profile.buttons.handbrake != null ? `${isG29(pad.id) ? 'Dial, paddles or D-pad' : 'Paddles or D-pad'} to move, ${button('handbrake')} to select, ${button('reset')} for back` : '', pages = help && input.profile.buttons.indLeft != null && input.profile.buttons.indRight != null ? `, ${button('indLeft')} / ${button('indRight')} for pages` : '';
+  { const w = gamepad() ? 'Gamepad setup' : 'Wheel setup'; if ($('bSetup').textContent !== w) $('bSetup').textContent = w; }
+  const t = html.join(''), help = pad && input.ready && input.profile.buttons.handbrake != null ? `${isG29(pad.id) ? 'Dial, paddles or D-pad' : gamepad() ? 'Left stick or D-pad' : 'Paddles or D-pad'} to move, ${button('handbrake')} to select, ${button('reset')} for back` : pad ? '' : 'Arrow keys to move, Enter to select, Backspace for back', pages = !pad ? ', Page Up / Page Down for pages' : gamepad() ? `, ${button('shiftDown')} / ${button('shiftUp')} for pages` : help && input.profile.buttons.indLeft != null && input.profile.buttons.indRight != null ? `, ${button('indLeft')} / ${button('indRight')} for pages` : '';
   for (const el of document.querySelectorAll('#home .device, #menu .device')) if (el.textContent !== t) { const b = document.createElement('b'); b.textContent = html[0]; el.replaceChildren(b, html[1]); el.classList.toggle('warn', warn); }
   for (const el of document.querySelectorAll('.padhelp')) { const h = help && `${help}${el.closest('#home') ? '' : pages}.`; if (el.textContent !== h) el.textContent = h; }
 }
@@ -670,6 +684,7 @@ function menuDevice() {
 function openPick(sel) {
   picking = sel; const box = el('div', 'pickList'), name = sel.closest('label')?.querySelector('span')?.firstChild?.textContent || 'Choose', add = (o) => { const b = el('button', o.selected ? 'now' : '', o.textContent); b.tabIndex = 0; b.onclick = () => { const change = sel.value !== o.value; sel.value = o.value; closePick(); if (change) { sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); } }; box.append(b); };
   for (const g of sel.children) if (g.tagName === 'OPTGROUP') { box.append(el('h2', '', g.label)); for (const o of g.children) if (!o.disabled) add(o); } else if (!g.disabled && !g.hidden) add(g);
+  $('pickHelp').textContent = !input.pad ? 'Arrow keys to move, Page Up / Page Down to jump, Enter to choose, Backspace to go back.' : `${gamepad() ? 'Left stick or D-pad' : isG29(input.pad.id) ? 'Dial, paddles or D-pad' : 'Paddles or D-pad'} to move, ${gamepad() ? `${button('shiftDown')} / ${button('shiftUp')}` : `${button('indLeft')} / ${button('indRight')}`} to jump, ${button('handbrake')} to choose, ${button('reset')} to go back.`;
   $('pickName').textContent = name; $('pickBody').replaceChildren(box); $(mode).append($('pick')); $('pick').hidden = false; const now = box.querySelector('.now') || box.querySelector('button'); now?.focus({ preventScroll: true }); now?.scrollIntoView({ block: 'center' });
 }
 function closePick(focus = true) { const s = picking; picking = null; $('pick').hidden = true; document.body.append($('pick')); if (focus) s?.focus({ preventScroll: true }); }
@@ -680,15 +695,15 @@ function pickPad(hit) {
   if (d || jump) { document.body.classList.add('pad'); const n = all[d ? (Math.max(0, at) + d + all.length) % all.length : Math.max(0, Math.min(all.length - 1, at + jump))]; n?.focus({ preventScroll: true }); n?.scrollIntoView({ block: 'nearest' }); }
 }
 addEventListener('keydown', (e) => { if (picking && e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); closePick(); } }, true);
-function menuPad() {
+function menuPad(key = null) { // key: a key on the keyboard, asked for by the name of what it does
   if (performance.now() < dialT) { if (input.pressed.has('dialRight') || input.pressed.has('dialLeft')) dialT = performance.now() + 400; for (const n of ['dialRight', 'dialLeft', 'dialPress']) input.take(n); } // the rest of the turn that opened this menu
-  const hit = (n) => input.pressed.has(n) && input.held[n], fire = (el) => { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }; // held: presses from the keyboard do not count
+  const gp = !key && gamepad(), hit = key || ((n) => input.pressed.has(n) && (input.held[n] || gp && /^nav/.test(n)) && !(gp && /^(shift|ind)/.test(n))), page = gp ? (input.pressed.has('shiftUp') && input.held.shiftUp ? 1 : 0) - (input.pressed.has('shiftDown') && input.held.shiftDown ? 1 : 0) : key ? (key('pageOn') ? 1 : 0) - (key('pageBack') ? 1 : 0) : 0, fire = (el) => { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }; // held: presses from the keyboard do not count
   const step = (hit('navDown') || hit('shiftUp') || hit('dialRight') ? 1 : 0) - (hit('navUp') || hit('shiftDown') || hit('dialLeft') ? 1 : 0), side = (hit('navRight') ? 1 : 0) - (hit('navLeft') ? 1 : 0), ok = hit('handbrake') || hit('dialPress');
-  if (picking) { pickPad(hit); return; }
+  if (picking) { pickPad((n) => hit(n) || n === 'indRight' && page > 0 || n === 'indLeft' && page < 0); return; }
   if (hit('reset') && mode !== 'home') { if (mode === 'menu') resume(); else if (mode === 'setup' && setup.job) setup.cancel(); else leave(); return; }
-  const page = !step && !side && !ok ? (hit('indRight') ? 1 : 0) - (hit('indLeft') ? 1 : 0) : 0;
-  if (!step && !side && !ok && !page) return;
-  document.body.classList.add('pad'); if (page) { turnPage(mode, page); return; }
+  const turn = page || (!step && !side && !ok ? (hit('indRight') ? 1 : 0) - (hit('indLeft') ? 1 : 0) : 0);
+  if (!step && !side && !ok && !turn) return;
+  document.body.classList.add('pad'); if (turn) { turnPage(mode, turn); return; }
   const list = [...$(mode).querySelectorAll('button, select, input, summary')].filter((e) => !e.disabled && e.tabIndex >= 0 && e.offsetParent && (e.tagName === 'SUMMARY' || !e.closest('details:not([open])'))), at = list.indexOf(document.activeElement), el = list[at];
   const value = el?.tagName === 'SELECT' || el?.type === 'range';
   if (el?.role === 'tab' && (side || ok)) { turnPage(mode, side || 1); return; }
@@ -703,9 +718,10 @@ function menuPad() {
 addEventListener('pointerdown', () => document.body.classList.remove('pad'));
 
 function tick(dt, now) {
-  const st = input.poll(dt, car.speed);
-  if (input.dropped && mode === 'drive' && input.usedWheel) { pause('The wheel lost its connection. The drive carries on by itself when it is back.'); drop = { away: 0, back: 0, calm: 0, x: 0 }; }
+  input.noSwap = mode === 'setup'; const st = input.poll(dt, car.speed);
+  if (input.dropped && mode === 'drive' && input.usedWheel) { pause(`The ${thing()} lost its connection. The drive carries on by itself when it is back.`); drop = { away: 0, back: 0, calm: 0, x: 0 }; }
   if (input.take('mute')) muted = !muted;
+  if (mode === 'drive' && cruise.on && gamepad() && input.profile.buttons.volUp == null) for (const [n, own, d] of [['navUp', 12, 1], ['navDown', 13, -1]]) if (input.take(n)) { cruise.nudge(d, S.units === 'mph'); for (const a of ['lights', 'wipers']) if (input.profile.buttons[a] === own) input.take(a); } // the D-pad sets the speed meanwhile
   if (mode === 'drive' && cruise.on) for (const [n, d] of [['volUp', 1], ['volDown', -1]]) if (input.take(n)) cruise.nudge(d, S.units === 'mph'); // + and - as in a real car
   if (mode !== 'setup') for (const [n, d] of [['volUp', 0.1], ['volDown', -0.1]]) if (input.take(n)) { S.volume = Math.round(Math.max(0, Math.min(1, S.volume + d)) * 10) / 10; muted = false; $('oVol').value = S.volume; soundNote(); for (const e of document.querySelectorAll('.quiet')) e.hidden = S.volume > 0; input.save(); say(S.volume ? `Volume ${Math.round(S.volume * 100)}%` : 'Sound off', 1.2); }
 
@@ -731,7 +747,7 @@ function tick(dt, now) {
     const stalks = auto && S.paddles !== 'gears', wheelL = input.held.shiftDown, wheelR = input.held.shiftUp;
     if (stalks && !hold && car.gear > 0 && wheelL && !wheelR && footOn && car.speed < 0.3) { const was = pull; pull += dt; if (was < 0.7 && pull >= 0.7) { car.shift(-1, 'auto'); exam.ind = indWas; for (const n of ['shiftDown', 'indLeft']) input.take(n); say('Reverse (R)', 1.5); } } else pull = 0;
     for (const [n, d, to] of [['shiftUp', 1, 'indRight'], ['shiftDown', -1, 'indLeft']]) if (input.held[n] && input.pressed.has(n) && stalks && !hold && (car.gear > 0 || d < 0 || car.speed >= 2)) { input.take(n); indWas = exam.ind; input.pressed.add(to); }
-    for (const [n, d] of [['shiftUp', 1], ['shiftDown', -1]]) if (input.take(n)) { if (auto && hold) { if (footOn) { hold = false; car.shift(d, gears()); } else locked = true; } else car.shift(d, gears()); }
+    for (const [n, d] of [['shiftUp', 1], ['shiftDown', -1]]) if (input.take(n)) { if (auto && hold) { if (footOn) { hold = false; car.shift(d, gears()); if (/You are in P/.test($('msg').textContent)) say('', 0); } else locked = true; } else car.shift(d, gears()); }
     if ((input.held.indLeft && input.held.indRight || stalks && !hold && wheelL && wheelR) && (input.pressed.has('indLeft') || input.pressed.has('indRight')) || input.pressed.has('hazard')) { // both stalks together, or H
       for (const n of ['indLeft', 'indRight', 'hazard']) input.take(n); { hazard = !hazard; exam.ind = 0; }
     }
@@ -770,7 +786,7 @@ function tick(dt, now) {
     if (lostT > 2) say(`Stuck? Press ${input.pad && input.profile.buttons.reset != null ? button('reset') : 'T'} to get back on the road.`, 0.3);
     if ((msgT -= dt) <= 0) $('msg').textContent = '';
     const buzz = (car.kerb * 0.25 + car.grass * 0.12) * Math.min(1, car.speed / 15) * Math.sin(now * 0.12);
-    ffb.update(car.align + buzz, S.ffb, now);
+    ffb.update(car.align + buzz, S.ffb, now); if (S.rumble && (rumbleT -= dt) <= 0 && car.speed > 1 && car.kerb + car.grass > 0.1) { rumbleT = 0.12; input.rumble(car.kerb * 0.35, 0.15 + car.kerb * 0.3, 140); }
     hud(st);
   } else {
     if (mode === 'setup') { const free = setup.free, job = setup.job; setup.update(dt, st); menuDevice(); if (free && job === setup.job) menuPad(); } else { menuDevice(); if (drop) awaitWheel(dt); if (mode !== 'drive') menuPad(); }
@@ -792,7 +808,7 @@ function cruiseKey() {
   if (cruise.stop()) { say('Cruise control off', 1.5); return; }
   if (game !== 'free' || basics) { say('Cruise control only works in free drive.', 2); return; }
   if (car.gear < 1 || hold || accident || trip) return;
-  cruiseT = -1e9; if (cruise.start(car.speed)) say(`Cruise control: ${cruiseSpeed()}. ${input.pad ? `${button('volUp')} and ${button('volDown')}` : '= and -'} change it, the brake turns it off.`, 3.5); else say(`Cruise control works from ${S.units === 'mph' ? '19 mph' : '30 km/h'}.`, 2);
+  cruiseT = -1e9; if (cruise.start(car.speed)) say(`Cruise control: ${cruiseSpeed()}. ${gamepad() && input.profile.buttons.volUp == null ? 'D-pad up and down' : input.pad ? `${button('volUp')} and ${button('volDown')}` : '= and -'} change it, the brake turns it off.`, 3.5); else say(`Cruise control works from ${S.units === 'mph' ? '19 mph' : '30 km/h'}.`, 2);
 }
 function cruiseStep(dt, c, st) {
   if (cruise.on && (st.brake > 0.05 || st.clutch > 0.3 || hold || st.handbrake || car.gear < 1 || car.speed < 6 || accident || trip || crash.events.some((e) => (e.a === car || e.b === car) && e.v > 0.8))) { cruise.stop(); if (!accident && !trip) say('Cruise control off', 1.5); }

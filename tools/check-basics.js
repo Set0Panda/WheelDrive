@@ -20,7 +20,7 @@ window.checkBasics = () => {
   // A turn without, then with the indicator. The car is spun on the spot: this checks the lesson, not the driving.
   const spin = (ind, way) => { const c = W.car; W.exam.ind = 0; brake(0); steer(0); until(() => c.speed > 3, 6, () => gas(0.4)); W.exam.ind = ind; c.r = 0; sim.tick(3); W.basics.note = ''; const i0 = at(); for (let i = 0; i < 900 && at() === i0 && (i < 60 || !$('xHint').textContent); i++) { const x = c.x, z = c.z; steer(way * 0.3); gas(c.speed < 5 ? 0.3 : 0); sim.tick(); c.x = x; c.z = z; } const r = [at(), $('xHint').textContent]; steer(0); return r; };
   out.plain = spin(0, 1); out.wrong = spin(-1, 1); out.right = spin(1, 1)[0] === 8;
-  halt(); brake(1); f.buttons[5] = { pressed: true, value: 1 }; sim.tick(60); f.buttons[5] = { pressed: false, value: 0 }; sim.tick(3); out.R = W.car.gear < 0; brake(0); until(() => false, 5); halt(); sim.tick(5); out.reverse = at() === 9;
+  halt(); brake(1); f.buttons[5] = { pressed: true, value: 1 }; sim.tick(60); f.buttons[5] = { pressed: false, value: 0 }; sim.tick(3); out.R = W.car.gear < 0; brake(0); until(() => (W.basics.m.d || 0) > 3.4, 12); halt(); sim.tick(5); out.reverse = at() === 9;
   brake(1); sim.tick(5); sim.press(0); sim.tick(5); out.done = W.basics?.over; until(() => W.mode === 'learn', 5); out.end = [W.mode, W.game, $('lNote').textContent, W.basics, document.activeElement?.id, $('lGo').textContent]; sim.rest(); return out;
 };
 

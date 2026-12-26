@@ -131,7 +131,7 @@ export class Gps {
     g.textAlign = 'left'; g.fillStyle = '#e8ecee'; const text = (t, x, y, size, c = '#e8ecee', w = 504 - x) => { g.font = `bold ${size}px Bahnschrift, sans-serif`; g.fillStyle = c; g.fillText(t, x, y, w); };
     if (w.edge) { g.fillStyle = 'rgba(13,18,22,.85)'; g.fillRect(0, 218, 330, 38); text(this.street(w.edge), 10, 246, 25, '#e8ecee', 312); }
     if (next) {
-      g.save(); g.translate(362, 16); g.scale(1.75, 1.75); g.strokeStyle = '#f4c81d'; g.lineWidth = 7; g.stroke(new Path2D(ICON[next.icon] || ICON.up)); g.restore();
+      g.save(); g.translate(362, 16); g.scale(1.75, 1.75); g.strokeStyle = '#fff'; g.lineWidth = 7; g.stroke(new Path2D(ICON[next.icon] || ICON.up)); g.restore();
       if (next.d != null) text(next.d < 15 && next.icon !== 'pin' ? 'now' : next.d ? near(next.d) : 'arrived', 346, 162, 42);
       if (this.dest) { text(this.dest.en, 346, 200, 24, '#9fb0ba'); text(near(this.left), 346, 232, 24, '#9fb0ba'); }
     } else { text(new Date().toTimeString().slice(0, 5), 346, 60, 44); text('Radio', 346, 118, 24, '#9fb0ba'); text('98.4 FM', 346, 148, 28); }

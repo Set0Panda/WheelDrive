@@ -4,7 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WheelDrive</title>
-<meta name="claude:search" content="A 3D driving simulator for a steering wheel or keyboard that helps you prepare for the Spanish driving test: an examiner with DGT marking, a practice town, and the real streets of Castellón and Valencia with traffic, satnav, night, rain, fog and snow.">
+<meta name="description" content="A free driving simulator in the browser: practise the Spanish driving test, or drive the real streets of Castellón and Valencia. Steering wheel, gamepad or keyboard.">
+<meta property="og:title" content="WheelDrive">
+<meta property="og:description" content="Practise the Spanish driving test, or drive the real streets of Castellón and Valencia. Steering wheel, gamepad or keyboard.">
+<meta property="og:image" content="https://set0panda.github.io/WheelDrive/docs/valencia.jpg">
+<meta property="og:url" content="https://set0panda.github.io/WheelDrive/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="claude:search" content="A 3D driving simulator for a steering wheel, gamepad or keyboard that helps you prepare for the Spanish driving test: an examiner with DGT marking, a practice town, and the real streets of Castellón and Valencia with traffic, satnav, night, rain, fog and snow.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#14171a">
@@ -85,14 +91,14 @@ addEventListener('error', (e) => {
     <button class="big primary" id="bGo" hidden><span id="gName"></span><small id="gWhat"></small></button>
     <button class="big" id="bLearn">Tutorial<small id="hLearn"></small></button>
     <button class="big" id="bTest">Driving test in Spain<small id="hTest"></small></button>
-    <button class="big" id="bFree">Free drive in the city<small>The practice town, Castellón or Valencia</small></button>
+    <button class="big" id="bFree">Free drive<small>Real streets from Castellón to Valencia</small></button>
   </div>
   <div class="btns pairs"><button id="bWho"></button><button id="bOpts">Settings</button><button id="bSetup">Wheel setup</button><button id="bFull">Full screen</button><button id="bApp">Install on this PC</button></div>
   <div class="device"></div>
   <p class="padhelp"></p>
 </main>
 
-<div id="pick" hidden><h1 id="pickName"></h1><div id="pickBody"></div><p>Dial, paddles or D-pad to move, L2 / R2 to jump, Cross to choose, Circle to go back.</p></div>
+<div id="pick" hidden><h1 id="pickName"></h1><div id="pickBody"></div><p id="pickHelp"></p></div>
 
 <main id="menu" class="drawer slim" hidden>
   <header><h1>Paused</h1><nav class="tabs" role="tablist"><button role="tab">Menu</button><button role="tab">This drive</button><button role="tab">Controls</button></nav></header>
@@ -139,6 +145,7 @@ addEventListener('error', (e) => {
       <label class="set"><span>Parking sensors<small>Beep and show the distance. Off in an exam</small></span><input type="checkbox" id="oPark"></label>
       <label class="set"><span>Speed limit chime<small>Off in an exam</small></span><input type="checkbox" id="oChime"></label>
       <label class="set"><span>Tips in free drive<small>A missed STOP, red light or indicator. Nothing is marked</small></span><input type="checkbox" id="oTips"></label>
+      <label class="set"><span>Gamepad vibration<small>Crashes, kerbs and rough ground</small></span><input type="checkbox" id="oRumble"></label>
       <h2>Save file</h2>
       <p>The game saves by itself in this browser, but clearing the browser's data wipes that. A file keeps the wheel setup and every driver's options and progress safe.</p>
       <div class="btns"><button id="oSave">Save to a file</button><button id="oLoad">Load a file</button><input type="file" id="oFile" accept=".txt,text/plain" hidden></div>
@@ -289,7 +296,7 @@ addEventListener('error', (e) => {
     </section>
     <section class="pane"><div class="feel" id="feel"></div></section>
     <section class="pane">
-      <p>Press Assign, then the button on your wheel. Names light up when you press their button.</p>
+      <p>Press Assign, then the button on your wheel or gamepad. Names light up when you press their button.</p>
       <div id="btnRows"></div>
       <p>On a G29 the D-pad also looks left and right and switches headlights and wipers.</p>
     </section>
