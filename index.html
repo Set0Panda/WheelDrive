@@ -145,6 +145,10 @@ addEventListener('error', (e) => {
       <label class="set"><span>Overall volume<small>Everything, voices too</small></span><input type="range" id="oVol" min="0" max="1" step="0.05"></label>
       <label class="set"><span>Your car<small>Engine or motor, tyres, indicators, crashes</small></span><input type="range" id="oOwn" min="0" max="1" step="0.05"></label>
       <label class="set"><span>Surroundings<small>Other cars, wind and rain</small></span><input type="range" id="oAround" min="0" max="1" step="0.05"></label>
+      <label class="set"><span>Spanish voice<small>The examiner and the satnav</small></span><select id="oVoEs"></select></label>
+      <label class="set"><span>English voice<small>Tutorial tips and translations</small></span><select id="oVoEn"></select></label>
+      <label class="set"><span>Speaking speed</span><select id="oRate"><option value="0.85">Slower</option><option value="1">Normal</option><option value="1.15">Faster</option></select></label>
+      <p id="oRobot" class="note" hidden>This browser only has the older Windows voices, which sound robotic. Play in Microsoft Edge to get natural ones, free.</p>
     </section>
     <section class="pane">
       <label class="set"><span>Speed in<small>The driving test always uses km/h</small></span><select id="oUnits"><option value="kmh">km/h</option><option value="mph">mph</option></select></label>

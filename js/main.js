@@ -24,7 +24,7 @@ import { Basics, STEPS } from './basics.js';
 import { Cruise } from './cruise.js';
 import { TIPS } from './tips.js';
 import { CHAPTERS, PART, PHRASES, chapter, nextChapter, picture, wheelPic } from './tutorial.js';
-import { speak, hush, hasVoice } from './voice.js';
+import { speak, hush, hasVoice, setVoice, voicesFor, natural, label as voiceName, onVoices } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
 const input = new Input();
@@ -520,6 +520,15 @@ $('oVol').value = S.volume; $('oOwn').value = S.own; $('oAround').value = S.arou
 $('oGear').onchange = (e) => { S.gearbox = e.target.value; input.save(); listKeys(); };
 $('oUnits').onchange = (e) => { S.units = e.target.value; input.save(); fillDest(); };
 // Moving a slider plays a moment of what it controls, so the two can be balanced without driving off.
+// Who reads the instructions out. The browser can take a moment to list its voices, so the lists are filled when it does.
+S.voices ??= { es: '', en: '', rate: 1 }; setVoice(S.voices);
+const trial = (k) => speak(k, 'En cien metros, gire a la derecha.', 'In 100 metres, turn right.', muted ? 0 : S.volume);
+onVoices(() => {
+  for (const [id, k] of [['oVoEs', 'es'], ['oVoEn', 'en']]) { const v = voicesFor(k).sort((a, b) => natural(b) - natural(a)); $(id).replaceChildren(new Option(v.length ? 'Automatic' : 'None on this PC', ''), ...v.map((x) => new Option(voiceName(x), x.name))); $(id).value = v.some((x) => x.name === S.voices[k]) ? S.voices[k] : ''; }
+  $('oRobot').hidden = voicesFor('es').some((v) => natural(v) || /google/i.test(v.name));
+});
+for (const [id, k] of [['oVoEs', 'es'], ['oVoEn', 'en']]) $(id).onchange = (e) => { S.voices[k] = e.target.value; setVoice(S.voices); input.save(); trial(k); };
+$('oRate').value = S.voices.rate; $('oRate').onchange = (e) => { S.voices.rate = +e.target.value; setVoice(S.voices); input.save(); trial('es'); };
 let demo = null; const soundNote = () => { $('oMute').hidden = S.volume > 0; }; soundNote();
 for (const [id, k] of [['oVol', 'volume'], ['oOwn', 'own'], ['oAround', 'around']]) $(id).oninput = (e) => { S[k] = +e.target.value; muted = false; soundNote(); input.save(); sound.start(); demo = { k, t: 1.6, at: demo?.at || 0 }; };
 function playDemo(dt) {
