@@ -129,7 +129,8 @@ button.listening { background: #f4c81d; color: #14171a; border-color: #f4c81d; }
 .pad .set:focus-within { background: #262b30; box-shadow: -14px 0 #262b30, 14px 0 #262b30; }
 .btns.stack { flex-direction: column; margin: 0 0 26px; gap: 10px; } .stack button { min-height: 52px; font-size: 18px; text-align: left; padding: 10px 20px; } .stack .big { font-size: 24px; min-height: 66px; } #menu .pane { padding-top: 14px; }
 .btns.pairs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .pairs button { min-height: 48px; text-align: left; padding: 8px 20px; }
-#tWeak { width: 100%; text-align: left; min-height: 52px; margin: 12px 0 6px; border-color: var(--yellow); }
+#xCruise { color: var(--yellow); font-size: 20px; } #xCruise:empty { display: none; }
+#tWeak, #tBasics { width: 100%; text-align: left; min-height: 52px; margin: 12px 0 6px; } #tWeak { border-color: var(--yellow); }
 .keyList { display: grid; grid-template-columns: minmax(130px, 34%) 1fr; margin: 8px 0 0; font-size: 17px; } .keyList dt, .keyList dd { margin: 0; padding: 8px 16px 8px 0; border-bottom: 1px solid #2a3036; } 
 kbd { display: inline-block; padding: 1px 9px; margin: 1px 0; font: inherit; font-size: .92em; white-space: nowrap; color: var(--text); background: #2b3136; border-radius: 5px; }
 .keyList .group { grid-column: 1 / -1; } .drawer .keyList .group, .drawer .group th { padding: 22px 0 6px; font-weight: 700; color: var(--text); border-bottom: 1px solid var(--line); } .drawer .keyList .group:first-child, .drawer .group:first-child th { padding-top: 6px; }

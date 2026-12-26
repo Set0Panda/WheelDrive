@@ -9,7 +9,7 @@ export const BUTTONS = [
   ['indLeft', 'Left indicator'], ['indRight', 'Right indicator'], ['lookLeft', 'Look left'], ['lookRight', 'Look right'],
   ['lights', 'Headlights'], ['wipers', 'Wipers'],
   ['camera', 'Change camera'], ['reset', 'Back to the road'], ['pause', 'Start / pause'],
-  ['repeat', 'Repeat the instruction'], ['volUp', 'Volume up'], ['volDown', 'Volume down'],
+  ['repeat', 'Repeat the instruction'], ['cruise', 'Cruise control'], ['volUp', 'Volume up'], ['volDown', 'Volume down'],
   ['g1', 'Gear 1'], ['g2', 'Gear 2'], ['g3', 'Gear 3'], ['g4', 'Gear 4'],
   ['g5', 'Gear 5'], ['g6', 'Gear 6'], ['gR', 'Reverse gear'],
 ];
@@ -31,7 +31,7 @@ const G29 = {
     brake: { kind: 'axis', i: 5, rest: 1, full: -1 },
     clutch: { kind: 'axis', i: 1, rest: 1, full: -1 },
   },
-  buttons: { shiftUp: 4, shiftDown: 5, handbrake: 0, camera: 3, reset: 2, pause: 9, indLeft: 7, indRight: 6, lookLeft: 11, lookRight: 10, lights: 1, wipers: 8, repeat: 23, volUp: 19, volDown: 20,
+  buttons: { shiftUp: 4, shiftDown: 5, handbrake: 0, camera: 3, reset: 2, pause: 9, indLeft: 7, indRight: 6, lookLeft: 11, lookRight: 10, lights: 1, wipers: null, cruise: 8, repeat: 23, volUp: 19, volDown: 20,
     g1: 12, g2: 13, g3: 14, g4: 15, g5: 16, g6: 17, gR: 18 },
 };
 const PAD = {
@@ -180,7 +180,7 @@ export class Input {
     this.usedWheel = false;
     this.seen = [];
     this.state = { steer: 0, throttle: 0, brake: 0, clutch: 0, handbrake: 0, hGear: 0, wheelDeg: 0, keyboard: true, kbBrake: false };
-    const KEYMAP = { KeyE: 'shiftUp', KeyQ: 'shiftDown', KeyC: 'camera', KeyV: 'cameraBack', KeyT: 'reset', Backspace: 'reset', Escape: 'pause', KeyP: 'pause', KeyR: 'restart', KeyM: 'mute', KeyZ: 'indLeft', KeyX: 'indRight', KeyH: 'hazard', KeyN: 'repeat', Equal: 'volUp', NumpadAdd: 'volUp', Minus: 'volDown', NumpadSubtract: 'volDown', KeyL: 'lights', KeyK: 'wipers', Space: 'handbrake' };
+    const KEYMAP = { KeyE: 'shiftUp', KeyQ: 'shiftDown', KeyC: 'camera', KeyV: 'cameraBack', KeyT: 'reset', Backspace: 'reset', Escape: 'pause', KeyP: 'pause', KeyR: 'restart', KeyM: 'mute', KeyZ: 'indLeft', KeyX: 'indRight', KeyH: 'hazard', KeyN: 'repeat', KeyB: 'cruise', Equal: 'volUp', NumpadAdd: 'volUp', Minus: 'volDown', NumpadSubtract: 'volDown', KeyL: 'lights', KeyK: 'wipers', Space: 'handbrake' };
     const DRIVE = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT)$/.test(e.target.tagName)) return;
@@ -220,6 +220,9 @@ export class Input {
     if (!('repeat' in saved.buttons)) { // likewise for repeat and volume
       const d = defaultProfile(this.pad).buttons, used = Object.values(saved.buttons);
       for (const n of ['repeat', 'volUp', 'volDown']) saved.buttons[n] = d[n] != null && !used.includes(d[n]) ? d[n] : null;
+    }
+    if (!('cruise' in saved.buttons)) { // likewise; on the G29 the wipers are on the D-pad as well, so Share is free for it
+      const b = saved.buttons, g29 = isG29(this.pad.id); if (g29 && b.wipers === 8) b.wipers = null; b.cruise = g29 && !Object.values(b).includes(8) ? 8 : null;
     }
     return saved;
   }

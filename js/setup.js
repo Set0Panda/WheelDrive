@@ -1,5 +1,6 @@
 // The wheel setup screen: assign by moving, see it live, tune the feel.
 import { AXES, BUTTONS, Detector, buttonName, clamp, defaultProfile, isG29, looksLikeWheel, steerNorm, where as onDevice } from './input.js';
+const HAT = { lights: 'D-pad up', wipers: 'D-pad down', lookLeft: 'D-pad left', lookRight: 'D-pad right' }; // these work there too, whatever is assigned
 
 const $ = (id) => document.getElementById(id);
 const FEEL = [
@@ -189,7 +190,7 @@ export class Setup {
     const h = this.in.settings.gearbox === 'h'; // the gear stick is only asked about when it is in use
     $('btnRows').replaceChildren(...BUTTONS.filter(([n]) => h || !/^g[1-6R]$/.test(n)).map(([n, label]) => {
       const r = el('div'), nm = el('span', '', label), as = this.asBtn[n] = el('button', '', 'Assign'); as.onclick = () => this.assign(n); as.setAttribute('aria-label', `Assign ${label}`);
-      r.append(nm, el('span', 'where', buttonName(this.in.pad, p.buttons[n])), as); this.btnLive[n] = nm; return r;
+      r.append(nm, el('span', 'where', p.buttons[n] == null && isG29(this.in.pad.id) && HAT[n] || buttonName(this.in.pad, p.buttons[n])), as); this.btnLive[n] = nm; return r;
     }));
   }
 

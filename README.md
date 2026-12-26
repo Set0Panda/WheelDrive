@@ -47,10 +47,11 @@ Resuming while the car is moving counts down from three. During a test, *Restart
 | Restart / mute | – | R / M |
 | Indicators left / right | left / right paddle in Automatic, or L2 / R2 | Z / X |
 | Hazard lights | both paddles, or L2 + R2 together | H |
-| Headlights / wipers | D-pad up / down, or Square / Share | L / K |
+| Headlights / wipers | D-pad up / down (headlights also Square) | L / K |
 | Look left / right | D-pad left / right, or L3 / R3 | F / G |
 | Repeat the examiner's or satnav's instruction | turn or press the red dial | N |
-| Volume down / up | - / + | - / = |
+| Cruise control on / off (free drive) | Share | B |
+| Volume down / up, or the cruise control's speed | - / + | - / = |
 
 **Gears** (Settings): *Automatic* is the default and needs only throttle and brake, no gear stick or clutch. It behaves like a real automatic: the display shows P, R or D. You start in P: **hold the brake and pull the right paddle for D, or the left for R**. The car then creeps at walking pace when you let go of the brake, so hold the brake at a red light. If you would rather it stayed still, turn creeping off in Settings. To park, stop and press the handbrake for P. In reverse the centre screen in the cockpit shows a rear camera. *Paddles* and *H-pattern shifter* are the manual options.
 
@@ -71,6 +72,8 @@ Resuming while the car is moving counts down from three. During a test, *Restart
 **Free drive carries on** from where you stopped. Choose *The usual place* under *Start*, or Restart, to begin again.
 
 **Driving helpers** (Settings, both off in an exam): *parking sensors* beep and show the distance behind you after you choose R, and in front once you go back to D. A *chime* sounds when you go over the speed limit.
+
+**Cruise control** (free drive only): holds your speed from 30 to 120 km/h. While it is on, + and - change the speed in steps of 5. It never brakes for you; touching the brake turns it off. You can still press the throttle to go faster for a moment.
 
 **Drive summary:** in free drive, the pause menu and then the home screen show how far you drove, how long you were over the limit and how many collisions you had.
 
@@ -104,7 +107,7 @@ Before a test or a free drive, choose *Day*, *Sunset* or *Night*, and *Clear*, *
 
 The map at the top left turns with the car and names the streets around you; the speed limit is under it. The street you are on is always shown at the top of the screen.
 
-In free drive, pick a destination before you start or from the pause menu. The route shows on the map at the top left and the dashboard screen, with spoken directions in Spanish and the same in English on screen. It keeps to one-way streets and turn bans, and finds a new way if you miss a turn.
+In free drive, pick a destination before you start or from the pause menu. With no destination set, stop and turn the red dial (N on the keyboard) to go straight to the list. The route shows on the map at the top left and the dashboard screen, with spoken directions in Spanish and the same in English on screen. It keeps to one-way streets and turn bans, and finds a new way if you miss a turn.
 
 **Traffic lights** notice you: if you stand at red and nobody is using the other street's green, it ends early, and with traffic there it still ends once you have waited a while. Standing at a light that has just turned red takes about 14 seconds.
 
@@ -154,6 +157,8 @@ Choose *Practice* (a line under the examiner says what to do next, and each mist
 
 **The report** has a map of your route with each mistake numbered, and the street it happened in. *Try this again* puts you back on that street with the same turn; it ends once you have done it without a mistake, and going round again is part of it. These goes do not count towards your results.
 
+**First lesson:** *The car's controls* takes you through ten steps in an empty town: moving off, holding a speed, stopping smoothly, looking, lights, a turn with the indicator, reversing and parking. It notices when you have done each one, and nothing is marked.
+
 **Short lessons:** under *Session* you can also pick one skill: *Roundabouts*, *STOP and giving way*, *Traffic lights, lanes and turns*, *Hazards: children, cyclists, vans, buses* or *Parallel parking*. The examiner keeps bringing you back to it until you have done it cleanly 4 or 5 times (parking: twice). *Practise my weak spot* on the test screen and *Practise this next* on the report choose the lesson from your own mistakes. Lessons do not count towards your test results.
 
 You fail with 1 eliminatoria, 2 deficientes, 1 deficiente and 5 leves, or 10 leves. Severities follow the DGT's *Criterios de calificación* (December 2026) and each fault in the report shows its section number. Two things follow from that text: a missing indicator only counts when there is somebody around, and in town you stay at least 5 metres behind a cyclist. It leaves some limits to the examiner, such as what is dangerously close or too slow; the game has to pick a number for those, and it does not raise a mistake to a *deficiente* for holding up others.
@@ -192,6 +197,7 @@ Browsers have no standard force feedback for wheels. The setup screen can send L
 
 - `js/input.js` wheel and keyboard, `js/setup.js` setup screen, `js/ffb.js` force feedback
 - `js/specs.js` the four cars and how they drive, `js/engine.js` engine sounds, `js/walkers.js` where pedestrians walk, `js/people.js` how they look, `js/hazards.js` cyclists, e-scooters, children, car doors, vans and cars pulling out, `js/bus.js` the bus, `js/riders.js` how those look
+- `js/basics.js` the first lesson, `js/cruise.js` cruise control
 - `js/physics.js` car, `js/world.js` graphics, `js/audio.js` sound, `js/main.js` game loop
 - `js/town.js` streets and rules, `js/traffic.js` cars and pedestrians, `js/exam.js` the examiner and fault list, `js/free.js` free drive, `js/townview.js` town graphics, `js/weather.js` time of day, rain, fog and lamps, `js/looks.js` car bodies and paint, sky, reflections, textures, cars and trees, `js/voice.js` Spanish voice
 - `js/motorway.js` and `js/motorwayview.js` the motorway, `js/lorry.js` the lorries
