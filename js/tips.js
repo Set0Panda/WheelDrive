@@ -3,13 +3,13 @@
 import { PSI, mod4, wrap } from './town.js';
 
 const FRONT = 2.05;
-export const TIPS = { // what to say, and a short name for the summary
-  stop: ['STOP means a full stop, even when nobody is there.', 'STOP sign not obeyed'],
-  red: ['That light was red. Stop before the line.', 'red light'],
-  ped: ['Somebody was crossing. Let them finish first.', 'person on a crossing'],
+export const TIPS = { // what to say, a short name for the summary, and the lesson that practises it
+  stop: ['STOP means a full stop, even when nobody is there.', 'STOP sign not obeyed', 'giveway'],
+  red: ['That light was red. Stop before the line.', 'red light', 'lights'],
+  ped: ['Somebody was crossing. Let them finish first.', 'person on a crossing', 'hazards'],
   oneway: ['This street is one-way, the other way. Turn round when it is safe.', 'wrong way'],
   side: ['Keep to the right of the centre line.', 'wrong side'],
-  signal: ['Indicate before you turn.', 'turn without indicating'],
+  signal: ['Indicate before you turn.', 'turn without indicating', 'lights'],
   close: ['Too close. Leave about two seconds to the car in front.', 'too close'],
 };
 

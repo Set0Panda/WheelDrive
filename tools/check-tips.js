@@ -1,5 +1,5 @@
 // Free drive's tips, the long lists on the wheel, and changing cars while paused.
-// await import('/tools/check-tips.js'); JSON.stringify([await checkTips(), await checkPick()])
+// await import('/tools/check-tips.js'); JSON.stringify([await checkTips(), await checkPick(), await checkAgain()])
 await import('/tools/check-camera.js');
 const W = window.wheeldrive, $ = (i) => document.getElementById(i), S = W.input.settings;
 const put = (p, v) => { Object.assign(W.car, { x: p.x, z: p.z, psi: p.psi, vx: v, vy: 0, r: 0 }); };
@@ -24,9 +24,23 @@ window.checkTips = async () => {
     { const e = all.find((q) => q.oneway && q.len > 70); if (e) ok(`${id}: against a one-way street`, slide(e, e.oneway > 0 ? -1 : 1, 15, 45, 6, { lat: 0 }).split(',').includes('oneway') + '', 'true'); }
     { const e = all.find((q) => !q.oneway && q.len > 90 && !W.traffic.hz.vans.some((V) => V.e === q)); W.free.watch.last = {}; ok(`${id}: on the wrong side`, slide(e, 1, 16, 50, 7, { lat: -2 }), 'side'); W.free.watch.last = {}; ok(`${id}: in the lane`, slide(e, 1, 16, 50, 7), ''); }
   }
+  // Somebody on the crossing, and a car too close in front.
+  { await openPlace('town'); const T = W.town, TR = W.traffic, e = T.edges.find((q) => q.len > 90 && !q.oneway), F = W.free.watch, p = T.point(e, 1, 45, T.laneLat(e, 0)), man = { on: true, zebra: {}, x: p.x, z: p.z }; const with_ = (k, get, fn) => { Object.defineProperty(TR, k, { get, configurable: true }); const r = fn(); delete TR[k]; return r; };
+    F.last = {}; ok('somebody on the crossing', with_('peds', () => [man], () => slide(e, 1, 20, 55, 6)), 'ped'); F.last = {}; man.on = false; ok('somebody waiting beside it', with_('peds', () => [man], () => slide(e, 1, 20, 55, 6)), '');
+    const lead = (g) => () => [{ w: { edge: e, sense: 1, lane: 0, s: T.where(W.car.x, W.car.z, W.car.psi, e).s + 4.4 + g }, x: 0, z: 0 }]; F.last = {}; ok('too close', with_('movers', lead(4), () => slide(e, 1, 16, 70, 9)), 'close'); F.last = {}; ok('two seconds behind', with_('movers', lead(18), () => slide(e, 1, 16, 70, 9)), ''); }
   // The town's junctions: turning with and without an indicator.
   await openPlace('town'); const T = W.town, F = W.free.watch, turn = (ind) => { F.reset(); const e = T.edges.find((q) => { const n = T.dest(q, 1); return n.type !== 'round' && n.type !== 'bend' && n.arms[T.dir(q, 1)] && n.arms[(T.dir(q, 1) + 1) % 4]; }), n = T.dest(e, 1), d = T.dir(e, 1), b = n.arms[(d + 1) % 4]; F.sig[1] = ind ? W.traffic.time : -99; return F.turned({ edge: e, sense: 1, dest: n, dir: d, town: true }, { edge: b, dir: (d + 1) % 4 }); };
   ok('a right turn needs the right indicator', turn(false), 1); return out;
+};
+window.checkAgain = async () => {
+  const out = {}, ok = (n, v, x) => { out[n] = v ? 'ok' : `FAILED ${x ?? ''}`; }, c = W.car, F = () => W.free; S.recent = {};
+  await openPlace('valencia'); W.traffic.setCount(0); sim.press(9); ok('nothing to repeat at first', $('bAgain').hidden); $('bDrive').click(); sim.tick(3);
+  const T = W.town, e = T.edges.find((q) => q.len > 220 && !q.ring && q.pts.length < 6), run = (from, to) => { for (let s = from; s < to; s += 0.15) { const p = T.point(e, 1, s, T.laneLat(e, 0)); put(p, 9); F().update(1 / 60, { steer: 0 }); } };
+  F().trail = []; F().w = null; run(20, 170); F().goBack('red light'); const at = [c.x, c.z]; put(T.point(e, 1, 170, T.laneLat(e, 0)), 0); sim.press(9); ok('offered in the pause menu', !$('bAgain').hidden && /red light/.test($('bAgain').textContent)); $('bAgain').click(); sim.tick(3);
+  const d = Math.hypot(c.x - at[0], c.z - at[1]); ok('about 60 m back, in P, facing the same way', W.mode === 'drive' && W.hold && d > 55 && d < 80 && Math.abs(c.psi - T.point(e, 1, 100, 0).psi) < 0.4, [W.mode, W.hold, d]); sim.press(9); ok('once', $('bAgain').hidden);
+  const n = $('mDest').options.length, id = [...$('mDest').options].at(-1).value, id2 = [...$('mDest').options].at(-3).value; for (const k of [id, id2]) { $('mDest').value = k; $('mDest').dispatchEvent(new Event('change')); }
+  $('bDrive').click(); for (let i = 0; i < 1500; i++) { put(T.point(e, 1, 60, T.laneLat(e, 0)), 9); sim.tick(1); } W.free.slip = 'red light'; W.free.tip = 'x'; sim.tick(1); sim.press(9); $('bHome').click(); if (W.mode !== 'home') $('bHome').click(); ok('the home screen offers the lesson', !$('bWork').hidden && /lights/i.test($('bWork').textContent), $('bWork').textContent); $('bFree').click(); $('fCity').value = 'valencia'; $('fCity').dispatchEvent(new Event('change'));
+  const g = $('fDest').querySelector('optgroup'); ok('recent places first', g.label === 'Recent' && [...g.children].map((o) => o.value).join() === `${id2},${id}`, g.label); ok('none twice, none lost', new Set([...$('fDest').options].map((o) => o.value)).size === n && $('fDest').options.length === n, $('fDest').options.length); $('fBack').click(); $('bWork').click(); sim.tick(3); ok('the lesson starts', W.game === 'test' && W.exam.lesson?.id === 'lights'); $('bHome').click(); return out;
 };
 window.checkPick = async () => {
   const out = {}, ok = (n, v, x) => { out[n] = v ? 'ok' : `FAILED ${x ?? ''}`; }; if (W.mode !== 'home') $('bHome').click(); sim.rest(); sim.tick(3); $('bFree').click(); $('fCity').value = 'valencia'; $('fCity').dispatchEvent(new Event('change')); $('fDest').value = 'none'; $('fDest').focus(); sim.press(0);

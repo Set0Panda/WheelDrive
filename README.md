@@ -81,7 +81,7 @@ Resuming while the car is moving counts down from three. During a test, *Restart
 
 **Driving helpers** (Settings, both off in an exam): *parking sensors* beep and show the distance behind you after you choose R, and in front once you go back to D. A *chime* sounds when you go over the speed limit.
 
-**Tips in free drive:** in towns the game tells you when you miss a STOP, a red light, somebody crossing or an indicator, drive on the wrong side or the wrong way, or follow too closely. Nothing is marked. The pause menu and the home screen list what to work on. Switch the messages off in *Settings*.
+**Tips in free drive:** in towns the game tells you when you miss a STOP, a red light, somebody crossing or an indicator, drive on the wrong side or the wrong way, or follow too closely. Nothing is marked. The pause menu and the home screen list what to work on. Switch the messages off in *Settings*. After a tip, pause and choose *Try that again* to go back about 60 metres and repeat it. When you quit, the home screen offers the lesson that fits.
 
 **Long lists on the wheel:** press Cross or the dial on a setting with four or more choices and they open as a page. L2 / R2 jump, Circle goes back.
 
@@ -102,7 +102,7 @@ Pick one under *Car* before a test or a free drive. All four are driving school 
 - **Hybrid saloon:** pulls away silently on its battery; the petrol engine starts by itself when you ask for more. No gear changes.
 - **Electric:** silent when stopped, then a hum and a rising motor whine. It slows down clearly when you lift off the throttle.
 
-**Satnav:** the list is grouped, and the line under each instruction shows roughly how far and how long is left. With the speed in mph, free drive shows miles and yards. It only plans legal routes. If you turn into a one-way street from the wrong end, it tells you to turn round instead of guiding you along it.
+**Satnav:** the list is grouped, with your last three places in that town first, and the line under each instruction shows roughly how far and how long is left. With the speed in mph, free drive shows miles and yards. It only plans legal routes. If you turn into a one-way street from the wrong end, it tells you to turn round instead of guiding you along it.
 
 **Sound** (Settings): *Overall volume* sets everything, including the voices. *Your car* (engine, tyres, indicators, crashes) and *Surroundings* (other cars, wind, rain) set the balance. Moving a slider plays a short sample. The examiner and the satnav can speak Spanish, Spanish and then English, English, or not at all (*Driving test* and *Free drive*); in *Exam* the examiner always speaks Spanish.
 

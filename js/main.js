@@ -22,6 +22,7 @@ import { Crash } from './crash.js';
 import { SPECS } from './specs.js';
 import { Basics, STEPS } from './basics.js';
 import { Cruise } from './cruise.js';
+import { TIPS } from './tips.js';
 import { CHAPTERS, PART, PHRASES, chapter, nextChapter, picture, wheelPic } from './tutorial.js';
 import { speak, hush, hasVoice } from './voice.js';
 
@@ -84,7 +85,7 @@ function setMode(m) {
   if (picking) closePick(false);
   if (m === 'menu') {
     $('mCar').value = S.car; $('mCarNote').textContent = SPECS[S.car].note;
-    $('bEnd').hidden = game !== 'test'; listKeys(); const on = skipSpot(); $('bSkip').hidden = !on && !basics?.step; if (basics) $('bSkip').textContent = 'Skip this step'; else if (on) $('bSkip').textContent = `Skip ahead, close to ${gps.dest.en.replace(/^Exit/, 'exit')}`; $('bDrive').focus({ preventScroll: true });
+    $('bEnd').hidden = game !== 'test'; const ag = game === 'free' && !basics && !trip && free.again; $('bAgain').hidden = !ag; if (ag) $('bAgain').textContent = `Try that again: ${ag.name}`; listKeys(); const on = skipSpot(); $('bSkip').hidden = !on && !basics?.step; if (basics) $('bSkip').textContent = 'Skip this step'; else if (on) $('bSkip').textContent = `Skip ahead, close to ${gps.dest.en.replace(/^Exit/, 'exit')}`; $('bDrive').focus({ preventScroll: true });
   }
   if (m === 'home') {
     const h = history().filter((x) => !x.early), ok = h.filter((x) => x.pass).length;
@@ -113,6 +114,7 @@ function goHome(note = '') {
   if (swap) changeCar();
   trip = null; $('away').hidden = true; cruise.stop();
   if (game === 'test') note ||= keepTest(); keepSpot(); note ||= game === 'free' && !basics ? tallyText('Your last drive:') : '';
+  const work = game === 'free' && !basics && tally?.m >= 200 ? Object.entries(tally.slips).sort((a, b) => b[1] - a[1]).map(([k]) => Object.values(TIPS).find((t) => t[1] === k)?.[2]).find(Boolean) : null; practise($('bWork'), work, 'Practise this: ');
   useRealm('town'); game = basics = tutor = null; hold = hazard = false; exam.ind = 0; shown = 0; place(); mend(); gps.go('none');
   const e = town.edges.find((q) => q.id === 'A1B1'); putCar(town.point(e, 1, e.len * 0.45, town.laneLat(e, 0))); traffic.count = traffic.risk = 0; traffic.reset(car);
   beams = wipers = false; $('homeNote').textContent = note; setMode('home');
@@ -222,7 +224,7 @@ function startFree(usual = false, at = null) { // at: where to begin, for a car 
     const id = S.city, b = $('fGo'); if (b.disabled) return; b.disabled = true; b.textContent = 'Loading the map…'; $('fNote').textContent = '';
     return new Promise((r) => setTimeout(r, 60)).then(() => loadCity(id)).then(() => { b.disabled = false; b.textContent = 'Drive'; if (mode === 'ride' && S.city === id) startFree(usual); }, (e) => { b.disabled = false; b.textContent = 'Drive'; $('fNote').textContent = `${e.message} Check your connection and try again, or choose the practice town.`; console.warn(e); });
   }
-  basics = tutor = null; useRealm(S.city); fillDest();
+  if (!at) recall(); basics = tutor = null; useRealm(S.city); fillDest();
   S.last = 'free'; input.save(); game = 'free'; conditions(); shown = null; lostT = 0; place(); traffic.count = +S.traffic; traffic.risk = +S.risk;
   mend(); tally = newTally(); free.start(car); { const p = !usual && S.startAt === 'last' && savedSpot(S.city); if (p && town.where(p.x, p.z, p.psi).edge && town.isRoad(p.x, p.z)) free.safe = { ...p }; if (at) free.safe = at(); } putCar(free.safe); traffic.reset(car); gps.go(S.dest, car); world.snapCamera(); acc = 0; showHud(); resume(); { const hello = WARN[scene.sky] || (town.next ? 'Speed up, indicate left and join when there is a gap.' : 'Drive wherever you like.'); say(gears() === 'auto' ? `${hello} ${leaveP()}` : hello, 6); }
 }
@@ -459,6 +461,7 @@ for (const m of PANELS) $(m).querySelectorAll('.tabs button').forEach((b, i) => 
 $('bFree').onclick = openRide; $('fGo').onclick = () => startFree(); $('fBack').onclick = leave;
 $('bRestart').onclick = () => { if (confirmed($('bRestart'), 'End this test? Press again')) restart(); };
 $('bEnd').onclick = () => exam.finish('quit');
+$('bAgain').onclick = () => { const a = free.again; if (!a) return; free.again = null; free.trail = []; free.safe = { x: a.p.x, z: a.p.z, psi: a.p.psi }; mend(); putCar(free.safe); exam.ind = 0; free.w = null; traffic.reset(car); gps.go(S.dest, car); world.snapCamera(); if (world.town) world.town.nearT = 0; resume(); wait = 0; say(`Back a little, so you can try that again. ${gears() === 'auto' ? leaveP() : ''}`, 6); };
 $('bSkip').onclick = () => { if (basics) { basics.skip(); resume(); if (basics.over) bravo = 0.5; showStep(); } else skipAhead(); };
 $('bLearn').onclick = () => openLearn(); $('lBack').onclick = $('cBack').onclick = leave; $('lGo').onclick = () => openBrief((nextChapter(lessons()) || CHAPTERS[0]).id, 'learn');
 $('cGo').onclick = () => { if (card === 'basics') { startBasics(); return; } S.test.mode = card; input.save(); startTest(null, cardFrom === 'learn' ? card : null); };
@@ -475,17 +478,18 @@ $('bFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen
 S.traffic ??= '15'; S.risk ??= '1';
 for (const [id, k] of [['oSteer', 'citySteer'], ['oTraffic', 'traffic'], ['fTraffic', 'traffic'], ['oRisk', 'risk'], ['fRisk', 'risk']]) { if (id[0] === 'f') $(id).innerHTML = $('o' + id.slice(1)).innerHTML; $(id).value = S[k]; $(id).onchange = (e) => { S[k] = e.target.value; input.save(); $('fTraffic').value = $('oTraffic').value = S.traffic; $('fRisk').value = $('oRisk').value = S.risk; }; }
 const scenes = document.querySelectorAll('[data-scene]'), showScene = () => { for (const e of scenes) e.value = S.scene[e.dataset.scene]; }; showScene(); // the test and free drive share these
-function groups(l) { const all = Object.entries(l), box = (label, list) => { const g = document.createElement('optgroup'); g.label = label; g.append(...list.map(([k, p]) => new Option(p[1], k))); return g; }, far = all.filter(([k]) => isTrip(k)), near = all.filter(([k]) => !isTrip(k)); const sort = (p) => SORTS.findIndex(([, r]) => r.test(p[1])), here = SORTS.map(([name], i) => box(name, near.filter(([, p]) => sort(p) === i))).filter((b) => b.children.length); return far.length ? [here[0], box('Other towns, by motorway', far), ...here.slice(1)] : near.map(([k, p]) => new Option(p[1], k)); }
+function groups(l) { const all = Object.entries(l), box = (label, list) => { const g = document.createElement('optgroup'); g.label = label; g.append(...list.map(([k, p]) => new Option(p[1], k))); return g; }, far = all.filter(([k]) => isTrip(k)), near = all.filter(([k]) => !isTrip(k)); const sort = (p) => SORTS.findIndex(([, r]) => r.test(p[1])), here = SORTS.map(([name], i) => box(name, near.filter(([, p]) => sort(p) === i))).filter((b) => b.children.length); return far.length ? [here[0], box('Other towns, by motorway', far), ...here.slice(1)].filter(Boolean) : near.map(([k, p]) => new Option(p[1], k)); }
+function recall() { if (['none', 'random', 'round'].includes(S.dest)) return; const l = ((S.recent ??= {})[S.city] || []).filter((k) => k !== S.dest); S.recent[S.city] = [S.dest, ...l].slice(0, 3); } // the last three places you asked for in each town
 function fillDest() { // the places on offer depend on the map; the list is there before the map itself is loaded
   const l = S.city === 'town' ? PLACES : Object.fromEntries(Object.entries(DESTINATIONS[S.city] || {}).map(([k, n]) => [k, [n, S.units === 'mph' ? n.replace(/\((\d+) km\)/, (_, q) => { const m = Math.round(q / 1.609); return `(${m} ${m === 1 ? 'mile' : 'miles'})`; }) : n]])); if (!l[S.dest] && S.dest !== 'random') S.dest = 'none';
-  for (const id of ['fDest', 'mDest']) { $(id).replaceChildren(new Option('No destination', 'none'), new Option('Surprise me, one after another', 'random'), ...groups(l)); $(id).value = S.dest; }
+  for (const id of ['fDest', 'mDest']) { $(id).replaceChildren(new Option('No destination', 'none'), new Option('Surprise me, one after another', 'random')); const old = Object.keys(l).length > 6 ? (S.recent?.[S.city] || []).filter((k) => l[k]) : []; if (old.length) { const g = document.createElement('optgroup'); g.label = 'Recent'; g.append(...old.map((k) => new Option(l[k][1], k))); $(id).append(g); } $(id).append(...groups(Object.fromEntries(Object.entries(l).filter(([k]) => !old.includes(k))))); $(id).value = S.dest; }
   $('fMapNote').hidden = S.city === 'town'; $('osm').hidden = S.city === 'town';
 }
 $('fCity').append(new Option('Villar del Toro, the practice town', 'town'), ...Object.entries(CITIES).map(([k, n]) => new Option(WAYS[k] || TOWNS[k].menu || `${n}, real streets`, k))); $('fCity').value = S.city; fillDest();
 $('fCity').onchange = (e) => { S.city = e.target.value; S.dest = 'none'; S.tour = null; input.save(); fillDest(); showStart(); };
 $('fStart').onchange = (e) => { S.startAt = e.target.value; input.save(); };
 for (const id of ['fDest', 'mDest']) {
-  $(id).onchange = (e) => { if (S.dest !== e.target.value) S.tour = null; S.dest = $('fDest').value = $('mDest').value = e.target.value; input.save(); if (game === 'free') gps.go(S.dest, car); };
+  $(id).onchange = (e) => { if (S.dest !== e.target.value) S.tour = null; S.dest = $('fDest').value = $('mDest').value = e.target.value; if (game === 'free') recall(); input.save(); if (game === 'free') gps.go(S.dest, car); };
 }
 // ---- which car; shared by the test and free drive
 function setCar(id) { S.car = id; car.spec = SPECS[id]; car.reset(0, true); world.setCar(id); for (const e of ['fCar', 'tCar']) $(e).value = id; for (const e of document.querySelectorAll('.carNote')) e.textContent = SPECS[id].note; }
