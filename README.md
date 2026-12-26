@@ -81,13 +81,17 @@ Resuming while the car is moving counts down from three. During a test, *Restart
 
 **Driving helpers** (Settings, both off in an exam): *parking sensors* beep and show the distance behind you after you choose R, and in front once you go back to D. A *chime* sounds when you go over the speed limit.
 
+**Tips in free drive:** in towns the game tells you when you miss a STOP, a red light, somebody crossing or an indicator, drive on the wrong side or the wrong way, or follow too closely. Nothing is marked. The pause menu and the home screen list what to work on. Switch the messages off in *Settings*.
+
+**Long lists on the wheel:** press Cross or the dial on a setting with four or more choices and they open as a page. L2 / R2 jump, Circle goes back.
+
 **Cruise control** (free drive only): holds your speed from 30 to 120 km/h. While it is on, + and - change the speed in steps of 5. It never brakes for you; touching the brake turns it off. You can still press the throttle to go faster for a moment.
 
 **Drive summary:** in free drive, the pause menu and then the home screen show how far you drove, how long you were over the limit and how many collisions you had.
 
 **People** walk along the pavements, turn the corners, stop now and then, and cross at the crossings. How many depends on *Traffic*.
 
-**While paused:** *Controls* lists your own buttons, and in free drive you can change the time and weather without starting again.
+**While paused:** *Controls* lists your own buttons, and in free drive you can change the time, the weather and your car without starting again. A new car starts in P where you stopped.
 
 ## Cars
 
@@ -203,7 +207,7 @@ Browsers have no standard force feedback for wheels. The setup screen can send L
 
 - `js/input.js` wheel and keyboard, `js/setup.js` setup screen, `js/ffb.js` force feedback
 - `js/specs.js` the four cars and how they drive, `js/engine.js` engine sounds, `js/walkers.js` where pedestrians walk, `js/people.js` how they look, `js/hazards.js` cyclists, e-scooters, children, car doors, vans and cars pulling out, `js/bus.js` the bus, `js/riders.js` how those look
-- `js/tutorial.js` the tutorial's chapters, pictures and phrases, `js/basics.js` the steps of its first chapter, `js/cruise.js` cruise control
+- `js/tips.js` free drive's tips, `js/tutorial.js` the tutorial's chapters, pictures and phrases, `js/basics.js` the steps of its first chapter, `js/cruise.js` cruise control
 - `js/physics.js` car, `js/world.js` graphics, `js/audio.js` sound, `js/main.js` game loop
 - `js/town.js` streets and rules, `js/traffic.js` cars and pedestrians, `js/exam.js` the examiner and fault list, `js/free.js` free drive, `js/townview.js` town graphics, `js/weather.js` time of day, rain, fog and lamps, `js/looks.js` car bodies and paint, sky, reflections, textures, cars and trees, `js/voice.js` Spanish voice
 - `js/motorway.js` and `js/motorwayview.js` the motorway, `js/lorry.js` the lorries

@@ -91,6 +91,8 @@ addEventListener('error', (e) => {
   <p class="padhelp"></p>
 </main>
 
+<div id="pick" hidden><h1 id="pickName"></h1><div id="pickBody"></div><p>Dial, paddles or D-pad to move, L2 / R2 to jump, Cross to choose, Circle to go back.</p></div>
+
 <main id="menu" class="drawer slim" hidden>
   <header><h1>Paused</h1><nav class="tabs" role="tablist"><button role="tab">Menu</button><button role="tab">This drive</button><button role="tab">Controls</button></nav></header>
   <div class="body">
@@ -111,6 +113,7 @@ addEventListener('error', (e) => {
     </section>
     <section class="pane">
       <label class="set long"><span>Satnav<small>Where to go next</small></span><select id="mDest"></select></label>
+      <label class="set"><span>Car<small id="mCarNote"></small></span><select id="mCar"></select></label>
       <label class="set"><span>Satnav voice</span><select id="mVoice"><option value="es">Spanish</option><option value="both">Spanish + English</option><option value="en">English</option><option value="">Off</option></select></label>
       <label class="set"><span>Time</span><select id="mTime" data-scene="time"><option value="day">Day</option><option value="dusk">Sunset</option><option value="night">Night</option><option value="random">Surprise me</option></select></label>
       <label class="set"><span>Weather<small>Rain is slippery, snow very slippery</small></span><select id="mSky" data-scene="sky"><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="rain">Rain</option><option value="snow">Snow</option><option value="fog">Fog</option><option value="random">Surprise me</option></select></label>
@@ -133,6 +136,7 @@ addEventListener('error', (e) => {
       <label class="set"><span>Driving aids<small>Traction, stability and ABS</small></span><input type="checkbox" id="oAids"></label>
       <label class="set"><span>Parking sensors<small>Beep and show the distance. Off in an exam</small></span><input type="checkbox" id="oPark"></label>
       <label class="set"><span>Speed limit chime<small>Off in an exam</small></span><input type="checkbox" id="oChime"></label>
+      <label class="set"><span>Tips in free drive<small>A missed STOP, red light or indicator. Nothing is marked</small></span><input type="checkbox" id="oTips"></label>
     </section>
     <section class="pane">
       <p id="oMute" class="note" hidden>Overall volume is at 0, so you will not hear anything.</p>

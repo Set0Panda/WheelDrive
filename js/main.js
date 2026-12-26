@@ -47,7 +47,7 @@ let crashT = 0, wrecked = false, navT = 0, jam = 0; // seconds left of a crash i
 let street = null, nameT = 0, mapT = 0; // street name on screen, how long a new one has waited, and a switch: the map is drawn every other frame
 let hold = false, hazard = false, blinkOn = false, hintT = 0; // parking brake latched, hazard lights on, indicator phase
 let shown = null, back = 'home', blinkT = 0, wait = 0, lostT = 0, sure = null, awake = null; // shown: 0 on the home screen, null while a drive is on (its camera never moves: that made the player feel sick); back: where Done returns to wait: countdown after a pause; lostT: seconds spent off the road; sure: the button waiting for a second press; awake: keeps the screen on
-const cruise = new Cruise(); let basics = null, tutor = null, card = null, cardFrom = null, cruiseT = 0, dialT = 0; // basics: the first lesson, while it is on; cruiseT: seconds at motorway speed without cruise control; dialT: until when turning the dial is ignored
+const cruise = new Cruise(); let swap = false, picking = null, basics = null, tutor = null, card = null, cardFrom = null, cruiseT = 0, dialT = 0; // basics: the first lesson, while it is on; cruiseT: seconds at motorway speed without cruise control; dialT: until when turning the dial is ignored
 let kept = null, spotT = 0, slowT = 0, eased = false; // kept: the report to go back to after another go at one mistake; spotT: clock for saving the place; slowT: seconds of stutter; eased: graphics turned down by themselves
 let drop = null, bothT = 0; // waiting for a dropped wheel to come back; seconds with throttle and brake both down
 let stuckAt = performance.now(); // since when the throttle has read as fully pressed in the menus
@@ -81,7 +81,9 @@ function setMode(m) {
   frameView();
   if (m !== 'drive') { ffb.stop(); hush(); }
   if (m === 'setup') setup.open();
+  if (picking) closePick(false);
   if (m === 'menu') {
+    $('mCar').value = S.car; $('mCarNote').textContent = SPECS[S.car].note;
     $('bEnd').hidden = game !== 'test'; listKeys(); const on = skipSpot(); $('bSkip').hidden = !on && !basics?.step; if (basics) $('bSkip').textContent = 'Skip this step'; else if (on) $('bSkip').textContent = `Skip ahead, close to ${gps.dest.en.replace(/^Exit/, 'exit')}`; $('bDrive').focus({ preventScroll: true });
   }
   if (m === 'home') {
@@ -108,6 +110,7 @@ function confirmed(b, text) {
 function frameView() { world.frameForMenu(shown != null); } // only the home screen's car makes room for the menu: shifting the view of a paused drive made the player feel sick
 // The home screen: the same car, standing in an empty avenue.
 function goHome(note = '') {
+  if (swap) changeCar();
   trip = null; $('away').hidden = true; cruise.stop();
   if (game === 'test') note ||= keepTest(); keepSpot(); note ||= game === 'free' && !basics ? tallyText('Your last drive:') : '';
   useRealm('town'); game = basics = tutor = null; hold = hazard = false; exam.ind = 0; shown = 0; place(); mend(); gps.go('none');
@@ -143,6 +146,7 @@ async function loadCity(id) {
 }
 function leave() { if (mode === 'brief') { hush(); if (cardFrom === 'test') openTest(); else openLearn(); return; } if (mode === 'learn') { setMode('home'); return; } if (mode === 'setup' && setup.job) return; if (mode === 'test' || mode === 'ride' || mode === 'report') { if (shown == null) goHome(); else setMode('home'); } else if (back === 'menu' && game) setMode('menu'); else setMode('home'); }
 function resume() {
+  if (swap) { const p = town.next || wrecked || accident ? free.safe : { x: car.x, z: car.z, psi: car.psi }; mend(); changeCar(); putCar(p); world.snapCamera(); say(`${SPECS[S.car].name}. ${gears() === 'auto' ? leaveP() : ''}`, 5); }
   sound.start(); showHud(); if (mode === 'menu' && car.speed > 2) wait = 3; else wait = 0; // moving: time to get hands and feet back
   if (game === 'free' && !basics && traffic.count !== +S.traffic) traffic.setCount(+S.traffic);
   if (game === 'free' && !basics && traffic.risk !== +S.risk) { traffic.risk = +S.risk; traffic.hz.reset(); }
@@ -154,11 +158,11 @@ function showStart() { $('fStartRow').hidden = !savedSpot(S.city); $('fStart').v
 addEventListener('pagehide', () => { keepSpot(); if (game === 'test') keepTest(); });
 // Free drive: how it went, for the pause menu and the home screen.
 let tally = null;
-const newTally = () => ({ m: 0, t: 0, over: 0, hits: 0, last: -9 });
+const newTally = () => ({ m: 0, t: 0, over: 0, hits: 0, last: -9, slips: {} });
 function bumped() { if (tally && game === 'free') { if (tally.t - tally.last > 2) tally.hits++; tally.last = tally.t; } } // scraping along a wall counts once
 function tallyText(start) {
   if (!tally || tally.m < 200) return ''; const mph = S.units === 'mph', far = `${(tally.m / (mph ? 1609.34 : 1000)).toFixed(1)} ${mph ? 'miles' : 'km'}`, min = Math.max(1, Math.round(tally.t / 60)), over = Math.round(tally.over);
-  return `${start} ${far} in ${min} ${min === 1 ? 'minute' : 'minutes'}. ${over ? `Over the speed limit for ${over} ${over === 1 ? 'second' : 'seconds'}.` : 'Never over the speed limit.'} ${tally.hits ? `${tally.hits} ${tally.hits === 1 ? 'collision' : 'collisions'}.` : 'No collisions.'}`;
+  return `${start} ${far} in ${min} ${min === 1 ? 'minute' : 'minutes'}. ${over ? `Over the speed limit for ${over} ${over === 1 ? 'second' : 'seconds'}.` : 'Never over the speed limit.'} ${tally.hits ? `${tally.hits} ${tally.hits === 1 ? 'collision' : 'collisions'}.` : 'No collisions.'}${Object.keys(tally.slips).length ? ` To work on: ${Object.entries(tally.slips).map(([k, n]) => n > 1 ? `${k} (${n} times)` : k).join(', ')}.` : ''}`;
 }
 // The car's own helpers: parking sensors after choosing R, and a chime over the limit. Neither works in an exam.
 let parkT = 0, beepT = 0, overT = 0, chimeT = 0, sensed = null;
@@ -369,7 +373,7 @@ function freeStep(dt, st) {
   const hit = bump(dt); if (heavy(hit)) return; if (hit === 'ped') say(traffic.hz.busy && traffic.hz.now.kid ? 'Careful! A child ran out.' : 'Careful! Let the pedestrian cross.', 2); if (hit === 'rider') say('Careful! Leave cyclists and e-scooters 1.5 metres.', 2.5);
   for (const q of traffic.hz.log.splice(0)) if (q.gap < 1.45) say(`Too close: ${Math.max(0, q.gap).toFixed(1)} m. Leave at least 1.5 m.`, 3);
   const goal = gps.dest; free.update(dt, st); gps.update(dt, car, free.w); if (goal && !gps.dest && !gps.roam) arrived(goal.id); if (basics) { basicsStep(dt, st); return; } banner(gps.next);
-  if (free.tip) { say(free.tip, 4.5); free.tip = null; }
+  if (free.tip) { if (S.tips) say(free.tip, 4.5); if (free.slip && tally) { tally.slips[free.slip] = (tally.slips[free.slip] || 0) + 1; } free.tip = free.slip = null; }
   const o = town.over?.(free.w); if (o) travel(o);
 }
 // The long empty middle of a motorway trip can be left out: join again at the last junction before your exit.
@@ -487,6 +491,8 @@ for (const id of ['fDest', 'mDest']) {
 function setCar(id) { S.car = id; car.spec = SPECS[id]; car.reset(0, true); world.setCar(id); for (const e of ['fCar', 'tCar']) $(e).value = id; for (const e of document.querySelectorAll('.carNote')) e.textContent = SPECS[id].note; }
 for (const e of ['fCar', 'tCar']) { $(e).append(...Object.keys(SPECS).filter((k) => k !== 'road').map((k) => new Option(SPECS[k].name, k))); $(e).onchange = (v) => { setCar(v.target.value); input.save(); }; }
 setCar(S.car);
+function changeCar() { swap = false; setCar(S.car); }
+$('mCar').innerHTML = $('fCar').innerHTML; $('mCar').onchange = (e) => { S.car = e.target.value; swap = car.spec !== SPECS[S.car]; $('mCarNote').textContent = swap ? 'You change cars when you resume, and start again in P' : SPECS[S.car].note; input.save(); };
 for (const id of ['fVoice', 'mVoice']) { $(id).value = S.gpsVoice; $(id).onchange = (e) => { S.gpsVoice = $('fVoice').value = $('mVoice').value = e.target.value; input.save(); speak(S.gpsVoice, 'En cien metros, gire a la derecha.', 'In 100 metres, turn right.', muted ? 0 : S.volume); }; }
 $('tVoice').value = S.test.voice; $('tVoice').onchange = (e) => { S.test.voice = e.target.value; input.save(); $('tKeys').hidden = hasVoice(S.test.voice); speak(S.test.voice, 'Gire a la derecha, por favor.', 'Turn right, please.', muted ? 0 : S.volume); };
 for (const e of scenes) e.onchange = () => { S.scene[e.dataset.scene] = e.value; input.save(); showScene(); changeSky(e.dataset.scene); };
@@ -506,7 +512,7 @@ for (const [id, k] of Object.entries(SEAT)) $(id).oninput = (e) => { S.seat[k] =
 $('oSeat0').onclick = () => { Object.assign(S.seat, { h: 0, d: 0, view: 64 }); seats(); world.seatMoved = true; input.save(); };
 S.paddles ??= 'stalks'; $('oPaddles').value = S.paddles; $('oPaddles').onchange = (e) => { S.paddles = e.target.value; input.save(); listKeys(); };
 $('oGear').value = S.gearbox; $('oUnits').value = S.units; for (const k of ['own', 'around']) if (!(S[k] >= 0 && S[k] <= 1)) S[k] = 1;
-$('oVol').value = S.volume; $('oOwn').value = S.own; $('oAround').value = S.around; $('oAids').checked = S.aids; S.creep ??= true; for (const [id, k] of [['oPark', 'sensors'], ['oChime', 'chime']]) { S[k] ??= true; $(id).checked = S[k]; $(id).onchange = (e) => { S[k] = e.target.checked; input.save(); }; } $('oCreep').checked = S.creep; $('oCreep').onchange = (e) => { S.creep = e.target.checked; input.save(); };
+$('oVol').value = S.volume; $('oOwn').value = S.own; $('oAround').value = S.around; $('oAids').checked = S.aids; S.creep ??= true; for (const [id, k] of [['oPark', 'sensors'], ['oChime', 'chime'], ['oTips', 'tips']]) { S[k] ??= true; $(id).checked = S[k]; $(id).onchange = (e) => { S[k] = e.target.checked; input.save(); }; } $('oCreep').checked = S.creep; $('oCreep').onchange = (e) => { S.creep = e.target.checked; input.save(); };
 $('oGear').onchange = (e) => { S.gearbox = e.target.value; input.save(); listKeys(); };
 $('oUnits').onchange = (e) => { S.units = e.target.value; input.save(); fillDest(); };
 // Moving a slider plays a moment of what it controls, so the two can be balanced without driving off.
@@ -581,10 +587,25 @@ function menuDevice() {
 }
 
 // Menus from the wheel: move, change a setting, select, go back.
+// On the wheel, a long list opens as a page of its own: turn to the one you want and press.
+function openPick(sel) {
+  picking = sel; const box = el('div', 'pickList'), name = sel.closest('label')?.querySelector('span')?.firstChild?.textContent || 'Choose', add = (o) => { const b = el('button', o.selected ? 'now' : '', o.textContent); b.tabIndex = 0; b.onclick = () => { const change = sel.value !== o.value; sel.value = o.value; closePick(); if (change) { sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); } }; box.append(b); };
+  for (const g of sel.children) if (g.tagName === 'OPTGROUP') { box.append(el('h2', '', g.label)); for (const o of g.children) if (!o.disabled) add(o); } else if (!g.disabled && !g.hidden) add(g);
+  $('pickName').textContent = name; $('pickBody').replaceChildren(box); $(mode).append($('pick')); $('pick').hidden = false; const now = box.querySelector('.now') || box.querySelector('button'); now?.focus({ preventScroll: true }); now?.scrollIntoView({ block: 'center' });
+}
+function closePick(focus = true) { const s = picking; picking = null; $('pick').hidden = true; document.body.append($('pick')); if (focus) s?.focus({ preventScroll: true }); }
+function pickPad(hit) {
+  if (hit('reset')) { closePick(); return; }
+  const all = [...$('pickBody').querySelectorAll('button')], at = all.indexOf(document.activeElement), d = (hit('navDown') || hit('shiftUp') || hit('dialRight') ? 1 : 0) - (hit('navUp') || hit('shiftDown') || hit('dialLeft') ? 1 : 0), jump = (hit('indRight') || hit('navRight') ? 6 : 0) - (hit('indLeft') || hit('navLeft') ? 6 : 0);
+  if (hit('handbrake') || hit('dialPress')) { all[at]?.click(); return; }
+  if (d || jump) { document.body.classList.add('pad'); const n = all[d ? (Math.max(0, at) + d + all.length) % all.length : Math.max(0, Math.min(all.length - 1, at + jump))]; n?.focus({ preventScroll: true }); n?.scrollIntoView({ block: 'nearest' }); }
+}
+addEventListener('keydown', (e) => { if (picking && e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); closePick(); } }, true);
 function menuPad() {
   if (performance.now() < dialT) { if (input.pressed.has('dialRight') || input.pressed.has('dialLeft')) dialT = performance.now() + 400; for (const n of ['dialRight', 'dialLeft', 'dialPress']) input.take(n); } // the rest of the turn that opened this menu
   const hit = (n) => input.pressed.has(n) && input.held[n], fire = (el) => { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }; // held: presses from the keyboard do not count
   const step = (hit('navDown') || hit('shiftUp') || hit('dialRight') ? 1 : 0) - (hit('navUp') || hit('shiftDown') || hit('dialLeft') ? 1 : 0), side = (hit('navRight') ? 1 : 0) - (hit('navLeft') ? 1 : 0), ok = hit('handbrake') || hit('dialPress');
+  if (picking) { pickPad(hit); return; }
   if (hit('reset') && mode !== 'home') { if (mode === 'menu') resume(); else if (mode === 'setup' && setup.job) setup.cancel(); else leave(); return; }
   const page = !step && !side && !ok ? (hit('indRight') ? 1 : 0) - (hit('indLeft') ? 1 : 0) : 0;
   if (!step && !side && !ok && !page) return;
@@ -596,7 +617,8 @@ function menuPad() {
   if (step && body && !list.some((e) => body.contains(e))) { const was = body.scrollTop; body.scrollTop += step * 140; if (body.scrollTop !== was) return; }
   if (step || (side && !value)) { const n = list[at < 0 ? 0 : (at + (step || side) + list.length) % list.length]; n?.focus(); n?.scrollIntoView({ block: 'nearest' }); return; }
   if (!el) return;
-  if (el.tagName === 'SELECT') { el.selectedIndex = (el.selectedIndex + (side || 1) + el.options.length) % el.options.length; fire(el); }
+  if (el.tagName === 'SELECT' && ok && el.options.length > 3) openPick(el);
+  else if (el.tagName === 'SELECT') { el.selectedIndex = (el.selectedIndex + (side || 1) + el.options.length) % el.options.length; fire(el); }
   else if (el.type === 'range') { if (side) { if (side > 0) el.stepUp(); else el.stepDown(); fire(el); } } else if (ok) el.click();
 }
 addEventListener('pointerdown', () => document.body.classList.remove('pad'));
