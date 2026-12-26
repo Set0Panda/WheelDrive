@@ -23,9 +23,17 @@ Open the game in Chrome or Edge and choose *Install on this PC* on the home scre
 
 It is the same browser engine, so it uses about the same power as playing in a tab.
 
+## Tutorial
+
+New to driving? Start with *Tutorial* on the home screen. It has seven chapters, about 5 minutes each: the car's controls, traffic lights and turns, STOP and giving way, roundabouts, children and cyclists, parallel parking, and a short drive with the examiner. Each opens with a picture and a few plain rules, then you drive it. Finished chapters get a tick and the next one is offered.
+
+The first chapter, *The car's controls*, is in an empty town with nothing marked. It takes ten steps, from leaving P to reversing and parking, reads them out in English, and lights up the right button on a drawing of the G29. If it does not notice what you did, pause and choose *Skip this step*.
+
+*What the examiner says* plays the Spanish phrases you will hear, with their meaning.
+
 ## Menus
 
-The top button on the home screen starts what you did last, with the same choices. Below it are the two modes, *Settings*, *Wheel setup* and *Full screen*. Each menu has a few pages along the top, and its main button stays in view at the bottom. Pausing (Options or Esc) offers resume, restart and quit; in free drive, its *This drive* page changes the destination, time, weather, traffic and hazards.
+The top button on the home screen starts what you did last, with the same choices. Below it are the tutorial, the two modes, *Settings*, *Wheel setup* and *Full screen*. Each menu has a few pages along the top, and its main button stays in view at the bottom. Pausing (Options or Esc) offers resume, restart and quit; in free drive, its *This drive* page changes the destination, time, weather, traffic and hazards.
 
 Menus work from the wheel: paddles, D-pad or the red dial to move, D-pad left and right to change a setting, Cross or the centre of the dial to select, Circle to go back, L2 and R2 to change the page. This includes *Wheel setup*; only while it asks you for a button does the next press answer it.
 
@@ -157,8 +165,6 @@ Choose *Practice* (a line under the examiner says what to do next, and each mist
 
 **The report** has a map of your route with each mistake numbered, and the street it happened in. *Try this again* puts you back on that street with the same turn; it ends once you have done it without a mistake, and going round again is part of it. These goes do not count towards your results.
 
-**First lesson:** *The car's controls* takes you through ten steps in an empty town: moving off, holding a speed, stopping smoothly, looking, lights, a turn with the indicator, reversing and parking. It notices when you have done each one, and nothing is marked.
-
 **Short lessons:** under *Session* you can also pick one skill: *Roundabouts*, *STOP and giving way*, *Traffic lights, lanes and turns*, *Hazards: children, cyclists, vans, buses* or *Parallel parking*. The examiner keeps bringing you back to it until you have done it cleanly 4 or 5 times (parking: twice). *Practise my weak spot* on the test screen and *Practise this next* on the report choose the lesson from your own mistakes. Lessons do not count towards your test results.
 
 You fail with 1 eliminatoria, 2 deficientes, 1 deficiente and 5 leves, or 10 leves. Severities follow the DGT's *Criterios de calificación* (December 2026) and each fault in the report shows its section number. Two things follow from that text: a missing indicator only counts when there is somebody around, and in town you stay at least 5 metres behind a cyclist. It leaves some limits to the examiner, such as what is dangerously close or too slow; the game has to pick a number for those, and it does not raise a mistake to a *deficiente* for holding up others.
@@ -197,7 +203,7 @@ Browsers have no standard force feedback for wheels. The setup screen can send L
 
 - `js/input.js` wheel and keyboard, `js/setup.js` setup screen, `js/ffb.js` force feedback
 - `js/specs.js` the four cars and how they drive, `js/engine.js` engine sounds, `js/walkers.js` where pedestrians walk, `js/people.js` how they look, `js/hazards.js` cyclists, e-scooters, children, car doors, vans and cars pulling out, `js/bus.js` the bus, `js/riders.js` how those look
-- `js/basics.js` the first lesson, `js/cruise.js` cruise control
+- `js/tutorial.js` the tutorial's chapters, pictures and phrases, `js/basics.js` the steps of its first chapter, `js/cruise.js` cruise control
 - `js/physics.js` car, `js/world.js` graphics, `js/audio.js` sound, `js/main.js` game loop
 - `js/town.js` streets and rules, `js/traffic.js` cars and pedestrians, `js/exam.js` the examiner and fault list, `js/free.js` free drive, `js/townview.js` town graphics, `js/weather.js` time of day, rain, fog and lamps, `js/looks.js` car bodies and paint, sky, reflections, textures, cars and trees, `js/voice.js` Spanish voice
 - `js/motorway.js` and `js/motorwayview.js` the motorway, `js/lorry.js` the lorries

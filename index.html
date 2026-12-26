@@ -82,6 +82,7 @@ addEventListener('error', (e) => {
   <p class="note quiet" hidden>Sound is off. Turn it up in Settings.</p>
   <div class="modes">
     <button class="big primary" id="bGo" hidden><span id="gName"></span><small id="gWhat"></small></button>
+    <button class="big" id="bLearn">Tutorial<small id="hLearn"></small></button>
     <button class="big" id="bTest">Driving test in Spain<small id="hTest"></small></button>
     <button class="big" id="bFree">Free drive in the city<small>The practice town, Castellón or Valencia</small></button>
   </div>
@@ -187,9 +188,9 @@ addEventListener('error', (e) => {
   <div class="body">
     <section class="pane">
       <button id="tWeak" hidden></button>
-      <button id="tBasics"></button>
       <label class="set long"><span>Session<small><span id="tWhat"></span></small></span><select id="tMode"><option value="practice">Practice</option><option value="exam">Exam</option><optgroup label="Short lessons" id="tLessons"></optgroup></select></label>
       <p id="tNote" hidden></p>
+      <button id="tHow" hidden>How to do it</button>
       <label class="set" id="tMinRow"><span>Length<small>The real test takes about 25 minutes</small></span><select id="tMin"><option value="4">About 5 minutes</option><option value="10">About 11 minutes</option><option value="25">25 minutes</option></select></label>
       <label class="set"><span>Car<small><span class="carNote"></span></small></span><select id="tCar"></select></label>
       <label class="set"><span>Time</span><select id="tTime" data-scene="time"><option value="day">Day</option><option value="dusk">Sunset</option><option value="night">Night</option><option value="random">Surprise me</option></select></label>
@@ -217,9 +218,24 @@ addEventListener('error', (e) => {
   <footer><div class="btns"><button class="primary" id="tGo">Start</button><button id="tBack">Back</button></div><p class="padhelp"></p></footer>
 </main>
 
+<main id="learn" class="drawer" hidden>
+  <header><h1>Tutorial</h1><nav class="tabs" role="tablist"><button role="tab">Chapters</button><button role="tab">What the examiner says</button></nav></header>
+  <div class="body">
+    <section class="pane"><p class="note" id="lNote"></p><div id="lList"></div></section>
+    <section class="pane"><p>The real examiner only speaks Spanish. Choose a phrase to hear it.</p><p class="note" id="lMute" hidden></p><div id="lWords"></div></section>
+  </div>
+  <footer><div class="btns"><button class="primary" id="lGo">Start</button><button id="lBack">Back</button></div><p class="padhelp"></p></footer>
+</main>
+
+<main id="brief" class="drawer" hidden>
+  <header><p id="cNo"></p><h1 id="cTitle"></h1></header>
+  <div class="body"><div id="cPic"></div><p id="cGoal"></p><ul id="cTips"></ul></div>
+  <footer><div class="btns"><button class="primary" id="cGo">Drive</button><button id="cBack">Back</button></div><p class="padhelp"></p></footer>
+</main>
+
 <main id="report" class="panel wide" hidden>
   <header><h1 id="rTitle"></h1><button id="rDone" class="primary">Done</button></header>
-  <p id="rSum"></p><canvas id="rMap" width="1200" height="520" role="img" aria-label="Map of the route you drove, with your mistakes numbered as in the list"></canvas><div id="rList"></div><div class="btns"><button id="rBack" hidden>Back to my report</button><button id="rLesson" hidden></button><button id="rAgain">Try again</button></div>
+  <p id="rSum"></p><canvas id="rMap" width="1200" height="520" role="img" aria-label="Map of the route you drove, with your mistakes numbered as in the list"></canvas><div id="rList"></div><div class="btns"><button id="rBack" hidden>Back to my report</button><button id="rNext" class="primary" hidden></button><button id="rLesson" hidden></button><button id="rAgain">Try again</button></div>
 </main>
 
 <main id="setup" class="drawer roomy" hidden>

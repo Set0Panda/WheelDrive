@@ -37,21 +37,21 @@ window.checkMenus = async () => {
     const t = pages(id); if (t.length > 1) { t[0].click(); const at = () => pages(id).findIndex((b) => b.tabIndex === 0); sim.press(6); const a = at(); sim.press(7); const b = at(); sim.press(7); const c = at(); t[0].click(); t[0].focus(); sim.press(23); const d = at(); out[`${name0}: R2 and L2 turn the page, the dial too`] = a === 1 && b === 0 && c === t.length - 1 && d === 1 ? 'ok' : `FAILED ${[a, b, c, d]}`; t[0].click(); } };
   if (W.mode !== 'home') click('bHome'); walk('home', 'home'); click('bOpts'); walk('settings', 'settings');
   click('oDone');
-  click('bTest'); walk('test', 'driving test'); click('tBack'); click('bFree'); walk('ride', 'free drive'); click('fBack');
+  click('bLearn'); walk('learn', 'tutorial'); click('lGo'); walk('brief', 'chapter'); click('cBack'); click('lBack'); click('bTest'); walk('test', 'driving test'); click('tBack'); click('bFree'); walk('ride', 'free drive'); click('fBack');
   await openPlace('town'); sim.press(9); walk('menu', 'pause, free drive'); click('bHome'); click('bTest'); click('tGo'); sim.tick(20); sim.press(9); walk('menu', 'pause, test'); click('bEnd'); if (W.mode === 'report') walk('report', 'report'); out.reported = W.mode === 'report' ? 'ok' : 'FAILED ' + W.mode; return out;
 };
 // Does everything fit? No choice cut off, nothing wider than its menu, and the main button on screen, at this window size and both text sizes.
 window.checkFit = () => {
   const $ = (i) => document.getElementById(i), bad = [], c = document.createElement('canvas').getContext('2d'); if (wheeldrive.mode !== 'home') $('bHome').click();
   for (const text of ['normal', 'large']) { $('oText').value = text; $('oText').dispatchEvent(new Event('change'));
-    for (const [id, go] of [['home'], ['test', 'bTest'], ['ride', 'bFree'], ['settings', 'bOpts'], ['setup', 'bSetup'], ['menu']]) {
+    for (const [id, go] of [['home'], ['test', 'bTest'], ['ride', 'bFree'], ['learn', 'bLearn'], ['settings', 'bOpts'], ['setup', 'bSetup'], ['menu']]) {
       const p = $(id); if (go) $(go).click(); else if (id === 'menu') { $('home').hidden = true; p.hidden = false; } sim.tick(3);
       const tabs = [...p.querySelectorAll('.tabs button')]; for (const t of tabs.length ? tabs : [null]) { t?.click(); const tag = `${text} ${id} ${t?.textContent || ''}`;
         for (const e of p.querySelectorAll('select')) if (e.offsetParent) { const st = getComputedStyle(e); c.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`; const w = Math.max(...[...e.options].map((o) => c.measureText(o.textContent).width)); if (w > e.clientWidth - 34) bad.push(`${tag}: ${e.id} needs ${Math.round(w)} of ${e.clientWidth - 34}`); }
         for (const e of p.querySelectorAll('.body, .tabs, footer, .guide')) if (e.offsetParent && e.scrollWidth > e.clientWidth + 1) bad.push(`${tag}: ${e.className || e.tagName} too wide by ${e.scrollWidth - e.clientWidth}`);
         for (const e of p.querySelectorAll('footer button, .tabs')) if (e.offsetParent) { const b = e.getBoundingClientRect(); if (b.bottom > innerHeight + 1 || b.right > innerWidth + 1 || b.top < 0) bad.push(`${tag}: ${e.id || 'tabs'} off screen`); }
       }
-      if (id === 'menu') { p.hidden = true; $('home').hidden = false; } else if (id !== 'home') $({ test: 'tBack', ride: 'fBack', settings: 'oDone', setup: 'sDone' }[id]).click();
+      if (id === 'menu') { p.hidden = true; $('home').hidden = false; } else if (id !== 'home') $({ test: 'tBack', ride: 'fBack', learn: 'lBack', settings: 'oDone', setup: 'sDone' }[id]).click();
     }
   }
   $('oText').value = 'normal'; $('oText').dispatchEvent(new Event('change')); return bad.length ? bad : 'all fits';

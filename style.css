@@ -130,7 +130,7 @@ button.listening { background: #f4c81d; color: #14171a; border-color: #f4c81d; }
 .btns.stack { flex-direction: column; margin: 0 0 26px; gap: 10px; } .stack button { min-height: 52px; font-size: 18px; text-align: left; padding: 10px 20px; } .stack .big { font-size: 24px; min-height: 66px; } #menu .pane { padding-top: 14px; }
 .btns.pairs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .pairs button { min-height: 48px; text-align: left; padding: 8px 20px; }
 #xCruise { color: var(--yellow); font-size: 20px; } #xCruise:empty { display: none; }
-#tWeak, #tBasics { width: 100%; text-align: left; min-height: 52px; margin: 12px 0 6px; } #tWeak { border-color: var(--yellow); }
+#tWeak, #tHow { width: 100%; text-align: left; min-height: 52px; margin: 12px 0 6px; } #tWeak { border-color: var(--yellow); }
 .keyList { display: grid; grid-template-columns: minmax(130px, 34%) 1fr; margin: 8px 0 0; font-size: 17px; } .keyList dt, .keyList dd { margin: 0; padding: 8px 16px 8px 0; border-bottom: 1px solid #2a3036; } 
 kbd { display: inline-block; padding: 1px 9px; margin: 1px 0; font: inherit; font-size: .92em; white-space: nowrap; color: var(--text); background: #2b3136; border-radius: 5px; }
 .keyList .group { grid-column: 1 / -1; } .drawer .keyList .group, .drawer .group th { padding: 22px 0 6px; font-weight: 700; color: var(--text); border-bottom: 1px solid var(--line); } .drawer .keyList .group:first-child, .drawer .group:first-child th { padding-top: 6px; }
@@ -149,3 +149,11 @@ kbd { display: inline-block; padding: 1px 9px; margin: 1px 0; font: inherit; fon
 @media (max-height: 760px) { .drawer > header { padding-top: 20px; } .tabs { margin-top: 10px; } .set { min-height: 56px; padding: 6px 0; } .btns.stack { margin-bottom: 14px; } .drawer > footer { padding: 12px 44px 14px; } }
 @media (min-height: 1000px) and (min-width: 1700px) { .drawer { font-size: 18px; } .set { min-height: 78px; font-size: 20px; } .set small { font-size: 16px; } .tabs button { font-size: 20px; } }
 #away { position: absolute; inset: 0; z-index: 6; display: grid; place-content: center; text-align: center; background: #0b0e10; animation: hush .6s; } #away[hidden] { display: none; } #away b { font-size: 54px; color: var(--yellow); } #away p { margin: 8px 0 0; font-size: 26px; max-width: 24em; }
+
+#lList, #lWords { display: grid; gap: 8px; margin-top: 14px; }
+#lList button { display: flex; align-items: center; gap: 16px; min-height: 58px; padding: 8px 18px 8px 12px; font-size: 20px; text-align: left; } #lList span { flex: 1; } #lList small { color: var(--soft); font-size: 15px; } #lList .next { border-color: var(--yellow); }
+#lList i { width: 34px; height: 34px; flex: none; border-radius: 50%; border: 2px solid #59636a; display: grid; place-items: center; font-style: normal; font-size: 17px; font-weight: 700; } #lList i.ok { background: var(--green); border-color: var(--green); color: var(--ink); } #lList .next i { background: var(--yellow); border-color: var(--yellow); color: var(--ink); }
+#lWords button { text-align: left; min-height: 56px; padding: 8px 18px; font-size: 18px; } #lWords small { display: block; font-size: 15px; color: var(--soft); }
+#cNo { margin: 0 0 4px; color: var(--soft); font-size: 17px; } #cPic svg { display: block; width: 100%; max-height: 38vh; border-radius: 6px; } #cGoal { font-size: 19px; } #cTips { margin: 0; padding-left: 22px; font-size: 18px; line-height: 1.4; } #cTips li { margin: 9px 0; padding-left: 4px; } #cTips li::marker { color: var(--yellow); }
+#xIcon.wheel { width: 248px; height: 120px; }
+@media (max-width: 1100px) { #xIcon.wheel { width: 165px; height: 80px; } }

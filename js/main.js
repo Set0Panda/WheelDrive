@@ -22,6 +22,7 @@ import { Crash } from './crash.js';
 import { SPECS } from './specs.js';
 import { Basics, STEPS } from './basics.js';
 import { Cruise } from './cruise.js';
+import { CHAPTERS, PART, PHRASES, chapter, nextChapter, picture, wheelPic } from './tutorial.js';
 import { speak, hush, hasVoice } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
@@ -46,7 +47,7 @@ let crashT = 0, wrecked = false, navT = 0, jam = 0; // seconds left of a crash i
 let street = null, nameT = 0, mapT = 0; // street name on screen, how long a new one has waited, and a switch: the map is drawn every other frame
 let hold = false, hazard = false, blinkOn = false, hintT = 0; // parking brake latched, hazard lights on, indicator phase
 let shown = null, back = 'home', blinkT = 0, wait = 0, lostT = 0, sure = null, awake = null; // shown: 0 on the home screen, null while a drive is on (its camera never moves: that made the player feel sick); back: where Done returns to wait: countdown after a pause; lostT: seconds spent off the road; sure: the button waiting for a second press; awake: keeps the screen on
-const cruise = new Cruise(); let basics = null, cruiseT = 0, dialT = 0; // basics: the first lesson, while it is on; cruiseT: seconds at motorway speed without cruise control; dialT: until when turning the dial is ignored
+const cruise = new Cruise(); let basics = null, tutor = null, card = null, cardFrom = null, cruiseT = 0, dialT = 0; // basics: the first lesson, while it is on; cruiseT: seconds at motorway speed without cruise control; dialT: until when turning the dial is ignored
 let kept = null, spotT = 0, slowT = 0, eased = false; // kept: the report to go back to after another go at one mistake; spotT: clock for saving the place; slowT: seconds of stutter; eased: graphics turned down by themselves
 let drop = null, bothT = 0; // waiting for a dropped wheel to come back; seconds with throttle and brake both down
 let stuckAt = performance.now(); // since when the throttle has read as fully pressed in the menus
@@ -66,7 +67,7 @@ function showTab(m, i) {
   all.forEach((b, k) => { b.setAttribute('aria-selected', k === i); b.tabIndex = k === i ? 0 : -1; }); $(m).querySelectorAll('.pane').forEach((p, k) => { p.hidden = k !== i; }); $(m).querySelector('.body').scrollTop = 0;
 }
 function turnPage(m, d) { const l = tabsOf(m), all = [...$(m).querySelectorAll('.tabs button')]; if (l.length < 2 || !l[0].offsetParent) return; const b = l[(l.findIndex((x) => x.tabIndex === 0) + d + l.length) % l.length]; b.click(); b.focus(); }
-const PANELS = ['home', 'menu', 'settings', 'setup', 'test', 'ride', 'report'];
+const PANELS = ['home', 'menu', 'settings', 'setup', 'test', 'ride', 'report', 'learn', 'brief'];
 function setMode(m) {
   if ((m === 'setup' || m === 'settings') && (mode === 'home' || mode === 'menu')) back = mode;
   mode = m; input.capture = m === 'drive'; input.pressed.clear();
@@ -81,12 +82,13 @@ function setMode(m) {
   if (m !== 'drive') { ffb.stop(); hush(); }
   if (m === 'setup') setup.open();
   if (m === 'menu') {
-    $('bEnd').hidden = game !== 'test'; listKeys(); const on = skipSpot(); $('bSkip').hidden = !on; if (on) $('bSkip').textContent = `Skip ahead, close to ${gps.dest.en.replace(/^Exit/, 'exit')}`; $('bDrive').focus({ preventScroll: true });
+    $('bEnd').hidden = game !== 'test'; listKeys(); const on = skipSpot(); $('bSkip').hidden = !on && !basics?.step; if (basics) $('bSkip').textContent = 'Skip this step'; else if (on) $('bSkip').textContent = `Skip ahead, close to ${gps.dest.en.replace(/^Exit/, 'exit')}`; $('bDrive').focus({ preventScroll: true });
   }
   if (m === 'home') {
     const h = history().filter((x) => !x.early), ok = h.filter((x) => x.pass).length;
     $('hTest').textContent = h.length ? `Passed ${ok} of your last ${h.length} session${h.length === 1 ? '' : 's'}` : 'Town traffic, an examiner and DGT marking';
-    carryOn(); $(S.last ? 'bGo' : 'bTest').focus({ preventScroll: true });
+    const did = lessons(), n = nextChapter(did); $('hLearn').textContent = !n ? 'All chapters finished. Go back to any of them' : Object.keys(did).length ? `Next: ${n.name}` : 'New here? Learn to drive step by step';
+    carryOn(); $(S.last ? 'bGo' : 'bLearn').focus({ preventScroll: true });
   }
   if (m === 'setup') $('sDone').focus({ preventScroll: true });
   if (m === 'settings') listKeys();
@@ -108,14 +110,14 @@ function frameView() { world.frameForMenu(shown != null); } // only the home scr
 function goHome(note = '') {
   trip = null; $('away').hidden = true; cruise.stop();
   if (game === 'test') note ||= keepTest(); keepSpot(); note ||= game === 'free' && !basics ? tallyText('Your last drive:') : '';
-  useRealm('town'); game = basics = null; hold = hazard = false; exam.ind = 0; shown = 0; place(); mend(); gps.go('none');
+  useRealm('town'); game = basics = tutor = null; hold = hazard = false; exam.ind = 0; shown = 0; place(); mend(); gps.go('none');
   const e = town.edges.find((q) => q.id === 'A1B1'); putCar(town.point(e, 1, e.len * 0.45, town.laneLat(e, 0))); traffic.count = traffic.risk = 0; traffic.reset(car);
   beams = wipers = false; $('homeNote').textContent = note; setMode('home');
 }
 // One press starts what you did last, with the same choices.
 const picked = (id) => $(id).selectedOptions[0]?.textContent || '';
 function carryOn() {
-  const t = S.last === 'test', L = LESSONS[S.test.mode]; $('bGo').hidden = !S.last; $('bTest').classList.toggle('primary', !S.last); if (!S.last) return;
+  const t = S.last === 'test', L = LESSONS[S.test.mode]; $('bGo').hidden = !S.last; $('bLearn').classList.toggle('primary', !S.last); if (!S.last) return;
   $('gName').textContent = t ? L ? `Lesson: ${L.name}` : S.test.mode === 'exam' ? 'Start another exam' : 'Practise the test again' : 'Carry on driving';
   $('gWhat').textContent = [t ? '' : S.city === 'town' ? 'Practice town' : WAYS[S.city] || CITIES[S.city], picked('fCar'), S.scene.time === 'random' ? 'any time' : picked('fTime').toLowerCase(), S.scene.sky === 'random' ? 'any weather' : picked('fSky').toLowerCase()].filter(Boolean).join(', ');
 }
@@ -139,7 +141,7 @@ async function loadCity(id) {
   const t = new City(d), tr = new CityTraffic(t), g = new CityGps(t), c = new Crash(t, tr); g.onSay = satnavSays; const v = new CityView(t, tr, realms.town.view); c.posts(v.solid.filter(([x, z, r]) => t.clear(x, z, 0.92 + r))); for (const w of v.walls) c.wall(...w); for (const p of t.shore) p.forEach((a, i) => { const b = p[i + 1]; if (!b) return; const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(L / 8); for (let j = 0; j < n; j++) { const f = (j + 0.5) / n; c.wall(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, Math.atan2(b[0] - a[0], b[1] - a[1]), L / n / 2, 0.4); } }); // nobody drives into the sea
   realms[id] = { town: t, roads: t.asTrack(), traffic: tr, gps: g, crash: c, free: new FreeDrive(t, tr, exam), view: v };
 }
-function leave() { if (mode === 'setup' && setup.job) return; if (mode === 'test' || mode === 'ride' || mode === 'report') { if (shown == null) goHome(); else setMode('home'); } else if (back === 'menu' && game) setMode('menu'); else setMode('home'); }
+function leave() { if (mode === 'brief') { hush(); if (cardFrom === 'test') openTest(); else openLearn(); return; } if (mode === 'learn') { setMode('home'); return; } if (mode === 'setup' && setup.job) return; if (mode === 'test' || mode === 'ride' || mode === 'report') { if (shown == null) goHome(); else setMode('home'); } else if (back === 'menu' && game) setMode('menu'); else setMode('home'); }
 function resume() {
   sound.start(); showHud(); if (mode === 'menu' && car.speed > 2) wait = 3; else wait = 0; // moving: time to get hands and feet back
   if (game === 'free' && !basics && traffic.count !== +S.traffic) traffic.setCount(+S.traffic);
@@ -178,7 +180,7 @@ function awaitWheel(dt) {
   $('menuNote').textContent = 'The wheel is back. Carrying on when it stops turning.';
   if (drop.back > 2.5 && drop.calm > 1.2) { resume(); wait = 3; }
 }
-function restart() { if (basics) startBasics(); else if (game === 'test') startTest(exam.lesson?.spot); else startFree(true); }
+function restart() { if (basics) startBasics(); else if (game === 'test') startTest(exam.lesson?.spot, tutor); else startFree(true); }
 function place() { const R = realms[here]; traffic.grip = GRIP[scene.sky] || 1; if (!R.view) { R.view = new TownView(town, traffic); crash.posts(R.view.solid); } world.setPlace(R.view, inTown() ? scene : undefined); world.mode = [0, 1, 2, 3].includes(S.cams.town) ? S.cams.town : S.cams.town === 4 ? 2 : 1; world.snapCamera(); if (world.town) world.town.nearT = 0; }
 function setCam(m) { if (m != null) world.mode = m; if (world.mode !== 5) S.cams.town = world.mode; input.save(); world.snapCamera(); say(CAMS[world.mode], 1.2); }
 
@@ -187,7 +189,7 @@ let pull = 0, indWas = 0; // how long the left paddle has been held, and the ind
 const stalk = () => input.pad && gears() === 'auto' && S.paddles !== 'gears';
 const leaveP = () => `You are in P. Hold the brake, then ${/paddle/.test(button('shiftUp')) ? 'pull the' : 'press'} ${button('shiftUp')} for D.`;
 function showHud() {
-  const t = game === 'test'; units.mph = !t && S.units === 'mph'; $('xLeft').textContent = '';
+  const t = game === 'test'; units.mph = !t && S.units === 'mph'; $('xLeft').textContent = $('xIcon').className = ''; showStep.now = null;
   $('osm').hidden = here === 'town'; $('mapBox').hidden = t && (exam.exam || !S.test.map); $('where').hidden = $('xBar').hidden = false; street = null; $('hud').classList.toggle('testing', t); $('exam').hidden = !t && !(game === 'free' && gps.next); $('xHint').hidden = !t; $('xTime').hidden = $('xCount').hidden = !t; $('xLimit').hidden = false; $('xHint').textContent = ''; $('prnd').hidden = !inTown() || gears() !== 'auto'; $('xFault').hidden = true;
 }
 // ---- time of day and weather, for the test and free drive
@@ -202,12 +204,13 @@ function lampKeys() { for (const e of document.querySelectorAll('.lampKeys')) e.
 function putCar(p) { cruise.stop(); car.track = roads; car.reset(0); Object.assign(car, { x: p.x, z: p.z, psi: p.psi, y: 0, v: 0 }); traffic.hz.tow(car); car.loc = roads.locate(p.x, p.z); hold = true; }
 // After a crash you start again parked at the kerb, and pull out when it is clear. Where there is no space, back in the lane.
 function parkUp(from) { mend(); const p = refuge(town, crash, from); putCar(p || from); exam.ind = 0; traffic.hz.clear(); for (const r of traffic.hz.riders) if (Math.hypot(r.x - car.x, r.z - car.z) < 14) traffic.spawn(r); for (const c of traffic.cars) if (Math.hypot(c.x - car.x, c.z - car.z) < 14) traffic.spawn(c); world.snapCamera(); if (p) say(`You are parked at the kerb. Check your mirrors, indicate left and pull out when it is clear.${gears() === 'auto' ? ` ${leaveP()}` : ''}`, 7); return p; }
-function startTest(again = null) {
+function startTest(again = null, lesson = null) { // lesson: the tutorial chapter this drive belongs to
+  tutor = lesson;
   if (game === 'test') keepTest(); basics = null; exam.kept = !!again; useRealm('town'); S.last = 'test'; input.save(); game = 'test'; conditions(); shown = null; 
   place(); traffic.count = NORMAL; traffic.risk = S.test.mode === 'hazards' && !again ? 2 : 1; // a test always has the same traffic
   resume(); wait = 0; car.track = roads;
   mend(); gps.go('none');
-  exam.start(car, { exam: S.test.mode === 'exam' && !again, minutes: +S.test.min, lesson: S.test.mode, again });
+  exam.start(car, { exam: S.test.mode === 'exam' && !again, minutes: tutor === 'practice' ? 4 : +S.test.min, lesson: S.test.mode, again });
   putCar(exam.safe); traffic.reset(car); world.snapCamera(); acc = 0; showHud(); say(exam.exam ? '' : WARN[scene.sky] || '', 5);
 }
 function startFree(usual = false, at = null) { // at: where to begin, for a car that arrives from another map
@@ -215,25 +218,32 @@ function startFree(usual = false, at = null) { // at: where to begin, for a car 
     const id = S.city, b = $('fGo'); if (b.disabled) return; b.disabled = true; b.textContent = 'Loading the map…'; $('fNote').textContent = '';
     return new Promise((r) => setTimeout(r, 60)).then(() => loadCity(id)).then(() => { b.disabled = false; b.textContent = 'Drive'; if (mode === 'ride' && S.city === id) startFree(usual); }, (e) => { b.disabled = false; b.textContent = 'Drive'; $('fNote').textContent = `${e.message} Check your connection and try again, or choose the practice town.`; console.warn(e); });
   }
-  basics = null; useRealm(S.city); fillDest();
+  basics = tutor = null; useRealm(S.city); fillDest();
   S.last = 'free'; input.save(); game = 'free'; conditions(); shown = null; lostT = 0; place(); traffic.count = +S.traffic; traffic.risk = +S.risk;
   mend(); tally = newTally(); free.start(car); { const p = !usual && S.startAt === 'last' && savedSpot(S.city); if (p && town.where(p.x, p.z, p.psi).edge && town.isRoad(p.x, p.z)) free.safe = { ...p }; if (at) free.safe = at(); } putCar(free.safe); traffic.reset(car); gps.go(S.dest, car); world.snapCamera(); acc = 0; showHud(); resume(); { const hello = WARN[scene.sky] || (town.next ? 'Speed up, indicate left and join when there is a gap.' : 'Drive wherever you like.'); say(gears() === 'auto' ? `${hello} ${leaveP()}` : hello, 6); }
 }
 // The first lesson: the practice town, empty, on a clear day. js/basics.js holds the steps.
 function startBasics() {
-  if (game === 'test') keepTest(); useRealm('town'); game = 'free'; basics = new Basics(); scene = settle('day', 'clear'); beams = wipers = hazard = false; exam.needs = needs(scene); shown = null; lostT = 0; tally = null;
+  if (game === 'test') keepTest(); useRealm('town'); game = 'free'; basics = new Basics(); tutor = 'basics'; scene = settle('day', 'clear'); beams = wipers = hazard = false; exam.needs = needs(scene); shown = null; lostT = 0; tally = null;
   place(); traffic.count = traffic.risk = 0; mend(); gps.go('none'); free.start(car); putCar(free.safe); traffic.reset(car); world.snapCamera(); acc = 0; showHud(); resume(); showStep();
 }
 const stepNames = () => { const st = stalk(), D = input.pad && (isG29(input.pad.id) || input.hat), two = st ? 'both paddles together' : `${button('indLeft')} and ${button('indRight')} together`; return { auto: gears() === 'auto', mph: S.units === 'mph', up: `${/paddle/.test(button('shiftUp')) ? 'the ' : ''}${button('shiftUp')}`, hand: button('handbrake'), left: st ? `the ${button('shiftDown')}` : button('indLeft'), right: st ? `the ${button('shiftUp')}` : button('indRight'), lights: button('lights'), hazard: input.pad ? two : 'H', lookLeft: D ? 'D-pad left' : button('lookLeft'), lookRight: D ? 'D-pad right' : button('lookRight'), reverse: st ? `hold the ${button('shiftDown')}` : `press ${button('shiftDown')}` }; };
-function showStep() { const s = basics.step; $('exam').hidden = !s; if (!s) return; $('xIcon').replaceChildren(); $('xEs').textContent = s.title; $('xEn').textContent = s.text(stepNames()); $('xLeft').textContent = `Step ${basics.i + 1} of ${STEPS.length}`; }
-let bravo = 0;
+// Where a control is on the drawing of the wheel; the pedals and the D-pad go by their own names.
+function partOf(n) {
+  const b = input.profile.buttons, st = stalk(); if (n === 'lookLeft') return 'dLeft'; if (n === 'lookRight') return 'dRight';
+  if (n === 'left') return PART[b[st ? 'shiftDown' : 'indLeft']]; if (n === 'right') return PART[b[st ? 'shiftUp' : 'indRight']]; return n in b ? PART[b[n]] : n;
+}
+function showStep() { const s = basics.step; $('exam').hidden = !s; if (!s) return; const k = stepNames(), tip = s.text(k); if (showStep.now === s.title + tip) return; showStep.now = s.title + tip; // the button names change when a wheel is plugged in
+  $('xIcon').className = isG29(input.pad?.id || '') ? 'wheel' : ''; $('xIcon').innerHTML = $('xIcon').className ? wheelPic(s.use(k).map(partOf)) : ''; $('xEs').textContent = s.title; $('xEn').textContent = tip; if (!muted) speak(S.test.voice && 'en', '', `${s.title}. ${tip}`, S.volume); $('xLeft').textContent = `Step ${basics.i + 1} of ${STEPS.length}`; }
+let bravo = 0, noteWas = '';
 function basicsStep(dt, st) {
-  if (basics.over) { if ((bravo -= dt) <= 0) { try { const d = lessons(); d.basics = (d.basics || 0) + 1; localStorage.setItem(LESS, JSON.stringify(d)); } catch { /* private mode */ } goHome('You know the controls now. Next, choose Driving test and try a short lesson or a practice drive.'); } return; }
+  if (basics.over) { if ((bravo -= dt) <= 0) { finished('basics'); goHome(); openLearn('Well done, you know the controls. Here is your next chapter.'); } return; }
   const ok = basics.update(dt, { hold, gear: car.gear, speed: car.speed, psi: car.psi, r: car.r, ind: exam.ind, steer: st.steer, look: st.look, beams, hazard });
+  if (basics.note && basics.note !== noteWas && !muted) speak(S.test.voice && 'en', '', basics.note, S.volume); noteWas = basics.note;
   if (ok) { sound.beep(1320, 0.08); if (basics.over) { bravo = 3; say('That is everything. Well done!', 3); } else say('Good.', 1.2); } showStep(); $('xHint').hidden = !basics.note; $('xHint').textContent = basics.note;
 }
 exam.onSay = (es, en, icon) => {
-  $('xEs').textContent = es; $('xEn').textContent = S.test.en ? en : '';
+  $('xEs').textContent = es; $('xEn').textContent = S.test.en || tutor ? en : ''; $('xIcon').className = '';
   $('xIcon').innerHTML = icon ? `<svg viewBox="0 0 54 60"><path d="${ICON[icon]}" fill="none" stroke="#f4c81d" stroke-width="7"/></svg>` : '';
   if (!muted) speak(examVoice(), es, en, S.volume);
 };
@@ -243,7 +253,7 @@ gps.onSay = satnavSays;
 // You may ask the examiner to repeat, in an exam too; in free drive it is the satnav that does.
 function repeat() {
   if (performance.now() < (repeat.quiet || 0)) return; repeat.quiet = performance.now() + 1500; // turning the dial gives several clicks
-  if (basics) { if (basics.step) say(basics.step.title, 2); return; }
+  if (basics) { showStep.now = null; showStep(); return; }
   const n = game === 'test' ? exam.last : gps.next;
   if (!n && game === 'free' && car.speed < 0.5 && !accident && !trip) { dialT = performance.now() + 600; pause('Choose where to go next.'); showTab('menu', 1); $('mDest').focus({ preventScroll: true }); return; } // standing still: straight to the list
   if (!n) { say('No destination yet. Stop, then do that again to choose one.', 2.5); return; }
@@ -282,8 +292,8 @@ exam.onFault = (f) => {
 };
 exam.onDrill = (clean, L) => say(clean ? `Clean ${L.one}: ${L.ok} of ${L.goal}` : `That ${L.one} had a mistake. Try another one.`, 3);
 exam.onEnd = (why, v) => {
-  const L = exam.lesson, done = why === 'end' || why === 'fail', test = exam.exam, r = { L, v, done, test, faults: exam.faults, looks: exam.looks, time: exam.time, dist: exam.dist, trail: exam.trail };
-  if (L && !L.spot && L.ok >= L.goal) { try { const d = lessons(); d[L.id] = (d[L.id] || 0) + 1; localStorage.setItem(LESS, JSON.stringify(d)); } catch { /* private mode */ } }
+  const L = exam.lesson, done = why === 'end' || why === 'fail', test = exam.exam, r = { L, v, done, test, faults: exam.faults, looks: exam.looks, time: exam.time, dist: exam.dist, trail: exam.trail, tutor };
+  if (L && !L.spot && L.ok >= L.goal) finished(L.id); else if (tutor === 'practice' && done) finished('practice');
   if (done) record(v, false); else keepTest(v);
   if (!L?.spot) kept = r;
   game = null; setMode('report'); showReport(r); $('rDone').focus();
@@ -292,7 +302,8 @@ exam.onEnd = (why, v) => {
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 function showReport(r) {
   const { L, v, done, faults } = r, again = !!L?.spot;
-  practise($('rLesson'), again ? null : lessonFor(faults.map((f) => f.id)), 'Practise this next: '); $('rBack').hidden = !again || !kept; $('rAgain').hidden = again;
+  const mine = r.tutor, to = !again && mine && (lessons()[mine] ? nextChapter(lessons(), mine) : chapter(mine)); $('rNext').hidden = !to; if (to) { $('rNext').textContent = to.id === mine ? 'Do this chapter again' : `Next chapter: ${to.name}`; $('rNext').onclick = () => { goHome(); openBrief(to.id, 'learn'); }; }
+  practise($('rLesson'), again || mine ? null : lessonFor(faults.map((f) => f.id)), 'Practise this next: '); $('rBack').hidden = !again || !kept; $('rAgain').hidden = again || !!mine;
   $('rTitle').textContent = again ? L.ok ? 'Clean this time' : 'Not clean yet' : L ? L.ok >= L.goal ? `Lesson complete: ${L.name}` : `Lesson stopped: ${L.name}` : !done ? 'Session ended early' : v.pass ? 'Apto: you would pass' : 'No apto: you would fail';
   const seen = r.looks[1] ? ` You used the look buttons before ${r.looks[0]} of ${r.looks[1]} manoeuvres; this is a tip, not a fault, because the game cannot see your eyes.` : '';
   $('rSum').textContent = `${again ? `You tried again: ${L.name}. ` : L ? `${L.ok} clean out of ${L.tries}. ` : ''}${v.E} eliminatoria${v.E === 1 ? '' : 's'}, ${v.D} deficiente${v.D === 1 ? '' : 's'}, ${v.L} leve${v.L === 1 ? '' : 's'} in ${clock(r.time)} and ${(r.dist / 1000).toFixed(1)} km.${seen}`;
@@ -314,9 +325,10 @@ function drawTrail({ trail, faults }) {
   faults.forEach((f, i) => { let [x, y] = at(f.x, f.z); while (put.some((q) => Math.hypot(q[0] - x, q[1] - y) < 34)) x += 36; put.push([x, y]); g.beginPath(); g.arc(x, y, 18, 0, 7); g.fillStyle = { E: '#ff5a42', D: '#ff9f43', L: '#f4c81d' }[f.sev]; g.fill(); g.lineWidth = 3; g.strokeStyle = '#14171a'; g.stroke(); g.fillStyle = '#14171a'; g.fillText(i + 1, x, y + 1); });
 }
 const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+function finished(id) { try { const d = lessons(); d[id] = (d[id] || 0) + 1; localStorage.setItem(LESS, JSON.stringify(d)); } catch { /* private mode */ } }
 function lessons() { try { return JSON.parse(localStorage.getItem(LESS)) || {}; } catch { return {}; } }
 function practise(b, id, text) { b.hidden = !id; if (!id) return; b.textContent = text + LESSONS[id].name; b.onclick = () => { S.test.mode = id; input.save(); startTest(); }; }
-function showMode() { const L = LESSONS[S.test.mode], did = lessons(); for (const o of $('tLessons').children) o.textContent = `${did[o.value] ? '✓ ' : ''}${LESSONS[o.value].name}`; $('tMode').value = S.test.mode; $('tMinRow').hidden = !!L; $('tNote').hidden = !L; $('tWhat').textContent = L ? 'One skill, again and again' : S.test.mode === 'exam' ? 'No help. It ends as soon as you fail' : 'Tells you each mistake as you go'; if (L) { const n = lessons()[S.test.mode]; $('tNote').textContent = `The examiner keeps bringing you back to the same skill until you have done ${L.goal} without a mistake. Mistakes here do not count towards your test results.${n ? ` You have finished this lesson ${n === 1 ? 'once' : `${n} times`}.` : ''}`; } }
+function showMode() { const L = LESSONS[S.test.mode], did = lessons(); for (const o of $('tLessons').children) o.textContent = `${did[o.value] ? '✓ ' : ''}${LESSONS[o.value].name}`; $('tMode').value = S.test.mode; $('tMinRow').hidden = !!L; $('tNote').hidden = $('tHow').hidden = !L; $('tWhat').textContent = L ? 'One skill, again and again' : S.test.mode === 'exam' ? 'No help. It ends as soon as you fail' : 'Tells you each mistake as you go'; if (L) { const n = lessons()[S.test.mode]; $('tNote').textContent = `The examiner keeps bringing you back to the same skill until you have done ${L.goal} without a mistake. Mistakes here do not count towards your test results.${n ? ` You have finished this lesson ${n === 1 ? 'once' : `${n} times`}.` : ''}`; } }
 function history() { try { const h = JSON.parse(localStorage.getItem(HIST)); return Array.isArray(h) ? h : []; } catch { return []; } }
 function button(k) { return !input.pad ? KEYS[k] : k === 'wipers' && input.profile.buttons[k] == null && isG29(input.pad.id) ? 'D-pad down' : input.profile.buttons[k] == null ? `${KEYS[k]} on the keyboard` : buttonName(input.pad, input.profile.buttons[k]).replace(/^(Right|Left)/, (w) => w.toLowerCase()); }
 const keyNames = () => ({ ...(input.pad ? { lights: button('lights'), wipers: button('wipers'), left: stalk() ? button('shiftDown') : button('indLeft'), right: stalk() ? button('shiftUp') : button('indRight'), hold: stalk() && !hold, hand: button('handbrake'), up: button('shiftUp'), down: button('shiftDown') } : { lights: 'L', wipers: 'K', left: 'Z', right: 'X', hand: 'Space', up: 'E key', down: 'Q key' }), on: { lights: beams, wipers } });
@@ -327,6 +339,16 @@ function keepTest(v = verdict(exam.faults)) { // left early: returns what to say
   return `Your ${exam.exam ? 'exam' : 'practice'} was saved: ${n ? `${n} ${n === 1 ? 'mistake' : 'mistakes'}` : 'no mistakes'} in ${min} ${min === 1 ? 'minute' : 'minutes'}. See Driving test, Results.`;
 }
 const NOVOICE = 'Windows has no voice for that language on this PC, so those instructions will appear as text only.';
+// ---- the tutorial: a list of chapters, and a page that explains one before you drive it
+function openLearn(note = '') {
+  const did = lessons(), next = nextChapter(did); $('lNote').textContent = note; $('lMute').hidden = hasVoice('es') && S.volume > 0; $('lMute').textContent = hasVoice('es') ? 'Sound is off. Turn it up in Settings.' : NOVOICE;
+  $('lList').replaceChildren(...CHAPTERS.map((c, i) => { const b = el('button', c === next ? 'next' : ''); b.append(el('i', did[c.id] ? 'ok' : '', did[c.id] ? '✓' : String(i + 1)), el('span', '', c.name), el('small', '', did[c.id] ? 'Done' : `About ${c.mins} min`)); b.onclick = () => openBrief(c.id, 'learn'); return b; }));
+  $('lGo').textContent = !next ? 'Start again' : did[CHAPTERS[0].id] ? 'Next chapter' : 'Start'; setMode('learn'); $('lGo').focus({ preventScroll: true });
+}
+function openBrief(id, from) {
+  const c = chapter(id), i = CHAPTERS.indexOf(c); card = id; cardFrom = from; $('cTitle').textContent = c.name; $('cNo').textContent = `Chapter ${i + 1} of ${CHAPTERS.length}`; $('cPic').innerHTML = picture(id); $('cGoal').textContent = c.goal;
+  $('cTips').replaceChildren(...c.tips.map((t) => el('li', '', t))); setMode('brief'); $('cGo').focus({ preventScroll: true });
+}
 function openTest() {
   lampKeys(); listKeys(); $('tKeys').hidden = hasVoice(S.test.voice); $('tKeys').textContent = NOVOICE; $('tGears').hidden = gears() === 'auto';
   const h = history(), by = {}; h.forEach((x) => x.ids?.forEach((i) => { by[i] = (by[i] || 0) + 1; }));
@@ -335,7 +357,7 @@ function openTest() {
   $('tHist').textContent = h.length ? `${full.length ? `You passed ${full.filter((x) => x.pass).length} of your last ${full.length} complete ${full.length === 1 ? 'session' : 'sessions'}.` : 'No complete session yet.'}${top.length ? ` Most common mistakes: ${top.join(', ')}.` : ''}` : 'No sessions finished yet.';
   $('tRows').replaceChildren(...h.slice(-10).reverse().map((x) => { const li = el('li', x.early ? '' : x.pass ? 'ok' : 'no'), [E, D, L] = x.n || [0, 0, 0], many = (n, w) => (n ? [`${n} ${w}${n === 1 ? '' : 's'}`] : []); li.append(el('b', '', x.early ? 'Left early' : x.pass ? 'Apto' : 'No apto'), el('span', '', new Date(x.d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })), el('span', '', `${x.test ? 'Exam' : 'Practice'}${x.t ? `, ${clock(x.t)}` : ''}`), el('span', '', [...many(E, 'eliminatoria'), ...many(D, 'deficiente'), ...many(L, 'leve')].join(', ') || 'no mistakes')); return li; }));
   practise($('tWeak'), lessonFor(h.slice(-6).flatMap((x) => x.ids || [])), 'Practise my weak spot: '); showMode();
-  $('tBasics').textContent = `${lessons().basics ? '✓ ' : ''}First lesson: the car's controls`; setMode('test'); $('tGo').focus({ preventScroll: true });
+  setMode('test'); $('tGo').focus({ preventScroll: true });
 }
 
 function freeStep(dt, st) {
@@ -422,7 +444,7 @@ function testHud(dt) {
   $('xTime').textContent = clock(exam.time);
   const v = verdict(exam.faults); $('xCount').textContent = exam.exam ? 'Exam' : exam.lesson ? `${exam.lesson.ok} of ${exam.lesson.goal} clean` : `${v.E} E, ${v.D} D, ${v.L} L`;
   $('xLimit').hidden = exam.exam; limitSign(exam.limit);
-  if ((hintT -= dt) <= 0) { hintT = 0.25; $('xHint').textContent = exam.exam || !S.test.hints ? '' : exam.coach(keyNames(), car); }
+  if ((hintT -= dt) <= 0) { hintT = 0.25; $('xHint').textContent = exam.exam || !(S.test.hints || tutor) ? '' : exam.coach(keyNames(), car); }
   if (faultT > 0 && (faultT -= dt) <= 0) $('xFault').hidden = true;
 }
 
@@ -433,8 +455,11 @@ for (const m of PANELS) $(m).querySelectorAll('.tabs button').forEach((b, i) => 
 $('bFree').onclick = openRide; $('fGo').onclick = () => startFree(); $('fBack').onclick = leave;
 $('bRestart').onclick = () => { if (confirmed($('bRestart'), 'End this test? Press again')) restart(); };
 $('bEnd').onclick = () => exam.finish('quit');
-$('bSkip').onclick = skipAhead;
-$('tGo').onclick = () => startTest(); $('tBasics').onclick = startBasics; $('rBack').onclick = () => { showReport(kept); $('rDone').focus(); }; $('tBack').onclick = $('rDone').onclick = leave; $('rAgain').onclick = openTest;
+$('bSkip').onclick = () => { if (basics) { basics.skip(); resume(); if (basics.over) bravo = 0.5; showStep(); } else skipAhead(); };
+$('bLearn').onclick = () => openLearn(); $('lBack').onclick = $('cBack').onclick = leave; $('lGo').onclick = () => openBrief((nextChapter(lessons()) || CHAPTERS[0]).id, 'learn');
+$('cGo').onclick = () => { if (card === 'basics') { startBasics(); return; } S.test.mode = card; input.save(); startTest(null, cardFrom === 'learn' ? card : null); };
+$('lWords').append(...PHRASES.map(([es, en]) => { const b = el('button', '', es); b.lang = 'es'; const s = el('small', '', en); s.lang = 'en'; b.append(s); b.onclick = () => speak('es', es, '', muted ? 0 : S.volume); return b; }));
+$('tGo').onclick = () => startTest(); $('tHow').onclick = () => openBrief(S.test.mode, 'test'); $('rBack').onclick = () => { showReport(kept); $('rDone').focus(); }; $('tBack').onclick = $('rDone').onclick = leave; $('rAgain').onclick = openTest;
 for (const k in LESSONS) $('tLessons').append(new Option(LESSONS[k].name, k));
 if (!['practice', 'exam'].includes(S.test.mode) && !LESSONS[S.test.mode]) S.test.mode = 'practice';
 for (const [id, k] of [['tMode', 'mode'], ['tMin', 'min']]) { $(id).value = S.test[k]; $(id).onchange = (e) => { S.test[k] = e.target.value; input.save(); showMode(); }; }
