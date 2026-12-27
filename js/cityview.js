@@ -5,7 +5,7 @@
 // order and without depth, so junctions of any shape join up and nothing flickers.
 import * as THREE from '../vendor/three.module.js';
 import * as L from './looks.js';
-import { level } from './roadshape.js';
+import { islands, level } from './roadshape.js';
 import { Quads, SIGN, TownView, WALLS, tex } from './townview.js';
 
 let seed = 5; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -26,15 +26,22 @@ export class Flat { // faces lying on the ground, always looking up
     });
   }
   rect(x, z, psi, hl, hw) { const s = Math.sin(psi), c = Math.cos(psi), q = (l, w) => [x + s * l - c * w, z + c * l + s * w]; this.fan([q(-hl, -hw), q(-hl, hw), q(hl, hw), q(hl, -hw)]); }
-  mesh(m, order, G, more = {}) {
+  mesh(m, order, G, more = {}, y = 0) {
     if (!this.i.length) return; const g = new THREE.BufferGeometry(), n = new Float32Array(this.p.length); for (let i = 1; i < n.length; i += 3) n[i] = 1;
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2)); g.setIndex(this.i); for (const k in more) g.setAttribute(k, new THREE.Float32BufferAttribute(more[k], 3));
-    m.depthTest = m.depthWrite = false; const o = new THREE.Mesh(g, m); o.renderOrder = order; o.receiveShadow = true; G.add(o);
+    m.depthTest = m.depthWrite = false; const o = new THREE.Mesh(g, m); o.renderOrder = order; o.receiveShadow = true; o.position.y = y; G.add(o);
   }
+}
+class Paint extends Flat { // things on the asphalt or an island: each piece knows which sheet of js/roadshape.js it lies on
+  constructor(R, tile = 1) { super(tile); this.R = R; this.sheet = []; }
+  on(x, z, n) { const i = this.R.index(x, z), q = this.R.sheets[i ?? 0]; while (n--) this.sheet.push(q.x, q.z, i ?? 0); return i !== undefined; }
+  fan(pts) { let x = 0, z = 0; for (const p of pts) { x += p[0] / pts.length; z += p[1] / pts.length; } if (this.R.index(x, z) === undefined) return; super.fan(pts); this.on(x, z, pts.length); }
+  stamp(x, z, psi, hl, hw) { const n = this.u.length; this.rect(x, z, psi, hl, hw); if (this.u.length > n) this.u.splice(n, 8, 1, 0, 0, 0, 0, 1, 1, 1); } // a picture, its top pointing ahead
+  lay(m, order, G, y = 0) { this.mesh(m, order, G, { sheet: this.sheet }, y); }
 }
 
 export class CityView extends TownView {
-  constructor(town, traffic, base) { super(town, traffic, base); this.kerbH = 0; }
+  constructor(town, traffic, base) { super(town, traffic, base); this.kerbH = L.KERB; }
 
   ground() {
     const G = this.group, T = this.town, [bx, bz] = T.box, B = this.base.mats; Object.assign(this.mats, { flat: B.flat, shop: B.shop, head: B.head, carLamps: B.carLamps });
@@ -45,13 +52,42 @@ export class CityView extends TownView {
     if (!T.paved) pave.fan([[-bx - 45, -bz - 45], [bx + 45, -bz - 45], [bx + 45, bz + 45], [-bx - 45, bz + 45]]); else { for (const p of T.paved) pave.poly(p); for (const e of T.edges) if (!e.rural) pave.band(e.pts, e.wl + 2.4, e.wr + 2.4); } for (const p of T.sand) dune.poly(p); for (const p of T.sea) sea.poly(p);
     for (const p of T.green) lawn.poly(p); for (const p of T.water) pond.poly(p); for (const p of T.walk) walk.band(p, 2, 2);
     // One sheet over the whole city: js/roadshape.js says where it is asphalt, and where the kerb runs.
-    const R = T.shape, all = new Uint8Array(R.N * R.N * R.sheets.length); R.sheets.forEach((q, i) => all.set(q.data, i * R.N * R.N)); const mask = new THREE.DataArrayTexture(all, R.N, R.N, R.sheets.length); mask.format = THREE.RedFormat; mask.onUpdate = () => { mask.image.data = null; }; this.mask = mask; this.remask = () => { const d = new Uint8Array(R.N * R.N * R.sheets.length); R.sheets.forEach((q, i) => d.set(q.data, i * R.N * R.N)); mask.image.data = d; mask.needsUpdate = true; }; /* after the graphics card was reset */ mask.minFilter = THREE.LinearMipmapLinearFilter; mask.magFilter = THREE.LinearFilter; mask.generateMipmaps = true; mask.anisotropy = 8; mask.needsUpdate = true; const sheet = []; R.sheets.forEach((q, i) => { road.fan([[q.x, q.z], [q.x + R.S, q.z], [q.x + R.S, q.z + R.S], [q.x, q.z + R.S]]); for (let j = 0; j < 4; j++) sheet.push(q.x, q.z, i); });
-    pave.mesh(paving, -29, G); walk.mesh(L.grime(new THREE.MeshStandardMaterial({ color: 0xc9b79c, roughness: 0.9, map: paving.map }), { scale: 0.4, lo: 0.75, hi: 1.05 }), -28, G); lawn.mesh(L.lawn(), -27, G); dune.mesh(L.grime(new THREE.MeshStandardMaterial({ color: 0xd8c59a, roughness: 1 }), { scale: 0.3, lo: 0.85, hi: 1.05 }), -27, G); sea.mesh(new THREE.MeshStandardMaterial({ color: 0x2f6d86, roughness: 0.16 }), -26, G); pond.mesh(new THREE.MeshStandardMaterial({ color: 0x3f6470, roughness: 0.12 }), -26, G); road.mesh(L.shaped(asphalt, mask, R, level(0.26)), -24, G, { sheet });
+    const R = T.shape, all = new Uint8Array(R.N * R.N * R.sheets.length); R.sheets.forEach((q, i) => all.set(q.data, i * R.N * R.N)); const mask = new THREE.DataArrayTexture(all, R.N, R.N, R.sheets.length); mask.format = THREE.RedFormat; mask.onUpdate = () => { mask.image.data = null; }; this.mask = mask; const low = () => { const d = new Uint8Array(R.LOW * R.LOW * R.sheets.length); R.sheets.forEach((q, i) => d.set(q.curb, i * R.LOW * R.LOW)); return d; }, curb = this.curb = new THREE.DataArrayTexture(low(), R.LOW, R.LOW, R.sheets.length); curb.format = THREE.RedFormat; curb.minFilter = curb.magFilter = THREE.LinearFilter; curb.onUpdate = () => { curb.image.data = null; }; curb.needsUpdate = true; this.remask = () => { curb.image.data = low(); curb.needsUpdate = true; const d = new Uint8Array(R.N * R.N * R.sheets.length); R.sheets.forEach((q, i) => d.set(q.data, i * R.N * R.N)); mask.image.data = d; mask.needsUpdate = true; }; /* after the graphics card was reset */ mask.minFilter = THREE.LinearMipmapLinearFilter; mask.magFilter = THREE.LinearFilter; mask.generateMipmaps = true; mask.anisotropy = 8; mask.needsUpdate = true; const sheet = []; R.sheets.forEach((q, i) => { road.fan([[q.x, q.z], [q.x + R.S, q.z], [q.x + R.S, q.z + R.S], [q.x, q.z + R.S]]); for (let j = 0; j < 4; j++) sheet.push(q.x, q.z, i); });
+    const up = L.KERB; pave.mesh(paving, -29, G, {}, up); this.isles(G, mask, curb, R); walk.mesh(L.grime(new THREE.MeshStandardMaterial({ color: 0xc9b79c, roughness: 0.9, map: paving.map }), { scale: 0.4, lo: 0.75, hi: 1.05 }), -28, G, {}, up); lawn.mesh(L.lawn(), -27, G, {}, up); dune.mesh(L.grime(new THREE.MeshStandardMaterial({ color: 0xd8c59a, roughness: 1 }), { scale: 0.3, lo: 0.85, hi: 1.05 }), -27, G, {}, up); sea.mesh(new THREE.MeshStandardMaterial({ color: 0x2f6d86, roughness: 0.16 }), -26, G); pond.mesh(new THREE.MeshStandardMaterial({ color: 0x3f6470, roughness: 0.12 }), -26, G); road.mesh(L.shaped(asphalt, mask, curb, R, level(0.26)), -24, G, { sheet });
   }
-  wear() {}
+  // The islands between the streets: small ones are laid with setts, those with room for it are planted.
+  isles(G, mask, curb, R) {
+    const T = this.town, all = T.isles = islands(T), setts = new Paint(R, 1.6), turf = new Paint(R, 4), pit = new Flat(), soil = new Flat(1.2), CLEAR = level(0.75), hash = (x, z, n) => { const v = Math.sin(x * 12.9898 + z * 78.233 + n * 37.7) * 43758.5453; return v - Math.floor(v); };
+    this.shrubs = []; const trees = [...T.trees], old = trees.length, spot = new Map(), key = (x, z) => Math.floor(x / 8) * 8192 + Math.floor(z / 8), crowd = (x, z, r) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const [a, b] of spot.get(key(x + i * 8, z + j * 8)) || []) if (Math.hypot(a - x, b - z) < r) return true; return false; }, note = (x, z) => { const k = key(x, z); if (!spot.has(k)) spot.set(k, []); spot.get(k).push([x, z]); }; for (const [x, z] of trees) note(x, z);
+    for (const isle of all) {
+      const rows = new Map(); for (const [i, j] of isle.cells) for (let b = -1; b < 2; b++) { if (!rows.has(j + b)) rows.set(j + b, new Set()); const r = rows.get(j + b); r.add(i - 1); r.add(i); r.add(i + 1); }
+      const deep = isle.cells.filter(([i, j]) => R.at(i + 0.5, j + 0.5) < CLEAR * 0.8), green = deep.length > 9; isle.green = green;
+      for (const [j, set] of rows) { const l = [...set].sort((a, b) => a - b); let a = l[0]; l.forEach((v, n) => { if (l[n + 1] === v + 1 && v - a < 24) return; const q = [[a, j], [v + 1, j], [v + 1, j + 1], [a, j + 1]]; setts.fan(q); if (green) turf.fan(q); a = l[n + 1]; }); }
+      if (!green) continue; const mid = isle.cells.reduce((s, c) => [s[0] + c[0] / isle.cells.length, s[1] + c[1] / isle.cells.length], [0.5, 0.5]);
+      for (const [i, j] of deep) {
+        const x = i + 0.2 + 0.6 * hash(i, j, 1), z = j + 0.2 + 0.6 * hash(i, j, 2), v = R.at(x, z); if (v > level(1.25) || R.curb(x, z) < 0.95) continue; const far = Math.hypot(x - mid[0], z - mid[1]), h = hash(i, j, 3);
+        if (v < level(2) && h > 0.9 && !crowd(x, z, isle.ring ? 5.5 : 7)) { trees.push([x, z]); note(x, z); } else if (isle.ring && deep.length > 60 ? Math.abs(far % 5 - 2.5) < 0.8 : h < 0.2) this.shrubs.push({ x, z, w: 0.6 + 0.45 * hash(i, j, 4), a: h * 20, bloom: hash(Math.floor(i / 6), Math.floor(j / 6), 5) < 0.42 });
+      }
+    }
+    const inside = (p, x, z) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; }, near = (x, z) => !T.isRoad(x, z, 0.75) && (!T.paved || T.paved.some((p) => inside(p, x, z)) || T.isRoad(x, z, 1.7) && R.curb(x, z) > 0.9); /* only where there is paving */ T.trees = trees.filter(([x, z], i) => i < old || T.clear(x, z, 1.6)); for (const [x, z] of T.trees) if (near(x, z)) { pit.rect(x, z, 0, 0.68, 0.68); soil.rect(x, z, 0, 0.56, 0.56); }
+    const up = L.KERB, kerbstone = L.grime(new THREE.MeshStandardMaterial({ color: 0x9d978b, roughness: 0.9 }), { scale: 1.5, lo: 0.7, hi: 1.05 }), earth = L.grime(new THREE.MeshStandardMaterial({ color: 0x5b4a38, roughness: 1 }), { scale: 2.4, lo: 0.6, hi: 1.1 });
+    pit.mesh(kerbstone, -27.6, G, {}, up); soil.mesh(earth, -27.5, G, {}, up); // under trees on the pavement; grass covers them elsewhere
+    if (setts.i.length) setts.lay(L.setts(), -26, G, up); if (turf.i.length) turf.lay(L.planted(L.lawn(), mask, curb, R, CLEAR), -25, G, up);
+  }
+
+  wear() { // where the wheels run, and manhole covers, patches and cracks
+    const T = this.town, R = T.shape, G = this.group, lane = new Paint(R), kinds = [[L.manhole, 0.36, 0.36, 46, 0.2], [L.patch, 1.7, 0.75, 58, 0.5], [L.crack, 2.2, 0.9, 52, 0.6]].map(([d, hl, hw, gap, wob]) => ({ m: L.decal(d), hl, hw, gap, wob, F: new Paint(R) }));
+    for (const e of T.edges) {
+      const n = e.f + e.back, a = Math.min(e.trim[0], e.len / 2), b = Math.max(e.len - e.trim[1], e.len / 2); if (b - a < 6) continue; const at = [a, a + 3, ...e.cum.filter((s) => s > a + 3.5 && s < b - 3.5), b - 3, b];
+      for (let k = 0; k < n; k++) { const lat = -e.half + (k + 0.5) * e.lw; let p = null; at.forEach((s, i) => { const f = i && i < at.length - 1 ? 1 : 0, l = T.point(e, 1, s, lat - e.lw / 2), r = T.point(e, 1, s, lat + e.lw / 2), put = (c, x, z, u) => { const v = lane.v(x, z); lane.u.splice(-2, 2, u, c); return v; };
+        const now = [l, r, f]; if (p) { const x = (p[0].x + r.x) / 2, z = (p[0].z + r.z) / 2; if (R.index(x, z) !== undefined) { const q = [put(p[2], p[0].x, p[0].z, -1), put(p[2], p[1].x, p[1].z, 1), put(f, r.x, r.z, 1), put(f, l.x, l.z, -1)]; lane.on(x, z, 4); lane.tri(q[0], q[1], q[2]); lane.tri(q[0], q[2], q[3]); } } p = now; }); }
+      for (const q of e.rural ? kinds.slice(1) : kinds) for (let s = a + 3 + rnd() * q.gap; s < b - 3; s += q.gap * (0.6 + rnd())) { const p = T.point(e, 1, s, -e.half + (Math.floor(rnd() * n) + 0.5) * e.lw + (rnd() - 0.5) * 1.1), k = 1 + (rnd() - 0.5) * q.wob; q.F.stamp(p.x, p.z, p.psi, q.hl * k, q.hw * k); }
+    }
+    if (lane.i.length) lane.lay(L.tracks(this.mask, this.curb, R), -23.8, G); kinds.forEach((q, i) => q.F.i.length && q.F.lay(L.painted(L.grime(Object.assign(q.m, { transparent: false }), { scale: 2, lo: 0.8, hi: 1.05, road: 1 }), this.mask, this.curb, R), -23.7 + i * 0.1, G));
+  }
 
   marks() {
-    const T = this.town, F = new Flat(), run = (e, s0, s1, lat, hw, dash, gap) => { for (let s = s0; s < s1 - 0.3; s += dash + gap) { const l = Math.min(dash, s1 - s), p = T.point(e, 1, s + l / 2, lat); F.rect(p.x, p.z, p.psi, l / 2 + (gap ? 0 : 0.05), hw); } };
+    const T = this.town, F = this.paint = new Paint(T.shape), run = (e, s0, s1, lat, hw, dash, gap) => { for (let s = s0; s < s1 - 0.3; s += dash + gap) { const l = Math.min(dash, s1 - s), p = T.point(e, 1, s + l / 2, lat); F.rect(p.x, p.z, p.psi, l / 2 + (gap ? 0 : 0.05), hw); } };
     for (const e of T.edges) {
       let a = e.trim[0], b = e.len - e.trim[1]; const n = e.f + e.back;
       for (const q of e.stops[1]) if (e.len - q.s < 22) b = Math.min(b, q.s - 0.2); for (const q of e.stops[-1]) if (e.len - q.s < 22) a = Math.max(a, e.len - q.s + 0.2); if (b - a < 5) a = b; // lane lines end at the stop line, and there are none in the short links inside a junction
@@ -60,9 +96,10 @@ export class CityView extends TownView {
       for (const s of [1, -1]) for (const q of e.stops[s]) { const N = T.count(e, s), mid = (T.laneLat(e, 0) + T.laneLat(e, N - 1)) / 2, hw = N * e.lw / 2 - 0.1, p = T.point(e, s, q.s, mid); if (q.kind === 2) for (let l = -hw + 0.4; l < hw; l += 1) { const r = T.point(e, s, q.s, mid + l); F.rect(r.x, r.z, r.psi, 0.2, 0.3); } else F.rect(p.x, p.z, p.psi, 0.2, hw); if (q.kind < 3 && q.s > 9) this.word(e, s, q.s - 5, mid, q.kind === 1 ? 'STOP' : '▽'); }
       for (const z of e.zebras) for (let l = -e.wl + 0.5; l < e.wr - 0.2; l += 1) F.rect(z.x - Math.cos(z.psi) * l, z.z + Math.sin(z.psi) * l, z.psi, 1.7, 0.25);
     }
-    F.mesh(this.mats.marks = L.grime(new THREE.MeshStandardMaterial({ color: 0xeeece4, roughness: 0.75 }), { scale: 2.6, lo: 0.55, hi: 1.02 }), -23, this.group);
+    const R = T.shape; F.lay(this.mats.marks = L.painted(L.grime(new THREE.MeshStandardMaterial({ color: 0xeeece4, roughness: 0.75 }), { scale: 2.6, lo: 0.55, hi: 1.02 }), this.mask, this.curb, R), -23, this.group);
+    for (const k in this.texts) this.texts[k].lay(L.painted(L.grime(new THREE.MeshStandardMaterial({ map: this.lettering(k), roughness: 0.75 }), { scale: 2.6, lo: 0.55, hi: 1.02 }), this.mask, this.curb, R), -22.9, this.group);
   }
-  word(e, s, at, lat, txt) { super.word(e, s, at, lat, txt); const m = this.words[txt]; m.depthWrite = false; }
+  word(e, s, at, lat, txt) { const p = this.town.point(e, s, at, lat); ((this.texts ??= {})[txt] ??= new Paint(this.town.shape)).stamp(p.x, p.z, p.psi, 1.8, 1.2); }
 
   houses() {
     const T = this.town, tiles = new Map(), shared = new Map(), key = (a, b) => { const p = `${a[0]},${a[1]}`, q = `${b[0]},${b[1]}`; return p < q ? p + q : q + p; }; this.walls = []; this.rails = []; this.slabs = []; this.awn = [];
@@ -112,19 +149,20 @@ export class CityView extends TownView {
     this.heads = heads; this.hangSigns(heads.map((q) => [q.x, q.z]), [0, 0.4, 0.8, 1.3, 1.9]);
     const taken = new Set(), spot = (x, z) => Math.floor(x) * 16384 + Math.floor(z); for (const [x, z] of [...this.poles, ...heads.map((q) => [q.x, q.z])]) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) taken.add(spot(x + a, z + b)); const open = ([x, z]) => !taken.has(spot(x, z));
     const lit = posts.filter(open); posts.length = 0; posts.push(...lit); T.trees = T.trees.filter(open);
-    const put = (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q.x, q.y || 0, q.z), Q.setFromAxisAngle(UP, q.a || 0), C.set(q.w || 1, q.h || 1, q.d || q.w || 1))), wide = (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q.x, q.y, q.z), Q.setFromAxisAngle(UP, q.a), C.set(q.w, 1, 1)));
+    const up = this.kerbH, put = (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q.x, q.y || up, q.z), Q.setFromAxisAngle(UP, q.a || 0), C.set(q.w || 1, q.h || 1, q.d || q.w || 1))), wide = (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q.x, q.y, q.z), Q.setFromAxisAngle(UP, q.a), C.set(q.w, 1, 1)));
     for (const k in this.signs) {
       const map = tex(256, 256, (g) => { g.textAlign = 'center'; SIGN[k](g); }), rear = tex(256, 256, (g) => { g.textAlign = 'center'; SIGN[k](g); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#8d9296'; g.fillRect(0, 0, 256, 256); }), face = new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, roughness: 0.5, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.18 }); this.mats.signs.push(face);
       const at = (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q.x, q.y, q.z), Q.setFromAxisAngle(UP, q.a), C.set(q.w, q.w, q.w))), pg = new THREE.PlaneGeometry(1, 1);
       this.some(this.signs[k].map(([x, y, z, a, w]) => ({ x, y, z, a, w })), 170, 160, [[pg, face, at], [pg, new THREE.MeshStandardMaterial({ map: rear, metalness: 0.3, roughness: 0.6, alphaTest: 0.5, side: THREE.BackSide }), at]], false);
     }
-    const steel = new THREE.MeshStandardMaterial({ color: 0x9ba1a5, roughness: 0.5, metalness: 0.5 }), dark = new THREE.MeshStandardMaterial({ color: 0x1c1f22, roughness: 0.7 }), high = (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q.x, 0, q.z), Q.identity(), C.set(1, q.h, 1)));
+    const steel = new THREE.MeshStandardMaterial({ color: 0x9ba1a5, roughness: 0.5, metalness: 0.5 }), dark = new THREE.MeshStandardMaterial({ color: 0x1c1f22, roughness: 0.7 }), high = (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q.x, up, q.z), Q.identity(), C.set(1, q.h - up, 1)));
     this.some(this.poles.map(([x, z, h]) => ({ x, z, h })), 120, 400, [[new THREE.CylinderGeometry(0.035, 0.035, 1, 6).translate(0, 0.5, 0), steel, high]], false);
-    this.some(heads, 230, 200, [[new THREE.BoxGeometry(0.32, 0.95, 0.25), dark, (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q.x, q.h, q.z), Q.setFromAxisAngle(UP, q.psi), C.set(1, 1, 1)))], [new THREE.CylinderGeometry(0.06, 0.06, 1, 8).translate(0, 0.5, 0), dark, (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q.x, 0, q.z), Q.identity(), C.set(1, q.h - 0.4, 1)))]]);
+    this.some(heads, 230, 200, [[new THREE.BoxGeometry(0.32, 0.95, 0.25), dark, (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q.x, q.h, q.z), Q.setFromAxisAngle(UP, q.psi), C.set(1, 1, 1)))], [new THREE.CylinderGeometry(0.06, 0.06, 1, 8).translate(0, 0.5, 0), dark, (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q.x, up, q.z), Q.identity(), C.set(1, q.h - 0.4 - up, 1)))]]);
     const glow = new THREE.Color(), COL = { r: [3.2, 0.16, 0.08], a: [3, 1.2, 0.02], g: [0.12, 2.6, 0.75] }; // the lit lamps, coloured by the state of each light
     this.some(heads.flatMap((h) => ['r', 'a', 'g'].map((k, j) => ({ x: h.x - Math.sin(h.psi) * 0.135, z: h.z - Math.cos(h.psi) * 0.135, y: h.h + 0.28 - j * 0.28, a: h.psi + Math.PI, k, q: h.q }))), 230, 600, [[new THREE.CircleGeometry(0.115, 16), new THREE.MeshBasicMaterial({ color: 0xffffff }), (q, i, o) => { put(q, i, o); const on = T.light(q.q, this.traffic.time) === q.k; if (on) glow.setRGB(...COL[q.k]); else glow.setRGB(0.012, 0.012, 0.012); o.setColorAt(i, glow); }]], false, (l) => l.map((q) => T.light(q.q, this.traffic.time)).join(''));
     const tint = new THREE.Color(), trees = T.trees.map(([x, z], i) => ({ x, z, w: 0.85 + (i * 37 % 100) / 220, a: i * 1.7, c: i * 53 % 100 / 100 }));
     this.some(trees, 230, 900, [[this.tree.trunk, this.tree.bark, put], [this.tree.crown, this.tree.leaf, (q, i, o) => { put(q, i, o); o.setColorAt(i, tint.setHSL(0.21 + q.c * 0.05, 0.38, 0.6 + (q.c * 7 % 1) * 0.18)); }]]);
+    if (this.shrubs.length) { const B = L.shrub(), leaf = (q, i, o) => { put(q, i, o); o.setColorAt(i, tint.setScalar(0.75 + (q.a % 1) * 0.35)); }; for (const f of [false, true]) this.some(this.shrubs.filter((q) => q.bloom === f && open([q.x, q.z])), 110, 420, [[B.g, f ? B.bloom : B.leaf, leaf]]); }
     const lamps = posts.map(([x, z]) => ({ x, z })); this.some(lamps, 230, 400, [[new THREE.CylinderGeometry(0.05, 0.08, 5.4, 8).translate(0, 2.7, 0), dark, put], [new THREE.CylinderGeometry(0.28, 0.16, 0.4, 8).translate(0, 5.6, 0), this.mats.head, put]], false);
     const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), bar = new THREE.MeshStandardMaterial({ map: tex(256, 128, L.bars), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.4 }), stone = L.grime(new THREE.MeshStandardMaterial({ color: 0xd2ccbe, roughness: 0.9 }), { scale: 0.9, lo: 0.65, hi: 1.02 }), pane = (w, z) => new THREE.PlaneGeometry(w, 0.95).translate(0, 0.6, z), end = (x) => new THREE.PlaneGeometry(0.72, 0.95).rotateY(Math.PI / 2).translate(x, 0.6, 0.38);
     this.some(this.slabs, 140, 2600, [[L.merge([box(2.0, 0.13, 0.8, 0, 0.06, 0.4), box(0.12, 0.2, 0.55, -0.7, -0.08, 0.28), box(0.12, 0.2, 0.55, 0.7, -0.08, 0.28)]), stone, wide], [L.merge([pane(1.92, 0.75), end(0.95), end(-0.95)]), bar, wide]]);

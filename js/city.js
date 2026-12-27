@@ -7,7 +7,7 @@ import { Town, wrap } from './town.js';
 import { Traffic, extra, spots } from './traffic.js';
 import { Gps, near, units } from './gps.js';
 import { clamp } from './input.js';
-import { level, roadShape } from './roadshape.js';
+import { kerbs, level, roadShape } from './roadshape.js';
 import { TOWNS, farEnd, isTrip, others, spelled, tidy } from './places.js';
 
 const ROADS = { castellon: 0, borriana: 8, vallduixo: 19, sagunto: 41, pucol: 45, pobla: 52, alboraya: 58, valencia: 62 }; // kilometres along the motorway
@@ -46,6 +46,7 @@ export class City {
     // Lights that belong to a crossing further along the same street than its stop line
     for (const q of this.zebras) if (q.lit && !q.signal) for (const k of [1, -1]) { const a = k > 0 ? q.s : q.edge.len - q.s, t = q.edge.stops[k].find((o) => o.kind === 3 && Math.abs(o.s - a) < 14); if (t) q.signal = t; }
     for (const q of this.zebras) if (q.lit && !q.signal) q.mid = true;
+    kerbs(this);
     for (const e of this.edges) for (const k of [1, -1]) { const l = e.stops[k].sort((a, b) => a.s - b.s); e.stops[k] = l.filter((q, i) => !l.slice(i + 1).some((o) => o.s - q.s < 18 && o.kind === q.kind)); }
     this.grid = new Map(); for (const e of this.edges) for (let i = 1; i < e.pts.length; i++) {
       const [a, b] = [e.pts[i - 1], e.pts[i]], r = e.hw + 6; for (let x = Math.floor((Math.min(a[0], b[0]) - r) / CELL); x <= (Math.max(a[0], b[0]) + r) / CELL; x++) for (let z = Math.floor((Math.min(a[1], b[1]) - r) / CELL); z <= (Math.max(a[1], b[1]) + r) / CELL; z++) { const k = x * 4096 + z; if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(e, i); }
@@ -160,7 +161,8 @@ export class City {
     const l = this.edges.filter((e) => e.ok && !e.ring && e.len > 60 && e.c >= 1 && e.c <= 4).map((e) => { const [px, pz] = this.along(e, e.len / 2); return [Math.hypot(px - x, pz - z), e]; }).sort((a, b) => a[0] - b[0]);
     const e = l[0][1]; return { edge: e, sense: 1, s: Math.min(e.len * 0.4, 40) };
   }
-  asTrack() { return { halfWidth: 1e6, barrier: 1e9, length: 1, slopeAlong: () => 0, at: () => ({ x: 0, y: 0, z: 0, psi: 0 }), locate: () => ({ i: 0, s: 0, lat: 0, psi: 0, grade: 0, kerb: false, y: 0 }) }; }
+  asTrack() { return { halfWidth: 1e6, barrier: 1e9, length: 1, slopeAlong: () => 0, at: () => ({ x: 0, y: 0, z: 0, psi: 0 }), locate: (x, z) => ({ i: 0, s: 0, lat: 0, psi: 0, grade: 0, kerb: false, y: this.floor(x, z) }) }; }
+  floor(x, z) { const v = this.shape.at(x, z); return v > 0.62 ? 0 : 0.12 * this.shape.curb(x, z) * Math.min(1, (0.62 - v) / 0.24); } // how high the ground is: the pavements are raised
 }
 
 // ---- traffic: only the streets around the player are busy

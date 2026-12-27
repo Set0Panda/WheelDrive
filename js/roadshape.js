@@ -18,6 +18,38 @@ function widths(T) {
   }
 }
 
+// How high the kerb stands, on a coarse picture: full height along streets, level with the asphalt at zebra
+// crossings, and none beside roads out in the country.
+const LOW = 512;
+export function kerbs(T) {
+  const R = T.shape, cv = document.createElement('canvas'), k = LOW / R.S; cv.width = cv.height = LOW; const g = cv.getContext('2d', { willReadFrequently: true });
+  for (const q of R.sheets) {
+    const near = (x, z, r) => x > q.x - r && x < q.x + R.S + r && z > q.z - r && z < q.z + R.S + r; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#fff'; g.fillRect(0, 0, LOW, LOW); g.setTransform(k, 0, 0, k, -q.x * k, -q.z * k); g.lineJoin = g.lineCap = 'round';
+    g.strokeStyle = '#000'; for (const e of T.edges) if (e.rural && e.pts.some(([x, z]) => near(x, z, 400))) { g.lineWidth = e.wl + e.wr + 9; g.beginPath(); e.pts.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.stroke(); }
+    g.strokeStyle = '#1c1c1c'; g.lineCap = 'butt'; g.lineWidth = 5; for (const z of T.zebras) if (near(z.x, z.z, 20)) { const e = z.edge, c = Math.cos(z.psi), s = Math.sin(z.psi), l = e.wl + 2.5, r = e.wr + 2.5; g.beginPath(); g.moveTo(z.x + c * l, z.z - s * l); g.lineTo(z.x - c * r, z.z + s * r); g.stroke(); }
+    const px = g.getImageData(0, 0, LOW, LOW).data; q.curb = new Uint8Array(LOW * LOW); for (let i = 0; i < q.curb.length; i++) q.curb[i] = px[i * 4];
+  }
+  R.LOW = LOW; cv.width = 1;
+}
+
+// The small pieces of ground with streets all round them: middles of roundabouts, strips between two carriageways,
+// tips at junctions. Each is a list of one-metre squares. Anything with a house on it is a block, not an island.
+export function islands(T, most = 3200) {
+  const R = T.shape, seen = new Map(), out = [], key = (i, j) => (i + 16384) * 32768 + j + 16384, land = (i, j) => R.at(i + 0.5, j + 0.5) < 0.5, BIG = 1;
+  const flood = (i, j, ring) => {
+    const k0 = key(i, j); if (seen.has(k0) || !land(i, j)) return; const me = [], todo = [[i, j]]; seen.set(k0, 2); let big = false;
+    for (let n = 0; n < todo.length; n++) { const [a, b] = todo[n]; me.push([a, b]); /* outwards in a circle, so the next search in the same block ends at once */ if (me.length > most || (a & 1) && (b & 1) && T.inHouse(a + 0.5, b + 0.5)) { big = true; break; }
+      for (const [x, y] of [[a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]]) { const k = key(x, y), s = seen.get(k); if (s === BIG) { big = true; break; } if (s === undefined && land(x, y)) { seen.set(k, 2); todo.push([x, y]); } } if (big) break; }
+    if (big) { for (const [a, b] of todo) seen.set(key(a, b), BIG); return; } if (me.length > 2) out.push({ cells: me, ring });
+  };
+  for (const e of T.edges) { if (e.rural || !e.oneway && e.c < 1 && !e.ring) continue; const n = Math.max(1, Math.round(e.len / 7)); for (let q = 0; q <= n; q++) for (const side of [-1, 1]) {
+    const s = Math.min(e.len - 0.05, e.len * q / n + 0.05), w = side > 0 ? e.wr : e.wl, at = (l) => { const p = T.point(e, 1, s, side * l); return [p.x, p.z]; }; let from = 0, d = w;
+    for (; d < w + 7; d += 0.5) { const [x, z] = at(d); if (R.at(x, z) < 0.5) { from = d; break; } } if (!from) continue; const [x, z] = at(from + 0.4), [fx, fz] = at(from + 1.4); if (seen.has(key(Math.floor(x), Math.floor(z)))) continue;
+    let shut = false; for (d = 1; d < 62; d += 1.5) { const u = x + (fx - x) * d, v = z + (fz - z) * d; if (R.at(u, v) >= 0.5) { shut = true; break; } if (T.inHouse(u, v)) break; } if (!shut) continue; // no street on the other side: a pavement
+    flood(Math.floor(x), Math.floor(z), !!e.ring && side < 0); } }
+  return out;
+}
+
 export function roadShape(T) {
   widths(T); const k = SCALE, S = (N - 2 * RIM) / k, sheets = new Map(), near = (l, r, x0, z0) => l.x1 + r > x0 && l.x0 - r < x0 + S && l.z1 + r > z0 && l.z0 - r < z0 + S;
   const [X0, X1, Z0, Z1] = T.bounds, cv = document.createElement('canvas'), soft = document.createElement('canvas'); cv.width = cv.height = soft.width = soft.height = N; const g = cv.getContext('2d'), h = soft.getContext('2d', { willReadFrequently: true }); h.filter = `blur(${(SOFT * k).toFixed(2)}px)`;
@@ -27,7 +59,10 @@ export function roadShape(T) {
     h.drawImage(cv, 0, 0); const px = h.getImageData(0, 0, N, N).data, data = new Uint8Array(N * N); for (let i = 0; i < data.length; i++) data[i] = px[i * 4]; sheets.set(I * 1024 + J, { x: x0, z: z0, data });
   }
   cv.width = soft.width = 1;
-  return { sheets: [...sheets.values()], N, RIM, k, S, at(x, z) { const I = Math.floor(x / S), J = Math.floor(z / S), q = sheets.get(I * 1024 + J); if (!q) return 0; const u = (x - q.x) * k + RIM - 0.5, v = (z - q.z) * k + RIM - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, p = j * N + i, d = q.data; return ((d[p] * (1 - a) + d[p + 1] * a) * (1 - b) + (d[p + N] * (1 - a) + d[p + N + 1] * a) * b) / 255; } };
+  return { sheets: [...sheets.values()], N, RIM, k, S,
+    index(x, z) { this.no ??= new Map([...sheets.keys()].map((q, i) => [q, i])); return this.no.get(Math.floor(x / S) * 1024 + Math.floor(z / S)); }, // which sheet a place is on
+    curb(x, z) { const q = sheets.get(Math.floor(x / S) * 1024 + Math.floor(z / S)); return q ? q.curb[Math.floor((z - q.z) / S * LOW) * LOW + Math.floor((x - q.x) / S * LOW)] / 255 : 1; },
+    at(x, z) { const I = Math.floor(x / S), J = Math.floor(z / S), q = sheets.get(I * 1024 + J); if (!q) return 0; const u = (x - q.x) * k + RIM - 0.5, v = (z - q.z) * k + RIM - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, p = j * N + i, d = q.data; return ((d[p] * (1 - a) + d[p + 1] * a) * (1 - b) + (d[p + N] * (1 - a) + d[p + N + 1] * a) * b) / 255; } };
 }
 
 function paint(g, streets, nodes, T) {

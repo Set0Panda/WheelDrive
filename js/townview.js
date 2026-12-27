@@ -190,14 +190,16 @@ export class TownView {
 
   word(e, sense, s, lat, txt) { // painted on the road, stretched so the driver can read it
     this.words ??= {};
-    const arrow = '↱↰'.includes(txt);
-    const m = this.words[txt] ??= new THREE.MeshStandardMaterial({ transparent: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, map: tex(256, 256, (g) => {
+    const arrow = '↱↰'.includes(txt), m = this.words[txt] ??= new THREE.MeshStandardMaterial({ transparent: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, map: this.lettering(txt) });
+    const p = this.town.point(e, sense, s, lat), o = new THREE.Mesh(new THREE.PlaneGeometry(arrow ? 2.6 : 2.4, arrow ? 4.5 : 3.6).rotateX(-Math.PI / 2), m); o.position.set(p.x, 0.02, p.z); o.rotation.y = p.psi + Math.PI; o.receiveShadow = true; this.group.add(o);
+  }
+  lettering(txt) {
+    return tex(256, 256, (g) => {
       g.fillStyle = g.strokeStyle = '#eeece4'; g.textAlign = 'center';
       if (txt === 'STOP') { g.font = 'bold 100px Bahnschrift, sans-serif'; g.save(); g.scale(1, 2); g.fillText('STOP', 128, 100); g.restore(); }
       else if (txt === '▽') { g.lineWidth = 16; g.beginPath(); g.moveTo(70, 20); g.lineTo(186, 20); g.lineTo(128, 236); g.closePath(); g.stroke(); }
       else { if (txt === '↰') { g.translate(256, 0); g.scale(-1, 1); } g.fillRect(104, 60, 20, 190); g.beginPath(); g.moveTo(114, 0); g.lineTo(82, 70); g.lineTo(146, 70); g.fill(); g.lineWidth = 20; g.beginPath(); g.moveTo(114, 190); g.quadraticCurveTo(118, 130, 170, 124); g.stroke(); g.beginPath(); g.moveTo(222, 124); g.lineTo(166, 88); g.lineTo(166, 160); g.fill(); }
-    }) });
-    const p = this.town.point(e, sense, s, lat), o = new THREE.Mesh(new THREE.PlaneGeometry(arrow ? 2.6 : 2.4, arrow ? 4.5 : 3.6).rotateX(-Math.PI / 2), m); o.position.set(p.x, 0.02, p.z); o.rotation.y = p.psi + Math.PI; o.receiveShadow = true; this.group.add(o);
+    });
   }
 
   houses() {

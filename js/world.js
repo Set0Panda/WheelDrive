@@ -70,7 +70,7 @@ export class World {
 
   // Forget a place that is not needed any more: everything on the graphics card that no other place uses.
   drop(view, others) {
-    const all = (v, out = new Set()) => { v.group.traverse((o) => { if (o.isInstancedMesh) out.add(o); if (o.geometry) out.add(o.geometry); for (const m of [o.material, o.customDepthMaterial].flat()) if (m) { out.add(m); for (const k in m) if (m[k]?.isTexture) out.add(m[k]); } }); if (v.mask) out.add(v.mask); return out; };
+    const all = (v, out = new Set()) => { v.group.traverse((o) => { if (o.isInstancedMesh) out.add(o); if (o.geometry) out.add(o.geometry); for (const m of [o.material, o.customDepthMaterial].flat()) if (m) { out.add(m); for (const k in m) if (m[k]?.isTexture) out.add(m[k]); } }); if (v.mask) out.add(v.mask); if (v.curb) out.add(v.curb); return out; };
     const keep = new Set(others.flatMap((v) => [...all(v)])); this.scene.remove(view.group); for (const o of all(view)) if (!keep.has(o)) o.dispose();
   }
 

@@ -99,23 +99,68 @@ export function asphalt() {
   const c = canvas(512, 512, (g) => { g.fillStyle = '#6a6966'; g.fillRect(0, 0, 512, 512); speckle(g, 512, 512, 30000, 0.2, 2.4, '20,20,24', '225,215,200'); });
   return grime(new THREE.MeshStandardMaterial({ map: texture(c), normalMap: normalFrom(h, 1.6), normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.93, envMapIntensity: 0.7 }), { scale: 0.16, lo: 0.7, hi: 1.12, road: 1 });
 }
+// The pavements of a city lie KERB metres higher than the asphalt. Both are flat sheets, so the step between them is worked
+// out for each dot: the line of sight comes down from pavement height to the asphalt, and where it meets land there is a kerb.
+export const KERB = 0.12;
+const STEP = (R, sheet) => `uniform mediump sampler2DArray roadMask, kerbMask; varying vec3 vSheet;
+  float roadAt(vec2 p) { return texture(roadMask, vec3(((p - vSheet.xy) * ${R.k.toFixed(4)} + ${R.RIM.toFixed(1)}) / ${R.N.toFixed(1)}, floor(vSheet.z + .5))).r; }
+  float kerbAt(vec2 p) { return texture(kerbMask, vec3((p - vSheet.xy) / ${R.S.toFixed(3)}, floor(vSheet.z + .5))).r; }
+  vec2 kerbShift(vec2 p, float h) { vec2 o = (cameraPosition.xz - p) * ${KERB} * h / max(cameraPosition.y, .4); return o * min(1., 5. / max(length(o), .001)); }
+`;
+const onSheet = (s, mask, curb) => { s.uniforms.roadMask = { value: mask }; s.uniforms.kerbMask = { value: curb }; s.vertexShader = 'attribute vec3 sheet; varying vec3 vSheet;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSheet = sheet;'); };
+const blend = (m) => Object.assign(m, { blending: THREE.CustomBlending, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlpha }); // still sorted with the solid things, so it stays under the cars
+// Paint and covers on the asphalt, hidden where a kerb stands in front of them.
+export function painted(m, mask, curb, R) {
+  const before = m.onBeforeCompile; m.onBeforeCompile = (s) => { before(s); onSheet(s, mask, curb); s.fragmentShader = STEP(R) + s.fragmentShader.replace('#include <alphatest_fragment>', `
+      { vec2 o = kerbShift(vGw.xz, kerbAt(vGw.xz)); if (min(roadAt(vGw.xz + o), min(roadAt(vGw.xz + o * .33), roadAt(vGw.xz + o * .67))) < .5) discard; }
+      #include <alphatest_fragment>`); };
+  const key = m.customProgramCacheKey(); m.customProgramCacheKey = () => key + 'painted' + R.S; return blend(m);
+}
+// Planting on an island: it keeps `edge` clear of the kerb, and of the crossings.
+export function planted(m, mask, curb, R, edge) {
+  const before = m.onBeforeCompile; m.onBeforeCompile = (s) => { before(s); onSheet(s, mask, curb); s.fragmentShader = STEP(R) + s.fragmentShader.replace('#include <alphatest_fragment>', `
+      { float v = roadAt(vGw.xz) + (gn(vGw.xz * 5.) - .5) * .003, w = clamp(fwidth(v), .003, .2), rim = smoothstep(${(edge * 0.86).toFixed(4)} - w, ${(edge * 0.86).toFixed(4)} + w, v); diffuseColor.a = smoothstep(${edge.toFixed(4)} + w, ${edge.toFixed(4)} - w, v) * smoothstep(.8, .95, kerbAt(vGw.xz)); if (diffuseColor.a < .01) discard;
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.3, .285, .25), vec3(.8, .84, .9), snow * .8), rim); }
+      #include <alphatest_fragment>`); };
+  const key = m.customProgramCacheKey(); m.customProgramCacheKey = () => key + 'planted' + edge + R.S; return blend(m);
+}
+// The darker, smoother tracks that wheels leave in each lane. uv: across the lane from -1 to 1, and how strong.
+export function tracks(mask, curb, R) {
+  const m = grime(new THREE.MeshBasicMaterial({ color: 0x0c0c0e }), { scale: 0.5, lo: 1, hi: 1 }); m.defines = { USE_UV: '' }; const before = m.onBeforeCompile; m.onBeforeCompile = (s) => { before(s); s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', `
+      { float a = abs(vUv.x), t = exp(-pow((a - .5) / .17, 2.)) + .55 * exp(-pow(a / .2, 2.)); diffuseColor.a = .2 * t * vUv.y * mix(.35, 1.1, gf(vGw.xz * .21)) * (1. - snow * .5); }
+      #include <alphatest_fragment>`); }; m.customProgramCacheKey = () => 'tracks'; return painted(m, mask, curb, R);
+}
 // Asphalt only where `mask` is more than half white, with a kerb round it `edge` marks the outside of.
-export function shaped(m, mask, R, edge) { // mask: a stack of sheets from js/roadshape.js, `sheet` on each corner says where one lies and which it is
+export function shaped(m, mask, curb, R, edge) { // mask: a stack of sheets from js/roadshape.js, `sheet` on each corner says where one lies and which it is
   const before = m.onBeforeCompile; m.onBeforeCompile = (s) => {
-    before(s); s.uniforms.roadMask = { value: mask };
-    s.vertexShader = 'attribute vec3 sheet; varying vec3 vSheet;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSheet = sheet;'); s.fragmentShader = 'uniform mediump sampler2DArray roadMask; varying vec3 vSheet;\n' + s.fragmentShader.replace('#include <alphatest_fragment>', `
-      { float v = texture(roadMask, vec3(((vGw.xz - vSheet.xy) * ${R.k.toFixed(4)} + ${R.RIM.toFixed(1)}) / ${R.N.toFixed(1)}, floor(vSheet.z + .5))).r, w = clamp(fwidth(v), .003, .2) * .8, on = smoothstep(.5 - w, .5 + w, v);
-      diffuseColor.a = smoothstep(${edge.toFixed(4)} - w, ${edge.toFixed(4)} + w, v); if (diffuseColor.a < .01) discard;
-      vec3 stone = vec3(.5, .47, .41) * mix(.7, 1.05, gf(vGw.xz * 1.5)); diffuseColor.rgb = mix(mix(stone, vec3(.8, .84, .9), snow * .8), diffuseColor.rgb * mix(.72, 1., smoothstep(.5, .6, v)), on); }
+    before(s); onSheet(s, mask, curb); s.fragmentShader = STEP(R) + s.fragmentShader.replace('#include <alphatest_fragment>', `
+      { vec2 P = vGw.xz; float tall = kerbAt(P); vec2 o = kerbShift(P, tall); float v = roadAt(P), top = roadAt(P + o), mid = min(v, min(roadAt(P + o * .25), min(roadAt(P + o * .5), roadAt(P + o * .75))));
+      float w = clamp(fwidth(v), .003, .2) * .8, wt = clamp(fwidth(top), .003, .2) * .8, edge = mix(.5, ${edge.toFixed(4)}, smoothstep(.02, .3, tall));
+      float land = 1. - smoothstep(.5 - wt, .5 + wt, top), face = 1. - smoothstep(.5 - w, .5 + w, mid), old = mix(.72, 1.05, gf(P * 1.5));
+      vec3 white = vec3(.8, .84, .9), stone = mix(vec3(.47, .45, .4) * old, white, snow * .8), side = mix(vec3(.17, .162, .148) * old, white * .7, snow * .5);
+      vec3 gutter = vec3(.27, .262, .24) * mix(.75, 1.05, gf(P * 2.3)), tar = diffuseColor.rgb * mix(.74, 1., smoothstep(.62, .74, v)); float steep = length(vec2(roadAt(P + vec2(.7, 0.)), roadAt(P + vec2(0., .7))) - v) / .7, g = smoothstep(.02, .3, tall) * (1. - smoothstep(.578 - w, .578 + w, v)) * smoothstep(.13, .21, steep); // a strip of concrete along the kerb takes the rain water
+      tar = mix(tar, mix(gutter * mix(.62, 1., smoothstep(.5, .54, v)), white, snow * .6), g);
+      diffuseColor.rgb = mix(mix(tar, side, face), stone, land); diffuseColor.a = mix(1., smoothstep(edge - wt, edge + wt, top), land); if (diffuseColor.a < .01) discard; }
       #include <alphatest_fragment>`);
   };
-  const key = m.customProgramCacheKey(); m.customProgramCacheKey = () => key + 'shaped'; Object.assign(m, { blending: THREE.CustomBlending, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlpha }); return m; // still sorted with the solid things, so it stays under the cars
+  const key = m.customProgramCacheKey(); m.customProgramCacheKey = () => key + 'shaped' + R.S; return blend(m);
 }
 export function paving() {
   const lay = (g, tone) => { for (let x = 0; x < 8; x++) for (let y = 0; y < 8; y++) tone(g, x * 64, y * 64); };
   const c = canvas(512, 512, (g) => { g.fillStyle = '#77726a'; g.fillRect(0, 0, 512, 512); lay(g, (k, x, y) => { const v = 168 + rnd() * 26; k.fillStyle = `rgb(${v + 6},${v},${v - 10})`; k.fillRect(x + 1.5, y + 1.5, 61, 61); k.strokeStyle = 'rgba(80,74,66,.28)'; k.lineWidth = 2; for (let i = 1; i < 4; i++) { k.beginPath(); k.moveTo(x + i * 16, y + 3); k.lineTo(x + i * 16, y + 61); k.stroke(); } }); speckle(g, 512, 512, 16000, 0.14); for (let i = 0; i < 26; i++) { g.fillStyle = 'rgba(40,36,32,.28)'; g.beginPath(); g.arc(rnd() * 512, rnd() * 512, 1.5 + rnd() * 3, 0, 7); g.fill(); } });
   const h = canvas(512, 512, (g) => { g.fillStyle = '#333'; g.fillRect(0, 0, 512, 512); lay(g, (k, x, y) => { k.fillStyle = '#bbb'; k.fillRect(x + 2, y + 2, 60, 60); k.fillStyle = '#8a8a8a'; for (let i = 1; i < 4; i++) k.fillRect(x + i * 16 - 1, y + 3, 3, 58); }); speckle(g, 512, 512, 9000, 0.2); });
-  return grime(new THREE.MeshStandardMaterial({ map: texture(c), normalMap: normalFrom(h, 1.4), roughness: 0.88 }), { scale: 0.35, lo: 0.72, hi: 1.06 });
+  const m = grime(new THREE.MeshStandardMaterial({ color: 0xc6bbad, map: texture(c), normalMap: normalFrom(h, 1.4), roughness: 0.88 }), { scale: 0.35, lo: 0.7, hi: 1.08 }), before = m.onBeforeCompile; // older and newer stretches
+  m.onBeforeCompile = (s) => { before(s); s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', 'diffuseColor.rgb *= mix(mix(vec3(.74, .75, .78), vec3(1.05, 1., .94), smoothstep(.36, .62, gf(vGw.xz * .043))), vec3(1.), snow);\n#include <alphatest_fragment>'); }; m.customProgramCacheKey = () => 'paving'; return m;
+}
+export function setts() { // small dark stones, as laid on the islands
+  const row = (g, tone) => { for (let y = 0; y < 16; y++) for (let x = -1; x < 16; x++) tone(g, x * 32 + (y % 2) * 16, y * 32); };
+  const c = canvas(512, 512, (g) => { g.fillStyle = '#4d4842'; g.fillRect(0, 0, 512, 512); row(g, (k, x, y) => { const v = 104 + rnd() * 34; k.fillStyle = `rgb(${v + 14},${v + 2},${v - 8})`; for (const o of [0, 512]) { k.beginPath(); k.roundRect(x + 2 + o, y + 2, 28, 28, 5); k.fill(); } }); speckle(g, 512, 512, 14000, 0.16); }), h = canvas(512, 512, (g) => { g.fillStyle = '#222'; g.fillRect(0, 0, 512, 512); row(g, (k, x, y) => { k.fillStyle = '#aaa'; for (const o of [0, 512]) { k.beginPath(); k.roundRect(x + 3 + o, y + 3, 26, 26, 7); k.fill(); } }); });
+  return grime(new THREE.MeshStandardMaterial({ map: texture(c), normalMap: normalFrom(h, 1.8), roughness: 0.9 }), { scale: 0.4, lo: 0.72, hi: 1.08 });
+}
+export function shrub() { // a low round bush, green or in flower
+  const g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position, n = g.attributes.normal, V = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { V.fromBufferAttribute(p, i); const k = 1 + 0.3 * (Math.sin(V.x * 7.1 + V.y * 3.3) * Math.sin(V.z * 6.3 - V.y * 5.7)) + 0.09 * Math.sin(V.x * 19 + V.z * 23); p.setXYZ(i, V.x * k * 0.62, Math.max(0, 0.24 + V.y * k * 0.36), V.z * k * 0.62); V.set(V.x, V.y * 0.8 + 0.35, V.z).normalize(); n.setXYZ(i, V.x, V.y, V.z); }
+  const leafy = (dots) => grime(new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.5, map: texture(canvas(256, 256, (c) => { c.fillStyle = '#4a6130'; c.fillRect(0, 0, 256, 256); speckle(c, 256, 256, 9000, 0.5, 5, '10,24,8', '126,154,78'); for (const [q, n, r] of dots) for (let i = 0; i < n; i++) { c.fillStyle = q; c.beginPath(); c.arc(rnd() * 256, rnd() * 256, r * (0.6 + rnd() * 0.7), 0, 7); c.fill(); } })) }), { scale: 1.3, lo: 0.75, hi: 1.12 });
+  return { g, leaf: leafy([]), bloom: leafy([['#d9618f', 70, 6], ['#f3e6ea', 34, 5]]) };
 }
 export function lawn() {
   const c = canvas(512, 512, (g) => { g.fillStyle = '#75803f'; g.fillRect(0, 0, 512, 512); for (let i = 0; i < 26000; i++) { const x = rnd() * 512, y = rnd() * 512, l = 3 + rnd() * 7, t = rnd(); g.strokeStyle = t < 0.4 ? `rgba(50,66,24,${0.25 + rnd() * 0.3})` : t < 0.8 ? `rgba(136,150,72,${0.2 + rnd() * 0.3})` : `rgba(190,176,112,${rnd() * 0.35})`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 4, y - l); g.stroke(); } });
