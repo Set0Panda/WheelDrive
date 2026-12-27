@@ -12,7 +12,7 @@ that is how the game's right-handed world lies when seen from above.
 import json, math, sys, collections
 
 CITIES = {  # name, boxes (south, west, north, east), where a drive starts (lat, lon), where you leave for the motorway and come back (lat, lon)
-    'castellon': ('Castellón de la Plana', [(39.9775, -0.0500, 39.9945, -0.0265), (39.9675, -0.0270, 39.9875, 0.0040), (39.9600, 0.0030, 39.9865, 0.0290)], (39.9872, -0.0395), (39.9776, -0.0411)),
+    'castellon': ('Castellón de la Plana', [(39.9775, -0.0500, 39.9945, -0.0265), (39.9675, -0.0270, 39.9875, 0.0040), (39.9600, 0.0030, 39.9865, 0.0290), (39.9800, -0.1040, 39.9945, -0.0495)], (39.9872, -0.0395), (39.98010, -0.10349)),
     'borriana': ('Borriana', [(39.8810, -0.0960, 39.8970, -0.0730), (39.8615, -0.0860, 39.8815, -0.0535), (39.8810, -0.0735, 39.8865, -0.0535)], (39.8895, -0.0845), (39.88367, -0.09627)),
     'vallduixo': ("La Vall d'Uixó", [(39.8130, -0.2420, 39.8330, -0.2040)], (39.8235, -0.2290), (39.83266, -0.20393)),
     'sagunto': ('Sagunto', [(39.6690, -0.2860, 39.6870, -0.2560)], (39.6795, -0.2725), (39.68700, -0.26384)),
@@ -72,6 +72,7 @@ for wid, t, base, ns in ways:
         n = lanes or 2; b = num(t.get('lanes:backward')) or max(1, n // 2); f = num(t.get('lanes:forward')) or max(1, n - b)
     lim = num(t.get('maxspeed'))
     # Spain's general limits in towns: 20 on shared surfaces, 30 with one lane each way, 50 with more.
+    if not lim and c >= 6: lim = 60 if '_link' in t['highway'] else 90 if c == 6 else 100
     if not lim: lim = 20 if base == 'living_street' else 30 if f <= 1 and b <= 1 else 50
     cur = [ns[0]]
     for n in ns[1:]:
@@ -430,14 +431,19 @@ for title, kind, la, lo in EXTRA.get(cid, []) + ([] if places and places[0][1] =
 way = None
 if gate:
     g = P(*gate); deg = collections.Counter(n for e in edges for n in (e['n'][0], e['n'][-1]))
+    hub = next(iter(best)); to, fro = reach(hub, out), reach(hub, inn)  # a motorway slip road is no part of the round trip: it only leads out, or only in
     def door(leaving):
         l = []
         for i, e in enumerate(edges):
             for s, near, far in ((1, e['n'][0], e['n'][-1]), (-1, e['n'][-1], e['n'][0])):  # drawn direction leads out, or in
-                if deg[far] == 1 and near in best and not (e['one'] and s != (1 if leaving else -1)): l.append((dist(pos[far], g), i, s if leaving else -s))
+                if deg[far] == 1 and near in (to if leaving else fro) and not (e['one'] and s != (1 if leaving else -1)): l.append((dist(pos[far], g), i, s if leaving else -s))
         return min(l)
     o, n = door(True), door(False); way = [o[1], o[2], n[1], n[2]]; print('motorway road', edges[o[1]]['name'], round(o[0]), 'm from the point given, back in on', edges[n[1]]['name'], round(n[0]))
-isway = lambda i: way and i in (way[0], way[2])
+onway = set()
+if way:
+    a, b = edges[way[0]]['n'], edges[way[2]]['n']; back, ahead = reach(a[0] if way[1] > 0 else a[-1], inn), reach(b[-1] if way[3] > 0 else b[0], out)
+    onway = {way[0], way[2]} | {i for i, e in enumerate(edges) if e['one'] and (e['n'][0] in to and e['n'][-1] in back or e['n'][0] in ahead and e['n'][-1] in fro)}
+isway = lambda i: i in onway
 
 names = sorted({e['name'] for e in edges}); wid = {}
 bans = []

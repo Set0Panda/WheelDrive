@@ -120,7 +120,7 @@ Pick one under *Car* before a test or a free drive. All four are driving school 
 - **Hybrid saloon:** pulls away silently on its battery; the petrol engine starts by itself when you ask for more. No gear changes.
 - **Electric:** silent when stopped, then a hum and a rising motor whine. It slows down clearly when you lift off the throttle.
 
-**Satnav:** the list is grouped, with your last three places in that town first, and the line under each instruction shows roughly how far and how long is left. With the speed in mph, free drive shows miles and yards. It only plans legal routes. If you turn into a one-way street from the wrong end, it tells you to turn round instead of guiding you along it.
+**Satnav:** the instruction and the map are one panel at the top left, and a white arrow on the map marks the next turn. The list is grouped, with your last three places in that town first, and the line under each instruction shows roughly how far and how long is left. With the speed in mph, free drive shows miles and yards. It only plans legal routes. If you turn into a one-way street from the wrong end, it tells you to turn round instead of guiding you along it.
 
 **Sound** (Settings): *Overall volume* sets everything, including the voices. *Your car* (engine, tyres, indicators, crashes) and *Surroundings* (other cars, wind, rain) set the balance. Moving a slider plays a short sample. The examiner and the satnav can speak Spanish, Spanish and then English, English, or not at all (*Driving test* and *Free drive*); in *Exam* the examiner always speaks Spanish.
 
@@ -157,7 +157,7 @@ Cars, buildings, trees, lamp posts and signs are solid. Hits dent the car, push 
 
 Streets, one-way rules, traffic lights, crossings, building outlines and many street names come from [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, available under the [Open Database License](https://opendatacommons.org/licenses/odbl/). The files in `cities/` are derived from it and are under the same licence.
 
-Each map covers the middle of the town, about 2 km across, and the way to its motorway exit, not the whole province. Castellón's also runs 6 km down to the sea, and Borriana's takes in its port, the beach and El Grau de Borriana. Valencia's port is not included. Building fronts, signs and parked cars are invented, everything is flat, and roadworks or recent changes will be missing, so **do not use it to learn a real route by heart**. The driving test stays in the practice town, where the marking is checked.
+Each map covers the middle of the town, about 2 km across, and the way to its motorway exit, not the whole province. Castellón's also runs 6 km down to the sea and 5 km west to its real junction with the AP-7, and Borriana's takes in its port, the beach and El Grau de Borriana. Valencia's port is not included. Building fronts, signs and parked cars are invented, everything is flat, and roadworks or recent changes will be missing, so **do not use it to learn a real route by heart**. The driving test stays in the practice town, where the marking is checked.
 
 Many houses are missing from OpenStreetMap in El Grau, Borriana's port, La Vall d'Uixó and parts of the other towns. There, the streets are real but rows of houses are invented along them. The orange trees are invented too, and in very narrow old streets the fronts are set back a little so that a car fits.
 

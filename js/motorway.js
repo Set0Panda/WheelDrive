@@ -235,15 +235,16 @@ export class MotorwayGps extends Gps {
     const D = this.dest, w = this.town.where(car.x, car.z, car.psi); if (!D || w.edge !== D.edge || !w.edge) return null; const T = this.town, e = w.edge, P = [[car.x, car.z]], add = (s, lat) => { const p = T.point(e, 1, s, lat); P.push([p.x, p.z]); };
     for (let s = w.s + 30; s < Math.min(D.s, w.s + 1500); s += 30) add(s, 0); if (D.slip && D.s < w.s + 1500) for (let u = 0; u <= RAMP; u += 30) if (D.s + u > w.s) add(D.s + u, bend(u)); return P;
   }
+  mark() { const D = this.dest, d = this.left; if (!D?.slip || !(d > -20 && d < 1300)) return null; const p = this.town.point(D.edge, 1, D.s + 30, bend(30)); return { x: p.x, z: p.z, more: 1.6 }; }
   draw(g, car, cars, o) { super.draw(g, car, cars, { ...o, k: o.k * 0.36 }); }
   streets(g, car, at, k, dark) {
     const T = this.town, stroke = (P, w, c) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); for (const p of P) g.lineTo(...at(p[0], p[1])); g.stroke(); };
     for (const e of T.edges) { const q = T.locate(e, car.x, car.z); if (!q) continue; const main = [], a = Math.max(0, q.s - 900), b = Math.min(e.len, q.s + 1100); for (let s = a; s <= b; s += 25) { const p = T.point(e, 1, s, 0); main.push([p.x, p.z]); }
       for (const l of e.slips) if (l.s > a - RAMP && l.s < b) stroke(Array.from({ length: 10 }, (_, i) => { const u = i * 30, p = T.point(e, 1, clamp(l.kind === 'x' ? l.s + u : l.s - u, 0, e.len), bend(u)); return [p.x, p.z]; }), Math.max(4, 7 * k), dark ? '#51636f' : '#82919c'); stroke(main, Math.max(7, 12 * k), dark ? '#7c8f9b' : '#c9b26a'); }
   }
-  names(g, car, at, S) {
-    super.names(g, car, at, S); g.font = 'bold 24px Bahnschrift, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (const e of this.town.edges) { const q = this.town.locate(e, car.x, car.z); if (!q || Math.cos(car.psi - q.psi) < 0) continue; for (const l of e.slips) if (l.kind === 'x' && l.ref && Math.abs(l.s - q.s) < 1200) { const p = this.town.point(e, 1, l.s + 200, 75), [x, y] = at(p.x, p.z); if (x < 50 || x > S - 50 || y < 40 || y > S - 60) continue; const w = g.measureText(l.ref).width + 18; g.fillStyle = '#0b4ea2'; g.beginPath(); g.roundRect(x - w / 2, y - 17, w, 34, 5); g.fill(); g.fillStyle = '#fff'; g.fillText(l.ref, x, y + 1); } }
+  names(g, car, at, S, H = S) {
+    super.names(g, car, at, S, H); g.font = 'bold 24px Bahnschrift, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const e of this.town.edges) { const q = this.town.locate(e, car.x, car.z); if (!q || Math.cos(car.psi - q.psi) < 0) continue; for (const l of e.slips) if (l.kind === 'x' && l.ref && Math.abs(l.s - q.s) < 1200) { const p = this.town.point(e, 1, l.s + 200, 75), [x, y] = at(p.x, p.z); if (x < 50 || x > S - 50 || y < 40 || y > H - 60) continue; const w = g.measureText(l.ref).width + 18; g.fillStyle = '#0b4ea2'; g.beginPath(); g.roundRect(x - w / 2, y - 17, w, 34, 5); g.fill(); g.fillStyle = '#fff'; g.fillText(l.ref, x, y + 1); } }
     g.textBaseline = 'alphabetic';
   }
 }

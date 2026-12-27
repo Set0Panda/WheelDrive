@@ -58,6 +58,7 @@ export class Gps {
     if (this.route && p && !known && w.s < mouth && !(bad && p.wrong && p.edge === e)) return null;
     return (this.planned = bad ? { edge: e, sense: -w.sense, s: e.len - w.s, rem: w.s, wrong: true } : { edge: e, sense: w.sense, s: w.s, rem: w.rem });
   }
+  lost() { this.next = { icon: 'back', es: 'No hay ruta desde esta calle. Dé la vuelta cuando pueda.', en: 'No way there from this street. Turn round when it is safe', d: null }; }
   wrongWay(e) {
     if (this.warned !== e) { this.warned = e; this.onSay('Dirección prohibida. Dé la vuelta cuando pueda.', 'Wrong way on a one-way street. Turn round when it is safe.'); }
     this.next = { icon: 'back', es: 'Dirección prohibida. Dé la vuelta.', en: 'One-way street, wrong direction. Turn round when it is safe', d: null };
@@ -67,7 +68,7 @@ export class Gps {
     if (!this.dest) { this.next = null; return; }
     if (!w.edge) return; // mid-junction: keep showing what was planned
     if (!(w = this.start(w))) return;
-    const r = this.route = this.plan(w); if (!r) { this.next = null; return; }
+    const r = this.route = this.plan(w); if (!r) { this.lost(); return; }
     this.left = r.cost; if (w.wrong) { this.wrongWay(w.edge); return; } this.warned = null;
     if (this.fresh) { this.fresh = false; this.onSay(`Vamos a ${this.dest.es}.`, this.going); }
     if (w.edge === this.dest.edge && r.cost < 9 && !r.steps.length) { this.onSay('Ha llegado a su destino.', 'You have arrived.'); this.next = { icon: 'pin', es: 'Ha llegado a su destino.', en: `You have arrived: ${this.dest.en}.`, d: 0 }; this.pause = 5; this.route = null; return; }
@@ -87,35 +88,46 @@ export class Gps {
     const pts = [[car.x, car.z]]; for (const s of this.route.steps) pts.push([s.node.x, s.node.z]); pts.push([this.dest.x, this.dest.z]); return pts;
   }
 
+  // Where the next instruction happens, for the arrow on the map: the spot, and how much of the way out to show.
+  mark() { const s = this.next?.step; return s && !this.fixed ? { x: s.node.x, z: s.node.z, more: this.next.icon === 'ring' ? 2 : 1 } : null; }
+  arrow(g, L, at, k, dark) {
+    const M = this.mark(); if (!M || !L || L.length < 2) return; let best = 1e9, b = null, run = 0; const cum = [0];
+    for (let i = 1; i < L.length; i++) { const [a, c] = [L[i - 1], L[i]], dx = c[0] - a[0], dz = c[1] - a[1], l = Math.hypot(dx, dz) || 1e-6, f = Math.max(0, Math.min(1, ((M.x - a[0]) * dx + (M.z - a[1]) * dz) / l / l)), d = Math.hypot(a[0] + dx * f - M.x, a[1] + dz * f - M.z); if (d < best) { best = d; b = run + f * l; } cum.push(run += l); }
+    if (best > 60) return; const R = (dark ? 24 : 46) / k, from = Math.max(0, b - R), to = Math.min(run, b + R * M.more), P = [], spot = (s) => { let i = 1; while (i < L.length - 1 && cum[i] < s) i++; const f = (s - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1]); return at(L[i - 1][0] + (L[i][0] - L[i - 1][0]) * f, L[i - 1][1] + (L[i][1] - L[i - 1][1]) * f); };
+    if (to - from < 4) return; P.push(spot(from)); L.forEach((p, i) => { if (cum[i] > from && cum[i] < to) P.push(at(...p)); }); P.push(spot(to));
+    const e = P.at(-1), o = spot(Math.max(from, to - 9 / k)), a = Math.atan2(e[1] - o[1], e[0] - o[0]), w = dark ? 4 : 7, h = dark ? 11 : 21; g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = w; g.beginPath(); P.forEach((p) => g.lineTo(...p)); g.stroke();
+    g.beginPath(); g.moveTo(e[0] + Math.cos(a) * h, e[1] + Math.sin(a) * h); g.lineTo(e[0] + Math.cos(a + 2.2) * h * 0.8, e[1] + Math.sin(a + 2.2) * h * 0.8); g.lineTo(e[0] + Math.cos(a - 2.2) * h * 0.8, e[1] + Math.sin(a - 2.2) * h * 0.8); g.closePath(); g.fill();
+  }
+
   // Heading-up map with the car at (mx, my); k = pixels per metre.
-  draw(g, car, cars, { mx, my, k, dark = false, pin = this.dest, names = false }) {
+  draw(g, car, cars, { mx, my, k, dark = false, pin = this.dest, names = false, h = mx * 2 }) {
     const T = this.town, sn = Math.sin(car.psi), cs = Math.cos(car.psi), at = (x, z) => { const dx = x - car.x, dz = z - car.z; return [mx + (dz * sn - dx * cs) * k, my - (dx * sn + dz * cs) * k]; };
     g.save(); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = dark ? '#51636f' : '#8f9da8';
     this.streets(g, car, at, k, dark);
     const L = this.line(car); if (L) { g.beginPath(); L.forEach((p) => g.lineTo(...at(...p))); if (!dark) { g.strokeStyle = '#0c3f86'; g.lineWidth = 19; g.stroke(); } g.strokeStyle = dark ? '#2f8dff' : '#3f9bff'; g.lineWidth = dark ? Math.max(6, 6 * k) : 13; g.stroke(); }
     g.fillStyle = dark ? '#7f98a8' : '#1a2227'; if (!T.real) for (const e of T.edges) if (e.oneway) for (const f of [0.35, 0.68]) { const [dx, dz] = DIR[e.axis], x = e.a.x + dx * e.len * f, z = e.a.z + dz * e.len * f, a = at(x + dx * 7, z + dz * 7), b = at(x - dx * 4 + dz * 4, z - dz * 4 + dx * 4), c = at(x - dx * 4 - dz * 4, z - dz * 4 - dx * 4); g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.lineTo(...c); g.fill(); }
     g.fillStyle = dark ? '#c9d3d8' : '#dfe6ea'; for (const o of cars) { g.beginPath(); g.arc(...at(o.x, o.z), dark ? 5 : 7, 0, 7); g.fill(); }
-    if (names) this.names(g, car, at, mx * 2);
-    if (pin) { let [x, y] = at(pin.x, pin.z); if (!dark) { const S = mx * 2, dx = x - mx, dy = y - my, f = Math.min(1, (mx - 28) / Math.abs(dx || 1), (dy < 0 ? my - 48 : S - my - 40) / Math.abs(dy || 1)); x = mx + dx * f; y = my + dy * f; } g.fillStyle = '#e5322d'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(x, y - 16, 10, Math.PI * 0.85, Math.PI * 2.15); g.lineTo(x, y); g.closePath(); g.fill(); g.stroke(); }
+    if (names) this.names(g, car, at, mx * 2, h); if (L) this.arrow(g, L, at, k, dark);
+    if (pin) { let [x, y] = at(pin.x, pin.z); if (!dark) { const S = mx * 2, dx = x - mx, dy = y - my, f = Math.min(1, (mx - 28) / Math.abs(dx || 1), (dy < 0 ? my - 48 : h - my - 40) / Math.abs(dy || 1)); x = mx + dx * f; y = my + dy * f; } g.fillStyle = '#e5322d'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(x, y - 16, 10, Math.PI * 0.85, Math.PI * 2.15); g.lineTo(x, y); g.closePath(); g.fill(); g.stroke(); }
     const z = dark ? 1 : 1.75; g.fillStyle = dark ? '#d4541a' : '#f4c81d'; g.strokeStyle = dark ? '#fff' : '#14171a'; g.lineWidth = dark ? 3 : 5; g.beginPath(); g.moveTo(mx, my - 15 * z); g.lineTo(mx + 11 * z, my + 11 * z); g.lineTo(mx, my + 5 * z); g.lineTo(mx - 11 * z, my + 11 * z); g.closePath(); g.fill(); g.stroke();
     g.restore();
   }
 
   // Names of the main streets in view, written along them, and an N on the edge that faces north.
-  names(g, car, at, S) {
+  names(g, car, at, S, H = S) {
     const best = new Map(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     for (const e of this.town.edges) {
       const name = this.street(e); if (!name || e.len < 30) continue; const P = e.pts, a = P ? P[0] : [e.a.x, e.a.z], b = P ? P.at(-1) : [e.b.x, e.b.z], mid = P ? P[P.length >> 1] : null, x = P && P.length > 2 ? mid[0] : (a[0] + b[0]) / 2, z = P && P.length > 2 ? mid[1] : (a[1] + b[1]) / 2;
-      if (Math.abs(x - car.x) > 260 || Math.abs(z - car.z) > 260 || (best.get(name)?.len || 0) >= e.len) continue; const p = at(x, z); if (p[0] < 70 || p[0] > S - 70 || p[1] < 40 || p[1] > S - 50) continue;
+      if (Math.abs(x - car.x) > 260 || Math.abs(z - car.z) > 260 || (best.get(name)?.len || 0) >= e.len) continue; const p = at(x, z); if (p[0] < 70 || p[0] > S - 70 || p[1] < 40 || p[1] > H - 50) continue;
       const p0 = at(...a), p1 = at(...b); best.set(name, { name, len: e.len, p, a: Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) });
     }
     const put = []; let n = 0; g.font = 'bold 27px Bahnschrift, sans-serif';
     for (const q of [...best.values()].sort((a, b) => b.len - a.len)) {
       const t = short(q.name), w = g.measureText(t).width / 2; let a = q.a; if (a > Math.PI / 2) a -= Math.PI; else if (a < -Math.PI / 2) a += Math.PI; const c = Math.cos(a), s = Math.sin(a), dots = []; for (let i = -2; i <= 2; i++) dots.push([q.p[0] + c * w * i / 2, q.p[1] + s * w * i / 2]);
-      if (n > 6 || dots.some(([x, y]) => x < 8 || x > S - 8 || y < 14 || y > S - 34 || Math.hypot(x - S / 2, y - S * 0.64) < 46 || put.some((o) => Math.hypot(o[0] - x, o[1] - y) < 34 + w / 4))) continue; n++; put.push(...dots);
+      if (n > 6 || dots.some(([x, y]) => x < 8 || x > S - 8 || y < 14 || y > H - 34 || Math.hypot(x - S / 2, y - H * 0.64) < 46 || put.some((o) => Math.hypot(o[0] - x, o[1] - y) < 34 + w / 4))) continue; n++; put.push(...dots);
       g.save(); g.translate(...q.p); g.rotate(a); g.strokeStyle = '#12181c'; g.lineWidth = 6; g.strokeText(t, 0, 0); g.fillStyle = '#fff'; g.fillText(t, 0, 0); g.restore();
     }
-    const [nx, ny] = at(car.x, car.z + 100), [cx, cy] = at(car.x, car.z), f = Math.min((S / 2 - 26) / Math.abs(nx - cx || 1), (ny < cy ? cy - 26 : S - cy - 44) / Math.abs(ny - cy || 1)), x = cx + (nx - cx) * f, y = cy + (ny - cy) * f;
+    const [nx, ny] = at(car.x, car.z + 100), [cx, cy] = at(car.x, car.z), f = Math.min((S / 2 - 26) / Math.abs(nx - cx || 1), (ny < cy ? cy - 26 : H - cy - 44) / Math.abs(ny - cy || 1)), x = cx + (nx - cx) * f, y = cy + (ny - cy) * f;
     g.beginPath(); g.arc(x, y, 17, 0, 7); g.fillStyle = '#f4f2ec'; g.fill(); g.fillStyle = '#c1121f'; g.fillText('N', x, y + 1); g.textBaseline = 'alphabetic';
   }
 
@@ -133,7 +145,7 @@ export class Gps {
     if (next) {
       g.save(); g.translate(362, 16); g.scale(1.75, 1.75); g.strokeStyle = '#fff'; g.lineWidth = 7; g.stroke(new Path2D(ICON[next.icon] || ICON.up)); g.restore();
       if (next.d != null) text(next.d < 15 && next.icon !== 'pin' ? 'now' : next.d ? near(next.d) : 'arrived', 346, 162, 42);
-      if (this.dest) { text(this.dest.en, 346, 200, 24, '#9fb0ba'); text(near(this.left), 346, 232, 24, '#9fb0ba'); }
+      if (this.dest) { text(this.dest.en.replace(/, by motorway.*/, ''), 346, 200, 24, '#9fb0ba'); text(near(this.left), 346, 232, 24, '#9fb0ba'); }
     } else { text(new Date().toTimeString().slice(0, 5), 346, 60, 44); text('Radio', 346, 118, 24, '#9fb0ba'); text('98.4 FM', 346, 148, 28); }
   }
 }

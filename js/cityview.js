@@ -85,7 +85,7 @@ export class CityView extends TownView {
     for (const [k, t] of tiles) { const [i, j] = k.split(',').map(Number), g = new THREE.Group(); t.forEach((q, n) => { if (!q.i.length) return; const o = q.mesh([this.mats.flat, this.mats.shop, roof][n]); o.castShadow = true; g.add(o); }); this.group.add(g); this.tiles.push([(i + 0.5) * TILE, (j + 0.5) * TILE, g]); }
   }
 
-  sign(kind, e, sense, s, lat, h, size) { for (const k of [0, 0.5, 1, 2, 3]) { const p = this.town.point(e, sense, s, lat + Math.sign(lat) * k); if (!this.town.isRoad(p.x, p.z) && this.town.clear(p.x, p.z, 1.45)) { super.sign(kind, e, sense, s, lat + Math.sign(lat) * k, h, size); return; } } } // left out where it would stand in a lane
+  stands(x, z) { return !this.town.isRoad(x, z) && this.town.clear(x, z, 1.45); } // a sign is left out where it would stand in a lane
 
   // Small things are only drawn close to the player: `list` is all of them, `cap` how many fit.
   some(list, r, cap, parts, shadow = true, live = null) {
@@ -106,6 +106,11 @@ export class CityView extends TownView {
       }
       if (e.ring && e.a.ends.length > 2) this.sign('round', e, 1, 1, -e.wl - 0.8, 1.5, 0.8);
     }
+    /* first the traffic lights, then the signs around them, then street lamps and trees where there is room left */
+    for (let i = heads.length - 1; i > 0; i--) if (heads.some((o, j) => j < i && o.q === heads[i].q && Math.hypot(o.x - heads[i].x, o.z - heads[i].z) < 1)) heads.splice(i, 1);
+    this.hangSigns(heads.map((q) => [q.x, q.z]), [0, 0.5, 1, 2, 3]);
+    const taken = new Set(), spot = (x, z) => Math.floor(x) * 16384 + Math.floor(z); for (const [x, z] of [...this.poles, ...heads.map((q) => [q.x, q.z])]) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) taken.add(spot(x + a, z + b)); const open = ([x, z]) => !taken.has(spot(x, z));
+    const lit = posts.filter(open); posts.length = 0; posts.push(...lit); T.trees = T.trees.filter(open);
     const put = (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q.x, q.y || 0, q.z), Q.setFromAxisAngle(UP, q.a || 0), C.set(q.w || 1, q.h || 1, q.d || q.w || 1))), wide = (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q.x, q.y, q.z), Q.setFromAxisAngle(UP, q.a), C.set(q.w, 1, 1)));
     for (const k in this.signs) {
       const map = tex(256, 256, (g) => { g.textAlign = 'center'; SIGN[k](g); }), rear = tex(256, 256, (g) => { g.textAlign = 'center'; SIGN[k](g); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#8d9296'; g.fillRect(0, 0, 256, 256); }), face = new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, roughness: 0.5, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.18 }); this.mats.signs.push(face);

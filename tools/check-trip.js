@@ -25,3 +25,9 @@ window.fromStep = async (id, k, ms) => {
   G.go = () => {}; try { r = cityDrive([Object.keys(W.town.places).find((q) => q.startsWith('to_'))], 900); } catch (e) { r = e.message; } G.go = go; sim.tick = tk; sim.rest();
   return JSON.stringify([id, `${k}/${S.length}`, r, `${Math.round(n / 60)} s`, `${Math.round(G.left)} m left`, [c.x | 0, c.z | 0], c.w?.edge?.name, [...ev]]);
 };
+// From how many streets does the satnav find the motorway, and from where you come back in, the town hall?  await wayOut('castellon')
+window.wayOut = async (id) => {
+  await openPlace(id); const T = W.town, G = W.gps, o = { id, streets: 0, lost: [], longest: 0, big: 0 }; G.go('to_valencia' in T.places ? 'to_valencia' : 'to_castellon', c); o.way = [G.dest.edge.name, G.dest.edge.c, G.dest.edge.limit];
+  T.edges.filter((e) => e.ok && e !== T.way.into && e !== T.way.edge).forEach((e, i) => { if (i % 6 || e.c > 6 && e.oneway) return; for (const s of e.oneway ? [1] : [1, -1]) { o.streets++; const r = G.plan({ edge: e, sense: s, s: 1, rem: e.len }); if (!r) o.lost.push([e.name, e.a.x | 0, e.a.z | 0]); else o.longest = Math.max(o.longest, r.cost | 0); } });
+  const n = T.entry, w = T.where(n.x, n.z, n.psi); o.entry = [w.edge?.name, w.sense, T.isRoad(n.x, n.z)]; G.go(T.way.mid, c); const r = w.edge && G.plan({ edge: w.edge, sense: w.sense, s: w.s, rem: w.rem }); o.back = r ? Math.round(r.cost) : 'NO ROUTE'; o.lost = [o.lost.length, ...o.lost.slice(0, 5)]; o.other = T.way.more.map((e) => e.name); return JSON.stringify(o);
+};

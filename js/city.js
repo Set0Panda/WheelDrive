@@ -24,7 +24,7 @@ export class City {
     this.edges = d.edges.map(([a, b, name, c, one, f, back, limit, ring, ok, lw, pr, pl, left, right, line], i) => {
       const p = pts(line), cum = [0]; for (let k = 1; k < p.length; k++) cum.push(cum[k - 1] + Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]));
       const n = f + back, half = n * lw / 100 / 2;
-      return { id: i, i, a: this.nodes[a], b: this.nodes[b], name: d.names[name], c, oneway: one ? 1 : 0, f, back, lanes: f, limit, ring: !!ring, rural: c > 5, ok: !!ok, lw: lw / 100, half, park: [!!pr, !!pl], wr: half + (pr ? 2.15 : 0), wl: half + (pl ? 2.15 : 0), room: [m(right), m(left)], pts: p, cum, len: cum.at(-1), stops: { 1: [], '-1': [] }, zebras: [],
+      return { id: i, i, a: this.nodes[a], b: this.nodes[b], name: d.names[name] || (c > 6 ? 'Enlace de autopista' : ''), c, oneway: one ? 1 : 0, f, back, lanes: f, limit, ring: !!ring, rural: c > 5, ok: !!ok, lw: lw / 100, half, park: [!!pr, !!pl], wr: half + (pr ? 2.15 : 0), wl: half + (pl ? 2.15 : 0), room: [m(right), m(left)], pts: p, cum, len: cum.at(-1), stops: { 1: [], '-1': [] }, zebras: [],
         x0: Math.min(...p.map((q) => q[0])), x1: Math.max(...p.map((q) => q[0])), z0: Math.min(...p.map((q) => q[1])), z1: Math.max(...p.map((q) => q[1])) };
     });
     for (const e of this.edges) { e.hw = Math.max(e.wr, e.wl); e.a.out.push([e, 1]); if (!e.oneway) e.b.out.push([e, -1]); e.a.ends.push([e, 1]); e.b.ends.push([e, -1]); }
@@ -52,15 +52,15 @@ export class City {
     }
     this.houses = d.builds.map(([lv, l]) => ({ lv, p: pts(l) })); this.green = d.green.map(pts); this.water = d.water.map(pts); this.walk = d.walk.map(pts); this.trees = pts(d.trees).filter(([x, z]) => !this.isRoad(x, z, 0.6));
     this.places = Object.fromEntries(d.places.map(([name, kind, e, s], i) => [`p${i}`, [spelled(name), tidy(/^(El Grau|Borriana|Town centre)/.test(kind) ? kind : `${kind}: ${name}`), this.edges[e], m(s)]]).filter(([, p]) => p[1]));
-    if (d.gate) { // the street that leaves the map for the motorway, the one you come back in on, and everywhere it leads
+    if (d.gate) { /* the other carriageway of the same motorway leads out too */ // the street that leaves the map for the motorway, the one you come back in on, and everywhere it leads
       const [out, os, into, is] = d.gate, e = this.edges[out], far = farEnd(d.id), at = os > 0 ? e.len - 11 : 11, km = this.kms = ROADS[d.id], short = (o) => TOWNS[o].short || TOWNS[o].name;
-      this.way = { edge: e, sense: os, into: this.edges[into], is, mid: Object.keys(this.places).find((k) => /^Town/.test(this.places[k][1])) || Object.keys(this.places)[0] };
+      this.way = { edge: e, sense: os, into: this.edges[into], is, more: this.edges.filter((o) => o.c > 6 && o.oneway && o !== e && o.name === e.name && o.name && !o.b.ends.some(([q]) => q !== o)), mid: Object.keys(this.places).find((k) => /^Town/.test(this.places[k][1])) || Object.keys(this.places)[0] };
       this.places = { ...this.places, ...Object.fromEntries(others(d.id).map((o) => [`to_${o}`, [`${short(o)} por la autopista`, `${TOWNS[o].name}, by motorway (${Math.abs(ROADS[o] - km)} km)`, e, at]])), round: [`${short(far)} por la autopista`, `${TOWNS[far].name} and back, by motorway (${2 * Math.abs(ROADS[far] - km)} km)`, e, at] };
     }
     this.driven(); this.trees = this.trees.filter(([x, z]) => this.clear(x, z, 1.4)); this.placeParked(); this.start = this.findStart(d.start.map(m));
   }
 
-  over(w) { const G = this.way; return !!G && w?.edge === G.edge && w.sense === G.sense && w.rem < 13 ? { out: this.id } : null; } // left the city by the street to the motorway
+  over(w) { const G = this.way; return !!G && (w?.edge === G.edge && w.sense === G.sense || G.more.includes(w?.edge) && w.sense === w.edge.oneway) && w.rem < 13 ? { out: this.id } : null; } // left the city by the street to the motorway
   get entry() { const G = this.way; return this.point(G.into, G.is, 12, this.laneLat(G.into, 0)); }
 
   // ---- geometry along a street
@@ -274,7 +274,7 @@ export class CityGps extends Gps {
     if (this.pause > 0) { super.update(dt, car, w); return; } if (!this.dest) { this.next = null; return; } if (!w.edge) return;
     if (!(w = this.start(w))) return;
     const T = this.town, key = `${w.edge.i},${w.sense},${this.dest.id}`; if (this.at !== key || this.dest.edge === w.edge) { const old = this.route; this.at = key; this.route = this.plan(w); if (this.route) { this.route.s = w.s; this.route.total = this.route.cost; } else this.route = old; }
-    const r = this.route; if (!r) { this.next = null; return; } this.left = Math.max(0, r.total - (w.s - r.s)); if (w.wrong) { this.wrongWay(w.edge); return; } this.warned = null;
+    const r = this.route; if (!r) { this.lost(); return; } this.left = Math.max(0, r.total - (w.s - r.s)); if (w.wrong) { this.wrongWay(w.edge); return; } this.warned = null;
     if (this.fresh) { this.fresh = false; this.onSay(`Vamos a ${this.dest.es}.`, this.going); }
     if (w.edge === this.dest.edge && !r.steps.length && this.left < 10 && !isTrip(this.dest.id)) { /* the motorway is not an arrival: the trip goes on */ this.onSay('Ha llegado a su destino.', 'You have arrived.'); this.next = { icon: 'pin', es: 'Ha llegado a su destino.', en: `You have arrived: ${this.dest.es}.`, d: 0 }; this.pause = 5; this.route = null; return; }
     // Every street at a junction, no-entry ones too, as the driver sees them: a fork needs a word even when it hardly bends.
@@ -286,7 +286,7 @@ export class CityGps extends Gps {
       else if (!s.from.ring && Math.abs(s.rel) > 0.6 && (arms.length > 1 || s.node.ends.length > 2) || !s.from.ring && Math.abs(s.rel) <= 0.6 && fork(s)) { step = s; outs = 0; break; }
       d += s.edge.len; }
     if (w.edge.ring && r.steps.length) { const s = r.steps.find((q) => !q.edge.ring); if (s) { this.next = { icon: 'ring', es: 'Siga por la glorieta.', en: `Leave at ${s.edge.name || 'your exit'}`, d: 0 }; return; } }
-    if (!step) { this.next = { icon: 'up', es: 'Siga recto hasta su destino.', en: `Straight on to ${this.dest.es}, ${near(this.left)}`, d: this.left }; return; }
+    if (!step) { this.next = { icon: 'up', es: isTrip(this.dest.id) ? 'Siga recto hasta la autopista.' : 'Siga recto hasta su destino.', en: `Straight on to ${isTrip(this.dest.id) ? 'the motorway' : this.dest.es}, ${near(this.left)}`, d: this.left }; return; }
     const ORD = [['primera', 'first'], ['segunda', 'second'], ['tercera', 'third'], ['cuarta', 'fourth'], ['quinta', 'fifth'], ['sexta', 'sixth']], k = ORD[Math.min(outs, 6) - 1], into = (outs ? step.out : step.edge)?.name, cap = (t) => t[0].toUpperCase() + t.slice(1);
     // Two streets on the same side: say which one.
     const turn = (s) => { const l = s.rel > 0, o = seen(s).filter((a) => a * s.rel > 0 && Math.abs(a) > 0.35 && Math.abs(a) < 2.7), least = o.length && o.every((a) => Math.abs(a) > Math.abs(s.rel)), most = o.length && o.every((a) => Math.abs(a) < Math.abs(s.rel)); return [`gire ${least ? 'ligeramente ' : most ? 'del todo ' : ''}a la ${l ? 'izquierda' : 'derecha'}`, `turn ${least ? 'slightly ' : most ? 'sharp ' : ''}${l ? 'left' : 'right'}`, least ? (l ? 'keepLeft' : 'keepRight') : l ? 'left' : 'right']; };

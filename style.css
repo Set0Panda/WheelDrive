@@ -79,6 +79,10 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 3px; padding:
 .peds .t { background: var(--green); } .peds .b { background: var(--red); } .peds .c { background: #6fa8dc; }
 #exam { display: flex; align-items: center; gap: 16px; padding: 14px 26px 14px 18px; background: var(--sign); box-shadow: inset 0 0 0 3px var(--sign), inset 0 0 0 5px #fff; border-radius: 6px; max-width: 100%; }
 #exam b { display: block; font-size: 23px; line-height: 1.2; } #exam span { color: #e3edf9; } #exam small { display: block; margin-top: 3px; font-size: 16px; color: #e3edf9; } #exam small:empty { display: none; }
+/* The satnav's instruction is the top of the map, in one panel with it. */
+#exam.nav { align-items: flex-start; gap: 10px; width: var(--map); min-height: 116px; padding: 10px 12px; margin-bottom: -8px; border-radius: 6px 6px 0 0; box-shadow: 0 0 0 2px #0e1214; } #exam.nav[hidden] { display: none; } #exam.nav + #mapBox { border-radius: 0 0 6px 6px; height: calc(var(--map) * 0.7); } #exam.nav[hidden] + #mapBox { border-radius: 6px; height: var(--map); }
+#exam.nav > div:last-child { display: flex; flex-direction: column; min-width: 0; flex: 1; } #exam.nav #xIcon { width: 44px; height: 48px; } #exam.nav #xDist { font-size: 26px; line-height: 1.1; } #exam.nav #xEn { font-size: 17px; font-weight: 700; line-height: 1.2; color: #fff; } #exam.nav #xEs { order: 1; margin-top: 2px; font-size: 14px; font-weight: 400; color: #e3edf9; } #exam.nav #xLeft { order: 2; font-size: 14px; margin-top: 2px; }
+#exam #xDist:empty { display: none; } .bigtext #exam.nav { zoom: 1.25; width: calc(var(--map) / 1.25); margin-bottom: -6.4px; }
 #xIcon { width: 54px; height: 54px; flex: none; } #xIcon:empty { display: none; } #xIcon svg { width: 100%; height: 100%; display: block; }
 #xHint { padding: 7px 18px; background: #14171ad9; border-radius: 4px; font-size: 21px; font-weight: 700; text-align: center; max-width: 100%; } #xHint:empty { display: none; }
 #prnd { display: flex; gap: 14px; margin-top: 6px; font-size: 19px; font-weight: 700; } #prnd i { font-style: normal; opacity: 0.35; } #prnd i.on { opacity: 1; }

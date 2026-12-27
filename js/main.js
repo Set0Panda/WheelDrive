@@ -17,7 +17,7 @@ import { Motorway, MotorwayCrash, MotorwayFree, MotorwayGps, MotorwayTraffic, SI
 import { MotorwayView } from './motorwayview.js';
 import { Exam, FAULTS, LESSONS, lessonFor, verdict } from './exam.js';
 import { GRIP, needs, settle } from './weather.js';
-import { Gps, ICON, PLACES, units } from './gps.js';
+import { Gps, ICON, PLACES, near as metres, units } from './gps.js';
 import { Crash } from './crash.js';
 import { SPECS } from './specs.js';
 import { Basics, STEPS } from './basics.js';
@@ -215,6 +215,7 @@ const stalk = () => input.pad && gears() === 'auto' && S.paddles !== 'gears';
 const foot = () => (input.pad ? gamepad() ? `the brake (${buttonName(input.pad, 6)})` : 'the brake' : 'the down arrow to brake'), gas = () => (input.pad ? gamepad() ? `the throttle (${buttonName(input.pad, 7)})` : 'the throttle' : 'the up arrow');
 const leaveP = () => `You are in P. Hold ${foot()}, then ${/paddle/.test(button('shiftUp')) ? 'pull the' : 'press'} ${button('shiftUp')} for D.`;
 function showHud() {
+  { const nav = game === 'free' && !basics, x = $('exam'); if (nav !== x.classList.contains('nav')) { x.classList.toggle('nav', nav); if (nav) $('corner').prepend(x); else $('where').after(x); } $('xDist').textContent = ''; shownNav = ''; }
   const t = game === 'test'; units.mph = !t && S.units === 'mph'; $('xLeft').textContent = $('xIcon').className = ''; showStep.now = null;
   $('osm').hidden = here === 'town'; $('mapBox').hidden = t && (exam.exam || !S.test.map); $('where').hidden = $('xBar').hidden = false; street = null; $('hud').classList.toggle('testing', t); $('exam').hidden = !t && !(game === 'free' && gps.next); $('xHint').hidden = !t; $('xTime').hidden = $('xCount').hidden = !t; $('xLimit').hidden = false; $('xHint').textContent = ''; $('prnd').hidden = !inTown() || gears() !== 'auto'; $('xFault').hidden = true;
 }
@@ -480,7 +481,7 @@ function arrived(id) {
 }
 let shownNav = '';
 function banner(n) { // the satnav's next instruction, in the examiner's place
-  $('exam').hidden = !n; const togo = gps.togo(); if ($('xLeft').textContent !== togo) $('xLeft').textContent = togo; if (!n) { shownNav = ''; return; } $('xEn').textContent = n.en; if (shownNav === n.es) return; shownNav = n.es; $('xEs').textContent = n.es;
+  $('exam').hidden = !n; const togo = gps.togo(); if ($('xLeft').textContent !== togo) $('xLeft').textContent = togo; if (!n) { shownNav = ''; return; } { const d = n.d > 14 && n.icon !== 'pin' ? metres(n.d) : '', cut = d ? n.en.replace(/^In [^,]+, (.)/, (_, c) => c.toUpperCase()).replace(new RegExp(`(, | for )${d.replace(/\./g, '\\.')}(?=$|,)`), '') : n.en; if ($('xDist').textContent !== d) $('xDist').textContent = d; if ($('xEn').textContent !== cut) $('xEn').textContent = cut; } if (shownNav === n.es) return; shownNav = n.es; $('xEs').textContent = n.es;
   $('xIcon').innerHTML = `<svg viewBox="0 0 54 60"><path d="${ICON[n.icon]}" fill="none" stroke="#fff" stroke-width="7"/></svg>`;
 }
 function heavy(hit) { // is this one bad enough to stop for?
@@ -705,7 +706,7 @@ function hud(st) {
       if (pin) { gps.fixed = [[car.x, car.z], [pin.x, pin.z]]; next = { icon: 'park' }; }
       else if (p && exam.phase === 'drive') { const o = p.node.arms[p.outDir], e = town.point(o, p.outDir < 2 ? 1 : -1, Math.min(o.len, 70), 0), before = w.edge && w.dest === p.node; gps.fixed = [[car.x, car.z], ...(before || w.node === p.node ? [[p.node.x, p.node.z]] : []), [e.x, e.z]]; if (p.said) next = { icon: p.node.type === 'round' ? 'ring' : ['up', 'right', 'up', 'left'][p.rel], d: before ? Math.max(0, w.rem) : 0 }; }
     } else gps.fixed = null;
-    if (!$('mapBox').hidden && (mapT ^= 1)) { map.fillStyle = '#1a2227'; map.fillRect(0, 0, 640, 640); gps.draw(map, car, traffic.movers, { mx: 320, my: 410, k: 2.1, pin, names: true }); }
+    if (!$('mapBox').hidden && (mapT ^= 1)) { const h = !lesson && !$('exam').hidden && !basics ? 448 : 640; if (map.canvas.height !== h) map.canvas.height = h; map.fillStyle = '#1a2227'; map.fillRect(0, 0, 640, h); gps.draw(map, car, traffic.movers, { mx: 320, h, my: h * 0.64, k: 2.1, pin, names: true }); }
     // The name of the street, once you have been on it for a moment: short links between streets would make it flicker.
     const name = w.edge ? gps.street(w.edge) : ''; if (!name || name === street) nameT = 0; else if (street == null || (nameT += 1) > 25) { street = name; nameT = 0; $('wStreet').textContent = name; $('wTown').textContent = district(here, car.x, car.z) || CITIES[here] || 'Villar del Toro'; }
     if (world.mode === 1 && (navT -= 1) <= 0) { navT = 8; gps.screen(world.nav.image.getContext('2d'), car, traffic.movers, w, { next, pin }); world.nav.needsUpdate = true; }

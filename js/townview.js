@@ -230,7 +230,28 @@ export class TownView {
     inst(new THREE.PlaneGeometry(2.4, 1.15).rotateX(-Math.PI / 2 + 0.42).translate(0, 0, 0.52), new THREE.MeshStandardMaterial({ map: cloth, side: THREE.DoubleSide, roughness: 0.95 }), awn, () => tint.set([0x9c3b32, 0x2f6a4d, 0x355a86, 0xd9c79a][Math.floor(rnd() * 4)]));
   }
 
-  sign(kind, e, sense, s, lat, h = 2.3, size = 0.75) { const p = this.town.point(e, sense, s, lat); (this.signs[kind] ??= []).push([p.x, h, p.z, p.psi + Math.PI, size]); this.poles.push([p.x, p.z, h]); }
+  sign(kind, e, sense, s, lat, h = 2.3, size = 0.75) { (this.want ??= []).push({ kind, e, sense, s, lat, h, size }); }
+  stands() { return true; } // whether a post may stand here (js/cityview.js knows better)
+  // Puts up the signs asked for, the most important first. Each face hangs in front of its post. Two for the same traffic
+  // share a post, one above the other, or stand well apart; back to back they share one too. `fixed`: other posts, [x, z].
+  hangSigns(fixed, reach = [0]) {
+    const RANK = ['stop', 'yield', 'noentry', 'round', 'bus', 'zebra', 'town', 'oneway'], rank = (q) => (RANK.indexOf(q.kind) + 1 || 9), G = new Map(), key = (x, z) => Math.floor(x / 6) * 8192 + Math.floor(z / 6), T = this.town, turn = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    const put = (o) => { const k = key(o.x, o.z); if (!G.has(k)) G.set(k, []); G.get(k).push(o); return o; }, near = (x, z) => { const l = []; for (const i of [-6, 0, 6]) for (const j of [-6, 0, 6]) { const c = G.get(key(x + i, z + j)); if (c) l.push(...c); } return l; };
+    for (const [x, z, r = 0.2] of fixed) put({ x, z, r });
+    const hang = (o, q, h, psi) => { o.on.push({ h, psi, size: q.size, kind: q.kind }); o.h = Math.max(o.h, h + q.size * 0.3); (this.signs[q.kind] ??= []).push([o.x - Math.sin(psi) * 0.05, h, o.z - Math.cos(psi) * 0.05, psi + Math.PI, q.size]); };
+    const share = (o, q, psi) => { // the height at which it fits on a post that is already there
+      if (!o.on || o.on.some((b) => turn(b.psi, psi) > 0.35 && turn(b.psi, psi) < 3.04)) return null; const mine = o.on.filter((b) => turn(b.psi, psi) <= 0.35); if (!mine.length) return q.h; if (mine.length > 1) return null;
+      const b = mine[0], gap = (b.size + q.size) / 2 + 0.05; if (Math.abs(b.h - q.h) >= gap) return q.h; return b.h - gap - q.size / 2 > 1 ? b.h - gap : null; };
+    for (const q of this.want.sort((a, b) => rank(a) - rank(b))) {
+      let done = false; for (const ds of [0, -1.4, 1.4, -5, 5, 8]) { if (done || ds && (q.s + ds < 1 || q.s + ds > q.e.len - 1) || Math.abs(ds) > 2 && rank(q) < 5) continue;
+        for (const k of reach) { const p = T.point(q.e, q.sense, q.s + ds, q.lat + Math.sign(q.lat) * k); if (!this.stands(p.x, p.z)) continue; let bad = false, on = null, best = 0.5;
+          for (const o of near(p.x, p.z)) { const d = Math.hypot(o.x - p.x, o.z - p.z); if (o.on && d < best) { best = d; on = o; } else if (o.on ? d < 0.45 + (o.on[0].size + q.size) / 2 || d < 4 && o.on.some((b) => turn(b.psi, p.psi) < 0.35) : d < o.r + q.size / 2 + 0.12) { bad = true; if (o.on && d < 4 && !on && ds === 0) on = o; } }
+          if (on?.on.some((b) => b.kind === q.kind && turn(b.psi, p.psi) < 0.6)) { done = true; break; } /* the same sign is there already */
+          const h = on ? share(on, q, p.psi) : null; if (h !== null) { hang(on, q, h, p.psi); done = true; break; } if (bad || on) continue;
+          hang(put({ x: p.x, z: p.z, h: 0, on: [] }), q, q.h, p.psi); done = true; break; } }
+    }
+    for (const l of G.values()) for (const o of l) if (o.on?.length) this.poles.push([o.x, o.z, o.h]); this.want = null;
+  }
 
   furniture() {
     const T = this.town, G = this.group; this.poles = [];
@@ -248,6 +269,8 @@ export class TownView {
     }
     for (const h of this.traffic.halts) this.sign('bus', h.e, h.sense, h.s, h.lat, 2.5, 0.6);
     for (const z of T.zebras) if (z.mid) for (const sense of z.edge.oneway ? [1] : [1, -1]) this.sign('zebra', z.edge, sense, (sense > 0 ? z.s : z.edge.len - z.s) - 2.3, z.edge.hw + 0.5, 2.4, 0.75);
+    const cross = []; for (const id in T.nodes) { const n = T.nodes[id]; if (n.type === 'lights') for (const d of [0, 1, 2, 3]) { const e = n.arms[mod4(d + 2)]; if (!e) continue; const far = d % 2 ? n.hz : n.hx, a = d < 2 ? 1 : -1; for (const [s, lat] of [[e.len - n.S[e.axis] + 0.6, e.hw + 0.45], [e.len + far + 1.6, e.hw + 0.7]]) { const p = T.point(e, a, s, lat); cross.push([p.x, p.z]); } } }
+    this.hangSigns(cross); const wide = (x, z, r) => !this.poles.some((p) => Math.hypot(p[0] - x, p[1] - z) < r); // the traffic lights stay where they are
     const M = new THREE.Matrix4(), QQ = new THREE.Quaternion(), V = new THREE.Vector3(), C = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
     const inst = (geo, m, list, put, shadow = true) => { const o = new THREE.InstancedMesh(geo, m, list.length); list.forEach((q, i) => put(q, i, o)); o.castShadow = shadow; G.add(o); return o; };
     const pg = new THREE.PlaneGeometry(1, 1);
@@ -278,7 +301,7 @@ export class TownView {
 
     // Street trees and lamp posts on the pavement, clear of junctions and signs.
     const trees = [], posts = [];
-    for (const e of T.edges) if (!e.rural) for (const s of [1, -1]) for (let q = 27, i = 0; q < e.len - 27; q += 9, i++) { if (T.zebras.some((z) => z.edge === e && Math.abs((s > 0 ? z.s : e.len - z.s) - q) < 7)) continue; const p = T.point(e, s, q, e.hw + 1); (i % 3 === 1 ? posts : trees).push([p.x, p.z, 0.8 + rnd() * 0.35, p.psi]); }
+    for (const e of T.edges) if (!e.rural) for (const s of [1, -1]) for (let q = 27, i = 0; q < e.len - 27; q += 9, i++) { if (T.zebras.some((z) => z.edge === e && Math.abs((s > 0 ? z.s : e.len - z.s) - q) < 7)) continue; const p = T.point(e, s, q, e.hw + 1); const size = 0.8 + rnd() * 0.35; if (wide(p.x, p.z, 1.3)) (i % 3 === 1 ? posts : trees).push([p.x, p.z, size, p.psi]); }
     for (let i = 0; i < 700; i++) { const x = -260 + rnd() * 1200, z = -230 + rnd() * 810; if ((x > -30 && x < 374 && z > -30 && z < 380) || T.edges.some((e) => e.rural && x > e.a.x - 14 && x < e.b.x + 14 && z > e.a.z - 14 && z < e.b.z + 14) || Math.hypot(x - 760, z) < 24 || Math.hypot(x - 760, z - 350) < 24) continue; trees.push([x, z, 1.3 + rnd(), rnd() * 6]); }
     const put = ([x, z, s, a], i, o) => o.setMatrixAt(i, M.compose(V.set(x, 0.1, z), QQ.setFromAxisAngle(UP, a), C.set(s, s, s)));
     this.crowns = trees.map(([x, z, k]) => [x, z, k]); inst(this.tree.trunk, this.tree.bark, trees, put);
