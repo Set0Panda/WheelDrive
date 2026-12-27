@@ -28,16 +28,16 @@ window.checkBasics = () => {
 window.checkTutorial = () => {
   const out = {}, ok = (n, v, x) => { out[n] = v ? 'ok' : `FAILED ${x ?? ''}`; }, store = {}, get = Storage.prototype.getItem, set = Storage.prototype.setItem;
   Storage.prototype.getItem = function (k) { return k in store ? store[k] : k.startsWith('wheeldrive') ? null : get.call(this, k); }; Storage.prototype.setItem = function (k, v) { store[k] = v; };
-  if (W.mode !== 'home') $('bHome').click(); sim.rest(); sim.tick(3); $('bLearn').click(); ok('seven chapters, the first one next', $('lList').children.length === 7 && $('lList').children[0].className === 'next');
+  if (W.mode !== 'home') $('bHome').click(); sim.rest(); sim.tick(3); $('bLearn').click(); ok('eight chapters, the first one next', $('lList').children.length === 8 && $('lList').children[0].className === 'next');
   $('lGo').click(); ok('its page first', W.mode === 'brief' && /controls/.test($('cTitle').textContent) && $('cTips').children.length > 2 && !!$('cPic').querySelector('svg')); sim.press(2); ok('Circle goes back', W.mode === 'learn', W.mode);
   $('lGo').click(); $('cGo').click(); sim.tick(5); ok('starts', W.mode === 'drive' && W.basics?.i === 0); ok('the wheel is drawn', $('xIcon').className === 'wheel' && ($('xIcon').innerHTML.match(/#f4c81d/g) || []).length === 2, $('xIcon').innerHTML.length);
   for (let i = 0; i < 10; i++) { sim.press(9); if (i === 0) ok('a step can be skipped', !$('bSkip').hidden && /step/.test($('bSkip').textContent)); $('bSkip').click(); sim.tick(5); if (i < 8 && W.basics.i !== i + 1) ok('skipping', false, i); }
   until(() => W.mode === 'learn', 4); ok('then the list, one done', W.mode === 'learn' && $('lList').querySelectorAll('.ok').length === 1 && $('lList').children[1].className === 'next', W.mode);
-  for (const [i, id] of ['lights', 'giveway', 'rounds', 'hazards', 'park', 'practice'].entries()) {
-    $('lGo').click(); const page = $('cNo').textContent; $('cGo').click(); sim.tick(5); const L = W.exam.lesson; ok(`${id} starts`, page === `Chapter ${i + 2} of 7` && W.mode === 'drive' && (id === 'practice' ? !L && !W.exam.exam : L?.id === id), page);
+  for (const [i, id] of ['lights', 'speed', 'giveway', 'rounds', 'hazards', 'park', 'practice'].entries()) {
+    $('lGo').click(); const page = $('cNo').textContent; $('cGo').click(); sim.tick(5); const L = W.exam.lesson; ok(`${id} starts`, page === `Chapter ${i + 2} of 8` && W.mode === 'drive' && (id === 'practice' ? !L && !W.exam.exam : L?.id === id), page);
     if (i === 0) { W.exam.finish('quit'); ok('not finished: do it again', /again/.test($('rNext').textContent) && !$('rNext').hidden); $('rNext').click(); ok('back on its page', W.mode === 'brief' && $('cNo').textContent === page); $('cGo').click(); sim.tick(5); }
     if (W.exam.lesson) W.exam.lesson.ok = W.exam.lesson.goal; W.exam.finish(id === 'practice' ? 'end' : 'lesson');
-    if (i < 5) { ok(`${id}: the next chapter is offered`, /^Next chapter/.test($('rNext').textContent) && !$('rNext').hidden, $('rNext').textContent); $('rNext').click(); ok(`${id}: leads there`, $('cNo').textContent === `Chapter ${i + 3} of 7`); $('cBack').click(); } else ok('nothing left', $('rNext').hidden, $('rNext').textContent);
+    if (i < 6) { ok(`${id}: the next chapter is offered`, /^Next chapter/.test($('rNext').textContent) && !$('rNext').hidden, $('rNext').textContent); $('rNext').click(); ok(`${id}: leads there`, $('cNo').textContent === `Chapter ${i + 3} of 8`); $('cBack').click(); } else ok('nothing left', $('rNext').hidden, $('rNext').textContent);
   }
   $('rDone').click(); ok('all done on the home screen', /All chapters/.test($('hLearn').textContent), $('hLearn').textContent);
   $('bTest').click(); $('tMode').value = 'park'; $('tMode').dispatchEvent(new Event('change')); $('tHow').click(); ok('a lesson explains itself too', W.mode === 'brief' && /parking/i.test($('cTitle').textContent)); $('cBack').click(); ok('and goes back', W.mode === 'test'); $('tMode').value = 'practice'; $('tMode').dispatchEvent(new Event('change')); $('tBack').click();

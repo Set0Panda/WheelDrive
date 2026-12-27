@@ -88,8 +88,8 @@ export class CityView extends TownView {
   sign(kind, e, sense, s, lat, h, size) { for (const k of [0, 0.5, 1, 2, 3]) { const p = this.town.point(e, sense, s, lat + Math.sign(lat) * k); if (!this.town.isRoad(p.x, p.z) && this.town.clear(p.x, p.z, 1.45)) { super.sign(kind, e, sense, s, lat + Math.sign(lat) * k, h, size); return; } } } // left out where it would stand in a lane
 
   // Small things are only drawn close to the player: `list` is all of them, `cap` how many fit.
-  some(list, r, cap, parts, shadow = true) {
-    if (!list.length) return; this.near.push({ P: list, r, list: parts.map(([g, m, put]) => { const o = new THREE.InstancedMesh(g, m, Math.min(cap, list.length)); o.castShadow = shadow; o.receiveShadow = true; o.frustumCulled = false; o.count = 0; this.group.add(o); return [o, put]; }) });
+  some(list, r, cap, parts, shadow = true, live = null) {
+    if (!list.length) return; this.near.push({ P: list, r, live, list: parts.map(([g, m, put]) => { const o = new THREE.InstancedMesh(g, m, Math.min(cap, list.length)); o.castShadow = shadow; o.receiveShadow = true; o.frustumCulled = false; o.count = 0; this.group.add(o); return [o, put]; }) });
   }
 
   furniture() {
@@ -116,7 +116,7 @@ export class CityView extends TownView {
     this.some(this.poles.map(([x, z, h]) => ({ x, z, h })), 120, 400, [[new THREE.CylinderGeometry(0.035, 0.035, 1, 6).translate(0, 0.5, 0), steel, high]], false);
     this.some(heads, 230, 200, [[new THREE.BoxGeometry(0.32, 0.95, 0.25), dark, (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q.x, q.h, q.z), Q.setFromAxisAngle(UP, q.psi), C.set(1, 1, 1)))], [new THREE.CylinderGeometry(0.06, 0.06, 1, 8).translate(0, 0.5, 0), dark, (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q.x, 0, q.z), Q.identity(), C.set(1, q.h - 0.4, 1)))]]);
     const glow = new THREE.Color(), COL = { r: [3.2, 0.16, 0.08], a: [3, 1.2, 0.02], g: [0.12, 2.6, 0.75] }; // the lit lamps, coloured by the state of each light
-    this.some(heads.flatMap((h) => ['r', 'a', 'g'].map((k, j) => ({ x: h.x - Math.sin(h.psi) * 0.135, z: h.z - Math.cos(h.psi) * 0.135, y: h.h + 0.28 - j * 0.28, a: h.psi + Math.PI, k, q: h.q }))), 230, 600, [[new THREE.CircleGeometry(0.115, 16), new THREE.MeshBasicMaterial({ color: 0xffffff }), (q, i, o) => { put(q, i, o); const on = T.light(q.q, this.traffic.time) === q.k; if (on) glow.setRGB(...COL[q.k]); else glow.setRGB(0.012, 0.012, 0.012); o.setColorAt(i, glow); }]], false);
+    this.some(heads.flatMap((h) => ['r', 'a', 'g'].map((k, j) => ({ x: h.x - Math.sin(h.psi) * 0.135, z: h.z - Math.cos(h.psi) * 0.135, y: h.h + 0.28 - j * 0.28, a: h.psi + Math.PI, k, q: h.q }))), 230, 600, [[new THREE.CircleGeometry(0.115, 16), new THREE.MeshBasicMaterial({ color: 0xffffff }), (q, i, o) => { put(q, i, o); const on = T.light(q.q, this.traffic.time) === q.k; if (on) glow.setRGB(...COL[q.k]); else glow.setRGB(0.012, 0.012, 0.012); o.setColorAt(i, glow); }]], false, (l) => l.map((q) => T.light(q.q, this.traffic.time)).join(''));
     const tint = new THREE.Color(), trees = T.trees.map(([x, z], i) => ({ x, z, w: 0.85 + (i * 37 % 100) / 220, a: i * 1.7, c: i * 53 % 100 / 100 }));
     this.some(trees, 230, 900, [[this.tree.trunk, this.tree.bark, put], [this.tree.crown, this.tree.leaf, (q, i, o) => { put(q, i, o); o.setColorAt(i, tint.setHSL(0.21 + q.c * 0.05, 0.38, 0.6 + (q.c * 7 % 1) * 0.18)); }]]);
     const lamps = posts.map(([x, z]) => ({ x, z })); this.some(lamps, 230, 400, [[new THREE.CylinderGeometry(0.05, 0.08, 5.4, 8).translate(0, 2.7, 0), dark, put], [new THREE.CylinderGeometry(0.28, 0.16, 0.4, 8).translate(0, 5.6, 0), this.mats.head, put]], false);

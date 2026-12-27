@@ -60,6 +60,7 @@ export const LESSONS = {
   rounds: { name: 'Roundabouts', one: 'roundabout', goal: 4, at: (n) => n.type === 'round', faults: ['ringWrong', 'ringSignal'] },
   giveway: { name: 'STOP and giving way', one: 'junction', goal: 5, at: (n, dir) => n.type === 'right' || (n.type === 'stop' || n.type === 'yield') && n.minor.includes(dir), faults: ['stop', 'giveWay', 'evasive', 'idle'] },
   lights: { name: 'Traffic lights, lanes and turns', one: 'junction', goal: 5, at: (n) => n.type === 'lights', faults: ['red', 'amber', 'overshoot', 'position', 'rightLane', 'cutIn', 'noSignal', 'wrongSignal', 'lateSignal'] },
+  speed: { name: 'Speed, distance and lane', one: 'street', goal: 6, at: () => false, faults: ['speedE', 'speedD', 'speedL', 'slow', 'close', 'oncoming', 'solid', 'line', 'noEntry', 'kerbE', 'kerbL', 'leftOn'] },
   hazards: { name: 'Hazards: children, cyclists, vans, buses', one: 'hazard', goal: 5, at: () => false, faults: ['pedHit', 'pedE', 'pedD', 'riderHit', 'riderE', 'riderD', 'riderClose', 'crash', 'harsh'] },
   park: { name: 'Parallel parking', one: 'parking', goal: 2, at: () => false, faults: ['parkOut', 'parkPart', 'parkAngle', 'parkFar', 'parkTime', 'reverse'] },
 };
@@ -80,7 +81,7 @@ export class Exam {
 
   start(car, { exam, minutes, lesson = null, again = null }) { // again: one place from the report, to be driven once without a mistake
     const kind = again ? { name: again.en, one: 'try', goal: 1, at: (n, dir) => n === again.node && dir === again.dir, spot: again } : LESSONS[lesson];
-    this.trail = []; this.trailS = 9; this.turned = null;
+    this.trail = []; this.trailS = 9; this.street = null; this.turned = null;
     this.lesson = kind ? { id: again ? 'again' : lesson, ...kind, ok: 0, tries: 0, mark: 0, rels: {}, end: 0 } : null; if (this.lesson) { minutes = 15; this.routes(); }
     this.car = car; this.exam = exam; this.goal = minutes * 60; this.time = 0; this.dist = 0;
     this.faults = []; this.cool = {}; this.timers = {}; this.phase = 'out'; this.plan = null; this.entry = null; this.over = null;
@@ -189,7 +190,7 @@ export class Exam {
   // For a lesson: how far it is from the start of each street to the next place worth practising.
   routes() {
     const T = this.town, L = this.lesson, S = []; for (const e of T.edges) for (const s of [1, -1]) if (!e.oneway || e.oneway === s) S.push([e, s, e.id + s]);
-    const hit = (e, s) => (L.id === 'hazards' ? !e.rural : L.id === 'park' ? e.park && !e.oneway && T.gaps.some((g) => g.edge === e && g.sense === s && g.s > 45) : L.at(T.dest(e, s), T.dir(e, s)));
+    const hit = (e, s) => (L.id === 'hazards' ? !e.rural : L.id === 'speed' ? !e.rural && e.len > 80 : L.id === 'park' ? e.park && !e.oneway && T.gaps.some((g) => g.edge === e && g.sense === s && g.s > 45) : L.at(T.dest(e, s), T.dir(e, s)));
     const c = L.cost = {}; for (const [, , k] of S) c[k] = 9e9;
     for (let i = 0; i < 20; i++) for (const [e, s, k] of S) c[k] = e.len + (e.rural ? 500 : 0) + (hit(e, s) ? 0 : Math.min(9e9, ...T.exits(T.dest(e, s), T.dir(e, s)).map(([, o, q]) => c[o.id + q])));
   }
@@ -311,7 +312,7 @@ export class Exam {
   onEdge(w, dt, v, kmh, ctl, at) {
     const e = w.edge, key = e.id + w.sense, T = this.town;
     if (key !== this.edgeKey && this.phase !== 'out' && v > 0.5 && this.car.vx > 0 && w.rem > 3) {
-      if (this.phase === 'drive') this.choose(w);
+      if (this.phase === 'drive') { const L = this.lesson, p = this.street; this.street = e; if (L?.id === 'speed' && p && p !== e && p.len > 80 && !p.rural) this.drill(this.faults.length === L.mark); this.choose(w); } // that lesson counts whole streets
       this.edgeKey = key; this.lane = w.lane; this.leftT = 0; this.edgeT = 0;
     }
     this.edgeT = (this.edgeT || 0) + dt;

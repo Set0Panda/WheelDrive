@@ -9,7 +9,7 @@ A driving simulator that runs in the browser. Practise the Spanish driving test,
 ## What you can do
 
 - **Take the driving test.** An examiner gives directions in Spanish, with English underneath, and marks you with the DGT's own fault list. The report shows where each mistake happened, and you can try that turn again.
-- **Learn step by step.** Seven short chapters, from leaving P to roundabouts and parallel parking.
+- **Learn step by step.** Eight short chapters, from leaving P to roundabouts and parallel parking.
 - **Drive real streets.** Eight towns built from OpenStreetMap, and the 62 km of motorway that join them, with satnav, traffic, rain, fog, snow and night.
 - **Share the road.** Cyclists, e-scooters, buses, delivery vans, and children who may run out.
 

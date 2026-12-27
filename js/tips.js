@@ -7,10 +7,10 @@ export const TIPS = { // what to say, a short name for the summary, and the less
   stop: ['STOP means a full stop, even when nobody is there.', 'STOP sign not obeyed', 'giveway'],
   red: ['That light was red. Stop before the line.', 'red light', 'lights'],
   ped: ['Somebody was crossing. Let them finish first.', 'person on a crossing', 'hazards'],
-  oneway: ['This street is one-way, the other way. Turn round when it is safe.', 'wrong way'],
-  side: ['Keep to the right of the centre line.', 'wrong side'],
+  oneway: ['This street is one-way, the other way. Turn round when it is safe.', 'wrong way', 'speed'],
+  side: ['Keep to the right of the centre line.', 'wrong side', 'speed'],
   signal: ['Indicate before you turn.', 'turn without indicating', 'lights'],
-  close: ['Too close. Leave about two seconds to the car in front.', 'too close'],
+  close: ['Too close. Leave about two seconds to the car in front.', 'too close', 'speed'],
 };
 
 export class TownTips {

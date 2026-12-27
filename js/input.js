@@ -348,8 +348,8 @@ export class Input {
       [['navUp', -1, 12], ['navRight', -3 / 7, 15], ['navDown', 1 / 7, 13], ['navLeft', 5 / 7, 14]].forEach(([n, v, i]) => { now[n] = b ? !!b[i]?.pressed : hat != null && Math.abs(hat - v) < 0.06; });
       // While driving, the D-pad is under the left thumb: look left and right, headlights, wipers. On a gamepad it is the indicators.
       if (this.capture && hat != null && !b) for (const [to, from] of [['lookLeft', 'navLeft'], ['lookRight', 'navRight'], ['lights', 'navUp'], ['wipers', 'navDown']]) now[to] ||= now[from];
-      if (gp && !this.capture) { // menus: the left stick too, and holding a direction repeats it
-        const [x = 0, y = 0] = this.pad.axes, far = Math.max(Math.abs(x), Math.abs(y)) > 0.6, flat = Math.abs(x) > Math.abs(y); if (far) now[flat ? (x > 0 ? 'navRight' : 'navLeft') : y > 0 ? 'navDown' : 'navUp'] = true;
+      if (!this.capture) { // menus: the left stick too, and holding a direction repeats it
+        const [x = 0, y = 0] = gp ? this.pad.axes : [], far = Math.max(Math.abs(x), Math.abs(y)) > 0.6, flat = Math.abs(x) > Math.abs(y); if (far) now[flat ? (x > 0 ? 'navRight' : 'navLeft') : y > 0 ? 'navDown' : 'navUp'] = true;
         const dir = ['navUp', 'navDown', 'navLeft', 'navRight'].find((d) => now[d]); this.holdT = dir && this.held[dir] ? (this.holdT || 0) + dt : 0; if (this.holdT > 0.45) { this.holdT -= 0.12; this.pressed.add(dir); }
       }
       // The G29's red dial: one short press per click, 21 to the right and 22 to the left, 23 in the centre. A click can bounce into the other direction.

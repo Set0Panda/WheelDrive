@@ -16,7 +16,7 @@ It is the same browser engine, so it uses about the same power as playing in a t
 
 ## Tutorial
 
-New to driving? Start with *Tutorial* on the home screen. It has seven chapters, about 5 minutes each: the car's controls, traffic lights and turns, STOP and giving way, roundabouts, children and cyclists, parallel parking, and a short drive with the examiner. Each opens with a picture and a few plain rules, then you drive it. Finished chapters get a tick and the next one is offered.
+New to driving? Start with *Tutorial* on the home screen. It has eight chapters, about 5 minutes each: the car's controls, traffic lights and turns, speed and distance, STOP and giving way, roundabouts, children and cyclists, parallel parking, and a short drive with the examiner. Each opens with a picture and a few plain rules, then you drive it. Finished chapters get a tick and the next one is offered.
 
 The first chapter, *The car's controls*, is in an empty town with nothing marked. It takes ten steps, from leaving P to reversing and parking, reads them out in English, and lights up the right button on a drawing of the G29. If it does not notice what you did, pause and choose *Skip this step*.
 
@@ -26,7 +26,7 @@ The first chapter, *The car's controls*, is in an empty town with nothing marked
 
 The top button on the home screen starts what you did last, with the same choices. Below it are the tutorial, the two modes, *Settings*, *Wheel setup* and *Full screen*. Each menu has a few pages along the top, and its main button stays in view at the bottom. Pausing (Options or Esc) offers resume, restart and quit; in free drive, its *This drive* page changes the destination, time, weather, traffic and hazards.
 
-Menus work from the wheel: paddles, D-pad or the red dial to move, D-pad left and right to change a setting, Cross or the centre of the dial to select, Circle to go back, L2 and R2 to change the page. This includes *Wheel setup*; only while it asks you for a button does the next press answer it.
+Menus work from the wheel: paddles, D-pad or the red dial to move, D-pad left and right to change a setting, Cross or the centre of the dial to select, Circle to go back, L2 and R2 to change the page. The keys along the bottom always show what the buttons do for the thing you have chosen. The D-pad goes to whatever is above, below or beside it, and keeps moving while you hold it; the dial goes through everything in order. On a slider, press Cross, turn the dial, and press Cross again. Going back puts you on the button you came from. This includes *Wheel setup*; only while it asks you for a button does the next press answer it.
 
 Resuming while the car is moving counts down from three. During a test, *Restart* and *Quit* ask for a second press. The screen stays awake while you drive, and if you get stuck off the road the game shows which button puts you back.
 
@@ -109,7 +109,7 @@ A key works like a foot: the longer you hold it, the further the pedal goes down
 
 **People** walk along the pavements, turn the corners, stop now and then, and cross at the crossings. How many depends on *Traffic*.
 
-**While paused:** *Controls* shows a drawing of your wheel or gamepad with what each button does, and in free drive you can change the time, the weather and your car without starting again. A new car starts in P where you stopped.
+**While paused:** *Controls* shows a drawing of your wheel or gamepad with what each button does; in *Settings > Controls* a label lights up when you press its button, and in free drive you can change the time, the weather and your car without starting again. A new car starts in P where you stopped.
 
 ## Cars
 
@@ -195,7 +195,7 @@ Choose *Practice* (a line under the examiner says what to do next, and each mist
 
 **The report** has a map of your route with each mistake numbered, and the street it happened in. *Try this again* puts you back on that street with the same turn; it ends once you have done it without a mistake, and going round again is part of it. These goes do not count towards your results.
 
-**Short lessons:** under *Session* you can also pick one skill: *Roundabouts*, *STOP and giving way*, *Traffic lights, lanes and turns*, *Hazards: children, cyclists, vans, buses* or *Parallel parking*. The examiner keeps bringing you back to it until you have done it cleanly 4 or 5 times (parking: twice). *Practise my weak spot* on the test screen and *Practise this next* on the report choose the lesson from your own mistakes. Lessons do not count towards your test results.
+**Short lessons:** under *Session* you can also pick one skill: *Roundabouts*, *STOP and giving way*, *Traffic lights, lanes and turns*, *Speed, distance and lane*, *Hazards: children, cyclists, vans, buses* or *Parallel parking*. The examiner keeps bringing you back to it until you have done it cleanly 4 or 5 times (parking: twice). *Practise my weak spot* on the test screen and *Practise this next* on the report choose the lesson from your own mistakes. Lessons do not count towards your test results.
 
 You fail with 1 eliminatoria, 2 deficientes, 1 deficiente and 5 leves, or 10 leves. Severities follow the DGT's *Criterios de calificación* (December 2026) and each fault in the report shows its section number. Two things follow from that text: a missing indicator only counts when there is somebody around, and in town you stay at least 5 metres behind a cyclist. It leaves some limits to the examiner, such as what is dangerously close or too slow; the game has to pick a number for those, and it does not raise a mistake to a *deficiente* for holding up others.
 
