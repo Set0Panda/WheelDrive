@@ -33,7 +33,7 @@ export class Traffic {
     const T = this.town, P = this.player;
     for (let tries = 0; tries < 60; tries++) {
       const e = pick(T.edges); if ((c.rider || c.bus) && e.rural || c.bus && e.oneway) continue; const sense = e.oneway || pick([1, -1]), path = T.lanePath(e, sense, e.lanes === 2 && !c.rider ? pick([0, 1]) : 0), s = 4 + Math.random() * Math.max(1, path.len - 20);
-      Object.assign(c, { loose: null, hazard: false, ease: 0, repaired: true, path, s, v: 5, a: 0, stuck: 0, waited: 0, ind: 0, next: null, pass: null, back: null, served: null, dwell: 0 }); this.place(c);
+      Object.assign(c, { loose: null, hazard: false, ease: 0, repaired: true, path, s, v: 5, a: 0, stuck: 0, waited: 0, ind: 0, next: null, pass: null, back: null, served: null, dwell: 0, side: 0 }); this.place(c);
       if (Math.hypot(c.x - P.x, c.z - P.z) > 70 && this.movers.every((o) => o === c || Math.hypot(o.x - c.x, o.z - c.z) > 14 + extra(o) + extra(c)) && !this.hz.vans.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 26 + extra(c))) break;
     }
     this.plan(c); c.w = T.where(c.x, c.z, c.psi);
@@ -72,16 +72,27 @@ export class Traffic {
   // ---- never through each other: the last word on how fast a car may go, from the real outlines
   body(b, p = b, m = 0) { return { x: p.x, z: p.z, psi: p.psi, hl: (b.rider ? 0.8 : b.hl || 2.13) + m, hw: (b.rider ? 0.3 : b.hw || 0.9) + m * 0.6 }; }
   guard(c, near) {
-    let free = Infinity; const reach = c.v * c.v / 8 + 1.2, ahead = [], at = (d) => (ahead[d] ??= this.body(c, this.pose(c, d), 0.12)), mine = c.hl || 2.13;
+    let free = Infinity; const reach = c.v * c.v / 8 + 1.2, ahead = {}; let m = 0.12; const at = (d) => (ahead[`${m},${d}`] ??= this.body(c, this.pose(c, d), m)), mine = c.hl || 2.13;
     for (const b of near) {
       const L = mine + (b.hl || 2.13), away = Math.hypot(b.x - c.x, b.z - c.z); if (away > L + 1 + reach + (b.v + c.v) * 1.5) continue;
-      if (away < L + 1 + reach) { const o = this.body(b), now = overlap(this.body(c, c, 0.12), o); let low = now?.depth || 0; for (let d = 0.4, was = 0; was < reach; was = d, d += 0.8) { const q = overlap(at(+d.toFixed(1)), o); if (!q) { low = 0; continue; } if (q.depth <= low) { low = q.depth; continue; } /* coming apart */ free = Math.min(free, was); break; } }
+      m = c.stuck > 6 && b.path && !b.loose && Math.cos(b.psi - c.psi) < -0.3 ? Math.max(-0.2, 0.12 - (c.stuck - 6) * 0.06) : 0.12; // stood here for a while: they inch past with less to spare
+      if (away < L + 1 + reach) { const o = this.body(b), now = overlap(this.body(c, c, m), o); let low = now?.depth || 0; for (let d = 0.4, was = 0; was < reach; was = d, d += 0.8) { const q = overlap(at(+d.toFixed(1)), o); if (!q) { low = 0; continue; } if (q.depth <= low) { low = q.depth; continue; } /* coming apart */ free = Math.min(free, was); break; } }
       if (!b.path || b.loose || b.fall || !(c.v + b.v > 0.8) || !b.next) continue; // where both will be in a moment: the one behind lets the other go first
       for (const t of [0.5, 1, 1.5]) if (overlap(at(+(Math.max(c.v, 1) * t).toFixed(1)), this.body(b, this.pose(b, b.v * t)))) { if (this.yields(c, b)) free = Math.min(free, Math.max(0, c.v * t - 1.2)); break; }
     }
     return free === Infinity ? Infinity : Math.sqrt(7 * Math.max(0, free - 0.1));
   }
   yields(c, b) { const dx = b.x - c.x, dz = b.z - c.z, f = dx * Math.sin(c.psi) + dz * Math.cos(c.psi), g = -dx * Math.sin(b.psi) - dz * Math.cos(b.psi); return f > g + 0.3 || Math.abs(f - g) <= 0.3 && c.id > b.id; }
+  // Two big vehicles meeting where it is tight each move over towards their own kerb, and further if they are already standing nose to nose.
+  squeeze(c, near, dt) {
+    if (c.rider || c.src || c.out) return; let want = 0; const s = Math.sin(c.psi), k = Math.cos(c.psi);
+    if (!c.pass) for (const b of near) {
+      if (!b.path || b.rider || b.loose || b.pass || !(c.bus || b.bus || c.stuck > 2) || Math.cos(b.psi - c.psi) > -0.3) continue; const dx = b.x - c.x, dz = b.z - c.z, f = dx * s + dz * k, l = Math.abs(dx * k - dz * s), L = (c.hl || 2.13) + (b.hl || 2.13);
+      if (f < -L || f > L + 12 || f < L && l > (c.hw || 0.9) + (b.hw || 0.9) + 0.6 + (c.side || 0)) continue; want = Math.max(want, 0.4 + clamp((c.stuck - 2) * 0.15, 0, 0.8));
+    }
+    if (want) for (const d of [(c.hl || 2.13) + 7, (c.hl || 2.13) + 3.5, c.hl || 2.13, 0]) for (const e of [0.3, 0.6, 0.9, 1.2]) { if (e > want + 0.29) break; const r = (c.hw || 0.9) + e, x = c.x + s * d - k * r, z = c.z + k * d + s * r; if ((this.crash?.room?.(x, z) ?? 9) < 0.25 || this.town.parked.some((q) => Math.hypot(q.x - x, q.z - z) < 2.4)) { want = Math.max(0, e - 0.3); break; } }
+    const by = (0.15 + c.v * 0.12) * dt; c.side = (c.side || 0) + clamp(want - (c.side || 0), c.v > 0.3 ? -by : 0, by);
+  }
   jammed(c) { return c.stuck > 14 && c.blockedBy?.path && !c.src && Math.hypot(c.x - this.player.x, c.z - this.player.z) > 40 && this.people.hidden(c.x, c.z); } // cars waiting for each other, out of your sight
 
   // ---- vans parked in the lane, and bus stops
@@ -208,12 +219,12 @@ export class Traffic {
     const near = this.bodies().filter((b) => b !== c && Math.hypot(b.x - c.x, b.z - c.z) < look + 6 + extra(b));
     const peds = this.peds.filter((p) => p.on && Math.hypot(p.x - c.x, p.z - c.z) < look + 3);
     if (near.length || peds.length) for (let d = 2.6 + x0; d < look && gap === Infinity; d += 1.2) {
-      const [x, z] = this.see(c, d);
+      let [x, z, h] = this.see(c, d); if (c.side && !c.rider) { x -= Math.cos(h) * c.side; z += Math.sin(h) * c.side; }
       for (const b of near) for (const o of spots(b)) if (Math.hypot(b.x + Math.sin(b.psi) * o - x, b.z + Math.cos(b.psi) * o - z) < 1.7) { if (d < gap) { gap = d; lead = Math.max(0, b.v * Math.cos(b.psi - c.psi)); who = b; } }
       for (const p of peds) if (Math.hypot(p.x - x, p.z - z) < 2) { if (d < gap) { gap = d; lead = 0; who = p; } }
     }
     if (c.stuck > 12 && who && who !== this.player && who.path) gap = Infinity; // two cars waiting for each other
-    vt = Math.min(vt, this.guard(c, near)); if (this.jammed(c)) { this.spawn(c); return; }
+    this.squeeze(c, near, dt); vt = Math.min(vt, this.guard(c, near)); if (this.jammed(c)) { this.spawn(c); return; }
     if (gap < Infinity) vt = Math.min(vt, Math.sqrt(lead * lead + 2 * 2.6 * Math.max(0, gap - (who === this.player && who.parking ? 12 : 4.4) - x0 - lead * 0.5)));
     if (stop < Infinity) vt = Math.min(vt, Math.sqrt(2 * 2 * Math.max(0, stop)));
     c.a = clamp((vt - c.v) * 2.2, -8, 1.9); c.blockedBy = who;

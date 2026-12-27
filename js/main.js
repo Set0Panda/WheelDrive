@@ -799,7 +799,7 @@ function tick(dt, now) {
   if (world.town) { const p = world.town.pin; p.visible = game === 'free' && !!gps.dest && !(gps.pause > 0); if (p.visible) p.position.set(gps.dest.x, 0, gps.dest.z); }
   world.update(car, st, mode === 'drive' ? dt : 0, view(st));
   { const y = world.inset && S.mirrorAt === 'middle' ? Math.round(world.insetH / (S.text === 'large' ? 1.25 : 1)) : 0; if (y !== topY) { topY = y; $('top').style.top = y ? `${y}px` : ''; } } // street name and directions under the mirror
-  if (mode !== 'settings' || !$('seatPic').offsetParent) seatT = 11; else { if (world.seatMoved || (seatT = (seatT + 1) % 12) === 0) { world.seatMoved = false; world.seatPicture($('seatPic'), car, view(st)); } } // what the driver would see, without touching the view behind the menu
+  if (mode !== 'settings' || !$('seatPic').offsetParent) seatT = 11; else { if (world.seatMoved || (seatT = (seatT + 1) % 12) === 0) { world.seatMoved = false; world.seatPicture($('seatPic'), car, view(st)); drawnAt = 0; /* it was drawn on the main canvas, so the real view goes back over it before anyone sees */ } } // what the driver would see, without touching the view behind the menu
   return st;
 }
 // Cruise control: free drive only, as the test wants your own foot. The brake, another gear, or a stop turns it off.
