@@ -87,13 +87,16 @@ export class CityView extends TownView {
   }
 
   marks() {
-    const T = this.town, F = this.paint = new Paint(T.shape), run = (e, s0, s1, lat, hw, dash, gap) => { for (let s = s0; s < s1 - 0.3; s += dash + gap) { const l = Math.min(dash, s1 - s), p = T.point(e, 1, s + l / 2, lat); F.rect(p.x, p.z, p.psi, l / 2 + (gap ? 0 : 0.05), hw); } };
+    const T = this.town, F = this.paint = new Paint(T.shape), run = (e, s0, s1, lat, hw, dash, gap) => { for (let s = s0; s < s1 - 0.3; s += dash + gap) { const l = Math.min(dash, s1 - s), p = T.point(e, 1, s + l / 2, lat); if (free(e, s, s + l, lat)) F.rect(p.x, p.z, p.psi, l / 2 + (gap ? 0 : 0.05), hw); } },
+      free = (e, s0, s1, lat) => !e.zebras.some((z) => z.s > s0 - 2.4 && z.s < s1 + 2.4) && ![1, -1].some((k) => e.stops[k].some((q) => { const s = k > 0 ? q.s : e.len - q.s; return s > s0 - 0.35 && s < s1 + 0.35; })) && [s0, (s0 + s1) / 2, s1].every((s) => { const p = T.point(e, 1, s, lat); return !T.others(e, p.x, p.z, p.psi, -0.3).length; }); // no lines over a crossing, a stop line or another street
     for (const e of T.edges) {
       let a = e.trim[0], b = e.len - e.trim[1]; const n = e.f + e.back;
       for (const q of e.stops[1]) if (e.len - q.s < 22) b = Math.min(b, q.s - 0.2); for (const q of e.stops[-1]) if (e.len - q.s < 22) a = Math.max(a, e.len - q.s + 0.2); if (b - a < 5) a = b; // lane lines end at the stop line, and there are none in the short links inside a junction
       if (e.c > 0) for (let k = 1; k < n; k++) { const lat = -e.half + k * e.lw, mid = e.back && k === e.back; if (mid && n > 2) { run(e, a, b, lat - 0.1, 0.05, 3, 0); run(e, a, b, lat + 0.1, 0.05, 3, 0); } else run(e, a, b, lat, 0.05, 2, mid ? 3 : 4); }
       if (e.park[0]) run(e, a + 4, b - 4, e.half + 0.05, 0.05, 1, 1); if (e.park[1]) run(e, a + 4, b - 4, -e.half - 0.05, 0.05, 1, 1);
-      for (const s of [1, -1]) for (const q of e.stops[s]) { const N = T.count(e, s), mid = (T.laneLat(e, 0) + T.laneLat(e, N - 1)) / 2, hw = N * e.lw / 2 - 0.1, p = T.point(e, s, q.s, mid); if (q.kind === 2) for (let l = -hw + 0.4; l < hw; l += 1) { const r = T.point(e, s, q.s, mid + l); F.rect(r.x, r.z, r.psi, 0.2, 0.3); } else F.rect(p.x, p.z, p.psi, 0.2, hw); if (q.kind < 3 && q.s > 9) this.word(e, s, q.s - 5, mid, q.kind === 1 ? 'STOP' : '▽'); }
+      // Where two carriageways run side by side with no room for an island, a solid line along the inside of each.
+      if (e.oneway && e.c > 1 && !e.ring && !e.rural) for (let s = a; s < b - 1; s += 2) { const p = T.point(e, 1, s + 1, -e.wl - 0.3), o = T.point(e, 1, s + 1, -e.wl - 1.9); if (T.isRoad(p.x, p.z) && T.isRoad(o.x, o.z) && free(e, s, s + 2, -e.wl + 0.12)) { const c = T.point(e, 1, s + 1, -e.wl + 0.12); F.rect(c.x, c.z, c.psi, 1.04, 0.06); } }
+      for (const s of [1, -1]) for (const q of e.stops[s]) { if (q.bare) continue; const N = T.count(e, s), mid = (T.laneLat(e, 0) + T.laneLat(e, N - 1)) / 2, hw = N * e.lw / 2 - 0.1, p = T.point(e, s, q.s, mid); if (q.kind === 2) for (let l = -hw + 0.4; l < hw; l += 1) { const r = T.point(e, s, q.s, mid + l); F.rect(r.x, r.z, r.psi, 0.2, 0.3); } else F.rect(p.x, p.z, p.psi, 0.2, hw); if (q.kind < 3 && q.s > 9) this.word(e, s, q.s - 5, mid, q.kind === 1 ? 'STOP' : '▽'); }
       for (const z of e.zebras) for (let l = -e.wl + 0.5; l < e.wr - 0.2; l += 1) F.rect(z.x - Math.cos(z.psi) * l, z.z + Math.sin(z.psi) * l, z.psi, 1.7, 0.25);
     }
     const R = T.shape; F.lay(this.mats.marks = L.painted(L.grime(new THREE.MeshStandardMaterial({ color: 0xeeece4, roughness: 0.75 }), { scale: 2.6, lo: 0.55, hi: 1.02 }), this.mask, this.curb, R), -23, this.group);

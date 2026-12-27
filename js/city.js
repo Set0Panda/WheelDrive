@@ -38,19 +38,20 @@ export class City {
     });
     for (const [i, s, at, kind, group, phase] of d.stops) { const e = this.edges[i], along = s > 0 ? m(at) : e.len - m(at); e.stops[s].push({ s: Math.min(along, e.len - e.trim[s > 0 ? 1 : 0]), kind, group, phase }); }
     this.crossing(); this.shape = roadShape(this);
-    for (const [i, s, lit] of d.zebras) {
-      const e = this.edges[i], u = m(s), [x, z, psi] = this.along(e, u); if (e.zebras.some((q) => Math.abs(q.s - u) < 7) || this.zebras.some((q) => Math.hypot(q.x - x, q.z - z) < 5.5)) continue;
+    this.grid = new Map(); for (const e of this.edges) for (let i = 1; i < e.pts.length; i++) {
+      const [a, b] = [e.pts[i - 1], e.pts[i]], r = e.hw + 6; for (let x = Math.floor((Math.min(a[0], b[0]) - r) / CELL); x <= (Math.max(a[0], b[0]) + r) / CELL; x++) for (let z = Math.floor((Math.min(a[1], b[1]) - r) / CELL); z <= (Math.max(a[1], b[1]) + r) / CELL; z++) { const k = x * 4096 + z; if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(e, i); }
+    }
+    for (const [i, s0, lit] of d.zebras) {
+      const e = this.edges[i], u = this.spot(e, m(s0)); if (u === null) continue; const [x, z, psi] = this.along(e, u); if (e.zebras.some((q) => Math.abs(q.s - u) < 7) || this.zebras.some((q) => Math.hypot(q.x - x, q.z - z) < 5.5)) continue;
       const q = { edge: e, s: u, x, z, psi, lit: !!lit, mid: !lit, peds: [], cool: 0 }; e.zebras.push(q); this.zebras.push(q);
       for (const k of [1, -1]) for (const t of e.stops[k]) { const a = k > 0 ? u : e.len - u; if (t.kind === 3 && Math.abs(t.s - a) < 6) { t.s = Math.max(1, a - 3.2); q.signal = t; } } // the line goes before the crossing
     }
     // Lights that belong to a crossing further along the same street than its stop line
     for (const q of this.zebras) if (q.lit && !q.signal) for (const k of [1, -1]) { const a = k > 0 ? q.s : q.edge.len - q.s, t = q.edge.stops[k].find((o) => o.kind === 3 && Math.abs(o.s - a) < 14); if (t) q.signal = t; }
     for (const q of this.zebras) if (q.lit && !q.signal) q.mid = true;
+    this.settle();
     kerbs(this);
     for (const e of this.edges) for (const k of [1, -1]) { const l = e.stops[k].sort((a, b) => a.s - b.s); e.stops[k] = l.filter((q, i) => !l.slice(i + 1).some((o) => o.s - q.s < 18 && o.kind === q.kind)); }
-    this.grid = new Map(); for (const e of this.edges) for (let i = 1; i < e.pts.length; i++) {
-      const [a, b] = [e.pts[i - 1], e.pts[i]], r = e.hw + 6; for (let x = Math.floor((Math.min(a[0], b[0]) - r) / CELL); x <= (Math.max(a[0], b[0]) + r) / CELL; x++) for (let z = Math.floor((Math.min(a[1], b[1]) - r) / CELL); z <= (Math.max(a[1], b[1]) + r) / CELL; z++) { const k = x * 4096 + z; if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(e, i); }
-    }
     this.houses = d.builds.map(([lv, l]) => ({ lv, p: pts(l) })); this.green = d.green.map(pts); this.water = d.water.map(pts); this.walk = d.walk.map(pts); this.blocks(); this.isles = islands(this); this.landings(); this.trees = pts(d.trees).filter(([x, z]) => !this.isRoad(x, z, 0.6) && !this.inHouse(x, z));
     this.places = Object.fromEntries(d.places.map(([name, kind, e, s], i) => [`p${i}`, [spelled(name), tidy(/^(El Grau|Borriana|Town centre)/.test(kind) ? kind : `${kind}: ${name}`), this.edges[e], m(s)]]).filter(([, p]) => p[1]));
     if (d.gate) { /* the other carriageway of the same motorway leads out too */ // the street that leaves the map for the motorway, the one you come back in on, and everywhere it leads
@@ -74,8 +75,45 @@ export class City {
   }
   meet(a, b) { return a.pts.some(([x, z]) => b.pts.some(([u, w]) => Math.hypot(x - u, z - w) < 1.9)); }
 
-  over(w) { const G = this.way; return !!G && (w?.edge === G.edge && w.sense === G.sense || G.more.includes(w?.edge) && w.sense === w.edge.oneway) && w.rem < 13 ? { out: this.id } : null; } // left the city by the street to the motorway
+  over(w) { const G = this.way; return !!G && (w?.edge === G.edge && w.sense === G.sense || G.more.includes(w?.edge) && w.sense === w.edge.oneway) && w.rem < (w.edge.c > 5 ? 70 : 13) ? { out: this.id, w } : null; } // left the city by the street to the motorway
+  // Where a car that comes off the motorway carries on: the same place in its lane, `off` metres right of the middle of it.
+  enter(lane, off) { const G = this.way, e = G.into, k = Math.min(lane, this.count(e, G.is) - 1); return this.point(e, G.is, clamp(e.len * 0.3, 12, 40), this.laneLat(e, k) + clamp(off, -1, 1)); }
   get entry() { const G = this.way; return this.point(G.into, G.is, 12, this.laneLat(G.into, 0)); }
+
+  // Is the place `u` metres along street e in the middle of a street that crosses it?
+  crossed(e, u, lo = -0.75, hi = 0.75) {
+    const [x, z, psi] = this.along(e, clamp(u, 0, e.len)), over = u < 0 ? u : Math.max(0, u - e.len); // past the end: straight on
+    for (const f of [lo, (lo + hi) / 2, hi]) { const l = f * e.half, X = x - Math.cos(psi) * l + Math.sin(psi) * over, Z = z + Math.sin(psi) * l + Math.cos(psi) * over; if (this.others(e, X, Z, psi, -0.15).some((a) => a > 0.42)) return true; } return false;
+  }
+  // The other streets with asphalt at that point: for each the sine of the angle it makes with heading psi.
+  others(e, x, z, psi, more = 0) {
+    const l = this.near(x, z), o = []; for (let j = 0; j < l.length; j += 2) { const q = l[j]; if (q === e) continue; const a = q.pts[l[j + 1] - 1], b = q.pts[l[j + 1]], ex = b[0] - a[0], ez = b[1] - a[1], L = Math.hypot(ex, ez) || 1e-6, t = ((x - a[0]) * ex + (z - a[1]) * ez) / L; if (t < 0 || t > L) continue; const w = ((x - a[0]) * ez - (z - a[1]) * ex) / L; if (Math.abs(w) < q.half + more) o.push(Math.abs(Math.sin(psi - Math.atan2(ex, ez)))); } return o;
+  }
+  // The nearest place for a zebra crossing that is clear of the junction; null when the street is too short for one.
+  spot(e, u) {
+    const free = (v) => v > 2 && v < e.len - 2 && ![-1.9, 0, 1.9].some((k) => this.crossed(e, v + k, -0.6, 0.6)); u = clamp(u, 0, e.len); if (free(u)) return u;
+    for (let d = 0.5; d < 13; d += 0.5) { const l = [u + d, u - d].filter(free); if (l.length) return l[0]; } return e.c > 5 ? u : null;
+  }
+  // The map often has a light's or a sign's point in the middle of the junction, or far back from it. The line belongs just before
+  // the street that crosses, or before the zebra; a light with neither is one for pedestrians, so it gets its crossing.
+  settle() {
+    for (const e of this.edges) for (const k of e.oneway ? [1] : [1, -1]) {
+      const start = e.trim[k > 0 ? 0 : 1] + 1.5, L = k > 0 ? [0.05, 0.85] : [-0.85, -0.05], [lo, hi] = e.oneway ? [-0.85, 0.85] : L, at = (s) => (k > 0 ? s : e.len - s), hit = (s) => this.crossed(e, at(s), lo, hi), zebra = (a, b) => e.zebras.find((z) => { const d = at(z.s); return d > a && d < b; });
+      if (e.stops[k].some((q) => q.kind === 3)) e.stops[k] = e.stops[k].filter((q) => q.kind === 3 || !e.stops[k].some((o) => o.kind === 3 && Math.abs(o.s - q.s) < 18)); // the lights rule there
+      for (const q of e.stops[k]) {
+        let s = Math.min(q.s, e.len - 0.3); const own = zebra(s - 2.6, s + 7);
+        if (own) s = at(own.s) - 3.2; else if (!hit(s) && q.kind === 3) { // look ahead for what the light is for
+          let d = 0; while (d < 34 && s + d < e.len + 14 && !hit(s + d)) d += 0.5; const z = zebra(s, s + d), n = this.dest(e, k), end = s + d >= e.len + 14 || d >= 34;
+          if (z && at(z.s) - s < 24) s = at(z.s) - 3.2; else if (!end && d > 4 && s + d < e.len + 4 && d < 23) s = Math.min(e.len - 0.3, s + d - 1.6);
+          else if ((end || d >= 23) && !e.rural && e.c > 0 && !n.ends.some(([o]) => o !== e && o.zebras.some((z_) => Math.hypot(z_.x - n.x, z_.z - n.z) < 12 && e.len - s < 14))) {
+            const c = this.spot(e, at(Math.min(s + 3.2, e.len - 3))); if (c !== null && Math.abs(at(c) - s - 3.2) < 6 && !this.zebras.some((o) => Math.hypot(o.x - this.along(e, c)[0], o.z - this.along(e, c)[1]) < 9)) { const [x, z_, psi] = this.along(e, c), o = { edge: e, s: c, x, z: z_, psi, lit: true, mid: false, peds: [], cool: 0, signal: q }; e.zebras.push(o); this.zebras.push(o); s = at(c) - 3.2; }
+          }
+        }
+        let d = 0; while (d < 16 && s - d > start && (hit(s - d) || hit(s - d + 0.8))) d += 0.4; s -= d; const z = zebra(s - 2.6, s + 2.6); if (z) s = at(z.s) - 3.2;
+        q.bare = hit(s); q.s = clamp(s, Math.min(start, e.len / 2), e.len - 0.3); // bare: no room for a line
+      }
+    }
+  }
 
   // ---- geometry along a street
   seg(e, u) { let i = 1; while (i < e.cum.length - 1 && e.cum[i] < u) i++; return i; }

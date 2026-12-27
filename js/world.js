@@ -74,6 +74,19 @@ export class World {
     const keep = new Set(others.flatMap((v) => [...all(v)])); this.scene.remove(view.group); for (const o of all(view)) if (!keep.has(o)) o.dispose();
   }
 
+  // Draws a place once, very small and unseen, so that nothing has to be prepared when the car drives into it.
+  warm(view) {
+    const now = this.town, G = view.group; if (!now || now === view) return; if (!G.parent) this.scene.add(G); const cut = []; G.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; cut.push(o); } });
+    now.group.visible = false; G.visible = true; const rt = this.warmRT ??= new THREE.WebGLRenderTarget(8, 8), r = this.renderer, was = r.getRenderTarget(); r.setRenderTarget(rt); r.render(this.scene, this.camera); r.setRenderTarget(was);
+    for (const o of cut) o.frustumCulled = true; G.visible = false; now.group.visible = true;
+  }
+  // The picture as it is now, kept on top and faded out, to soften the change from one map to the next.
+  melt() {
+    const v = this.renderer.domElement, c = this.ghost ??= Object.assign(document.createElement('canvas'), { className: 'ghost' }); if (!c.parentNode) { c.setAttribute('aria-hidden', 'true'); v.after(c); }
+    this.render(); c.width = v.width; c.height = v.height; c.getContext('2d').drawImage(v, 0, 0); c.getAnimations().forEach((a) => a.cancel()); c.hidden = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => { c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 450, easing: 'ease-out' }).onfinish = () => { c.hidden = true; c.width = c.height = 1; }; }));
+  }
+
   setPlace(town, sky = { time: 'day', sky: 'clear' }) { // which town or city to show
     if (town && this.town !== town) { if (this.town) this.town.group.visible = false; this.town = town; if (!town.group.parent) this.scene.add(town.group); this.weather.town(town); this.weather.now = null; }
     this.weather.set(sky);

@@ -167,7 +167,7 @@ To add a town, see `tools/build-city.py`: it turns an OpenStreetMap download int
 
 ## The motorway
 
-**From town to town in one drive:** in any real town, set the satnav to another one *by motorway*. It guides you out of town, the screen goes dark for a moment while you change map, and you carry on along the motorway, off at the right exit, and to the middle of the other town. There is no menu on the way. To leave out the long empty part of the motorway, pause and choose *Skip ahead*: the screen goes dark, and you join again shortly before your exit. In Castellón and Valencia you can also choose the round trip.
+**From town to town in one drive:** in any real town, set the satnav to another one *by motorway*. It guides you out of town, you roll straight onto the motorway at the speed you are doing, off at the right exit, and to the middle of the other town. There is no menu on the way. To leave out the long empty part of the motorway, pause and choose *Skip ahead*: the screen goes dark, and you join again shortly before your exit. In Castellón and Valencia you can also choose the round trip.
 
 These exits lead into a real town; the others bring you back to the motorway:
 
@@ -180,13 +180,13 @@ These exits lead into a real town; the others bring you back to the motorway:
 | La Pobla de Farnals and Massamagrell | 7 |
 | Alboraia | 14 (from the north), 15 (from the south) |
 
-The roads between the edge of each map and the motorway are left out.
+The roads between the edge of each map and the motorway are left out: the old picture fades into the new one while you keep driving. Both maps are loaded before you set off when the satnav is set to another town. If you head for a town that is not loaded yet, a dark screen shows until it is.
 
 Under *Place*, choose *Motorway: Castellón to Valencia* or the other way round. It is the whole route of about 62 km (AP-7, A-7 and V-21) with its real bends, lanes, speed limits, exits and bridges. You start on a slip road: speed up, indicate left and join.
 
 - **Other traffic** overtakes, moves back to the right, joins and leaves. Lorries keep to about 90 km/h. With *Hazards* on, traffic sometimes slows suddenly and vans break down on the hard shoulder.
 - **Tips** appear when you stay in the left lane for no reason, follow too closely, drive too slowly or change lane without indicating. Nothing is marked: the test does not cover motorways.
-- **Satnav:** pick an exit, or the end. After an exit the screen goes dark for a moment and you join again at the next junction. At the end you carry on in the real city.
+- **Satnav:** pick an exit, or the end. After an exit without a real town you roll back on at the next junction. At the end you carry on in the real city.
 - Slip roads are simplified, there are no tolls, and the scenery follows the kind of land on the map (orange groves, fields, buildings) but is invented.
 
 The map is `cities/motorway.json`, made by `tools/build-motorway.py`.

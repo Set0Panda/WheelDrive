@@ -79,7 +79,7 @@ export class Motorway {
   isRoad(x, z, more = 0) { return this.edges.some((e) => { const q = this.locate(e, x, z); return q && this.out(e, q) <= more; }); }
 
   over(w) { // has this drive left the motorway? { exit } or { city }
-    if (!w?.edge) return null; if (w.slip?.q.kind === 'x' && w.slip.u > 185) return { exit: w.slip.q }; if (w.s > w.edge.to - 40) return { city: ENDS[w.edge.i][0], name: ENDS[w.edge.i][1] }; return null;
+    if (!w?.edge) return null; if (w.slip?.q.kind === 'x' && w.slip.u > 185) return { exit: w.slip.q, w }; if (w.s > w.edge.to - 40) return { city: ENDS[w.edge.i][0], name: ENDS[w.edge.i][1], w }; return null;
   }
   next(q) { const e = q.edge, i = e.slips.find((o) => o.kind === 'i' && o.s > q.s) || e.slips[0], s = i.s - 200, r = this.ramp(e, s), p = this.point(e, 1, s, r.lat); return { ...p, psi: p.psi + Math.atan(60 * 200 / 67600) }; } // back on at the junction after exit q
   ahead(w, goal) { // "Skip ahead": to the last junction before the satnav's exit, or the hard shoulder about 2 km before it when there is none nearby
@@ -93,6 +93,11 @@ export class Motorway {
   placeOf(id) { const i = this.edges[this.side].slips.findIndex((q) => q.kind === 'x' && this.townOf(q) === id); return i < 0 ? 'end' : `x${i}`; } // the satnav's name for the way to a town
   entryFrom(id, goal) { // on the slip road by that town, and before the exit you are going to
     const l = this.edges[this.side].slips, at = l.find((q) => q.kind === 'x' && this.townOf(q) === id); if (!at) return this.entry; const to = l.find((q) => q.kind === 'x' && q.s > at.s && this.townOf(q) === goal), on = l.filter((q) => q.kind === 'i' && (!to || q.s < to.s - 1200)), i = on.find((q) => q.s > at.s) || on.at(-1); return this.next({ edge: at.edge, s: i.s - 1 });
+  }
+  // A car that rolls in from a town: already on the motorway where the town's own map has it, else on the slip road.
+  enter(id, goal, main, lane, off) {
+    const e = this.edges[this.side], l = e.slips; if (!main) { const p = this.entryFrom(id, goal), k = clamp(off, -1, 1); return { x: p.x - Math.cos(p.psi) * k, z: p.z + Math.sin(p.psi) * k, psi: p.psi }; }
+    const at = l.find((q) => q.kind === 'x' && this.townOf(q) === id), i = at && l.find((q) => q.kind === 'i' && q.s > at.s), s = i ? i.s + 400 : e.from + 60; return this.point(e, 1, s, this.laneLat(e, Math.min(lane, this.lanes(e, s) - 1)) + clamp(off, -1, 1));
   }
   get entry() { const g = this.start, r = this.ramp(g.edge, g.s), p = this.point(g.edge, 1, g.s, r.lat); return { ...p, psi: p.psi + Math.atan(60 * r.u / 67600) }; }
   asTrack() { return { halfWidth: 1e6, barrier: 1e9, length: 1, slopeAlong: () => 0, at: () => ({ x: 0, y: 0, z: 0, psi: 0 }), locate: () => ({ i: 0, s: 0, lat: 0, psi: 0, grade: 0, kerb: false, y: 0 }) }; }

@@ -23,7 +23,7 @@ const f = window.sim.fake, pedal = (g, b) => { f.axes[2] = 1 - 2 * Math.max(0, M
 window.wayBot = (secs = 30, { exit = null, vmax = 33, keep = false } = {}) => {
   const t0 = performance.now(), T = W.town, TR = W.traffic, o = { hits: 0, off: 0, tips: {}, vmax: 0, stood: 0, trips: 0, sway: 0, says: [] }, away = document.getElementById('away'), msg = document.getElementById('msg'); if (!keep) { sim.rest(); sim.tick(2); }
   const say = W.gps.onSay; W.gps.onSay = (t) => { o.says.push(t); }; let lane = -1, f0 = 0, was = '', v0 = 0, gone = false; let lat0 = null;
-  while (performance.now() - t0 < secs * 1000 && W.mode === 'drive') {
+  while (performance.now() - t0 < secs * 1000 && W.mode === 'drive') { if (W.town !== T) { o.trips++; break; }
     if (!away.hidden) { if (!gone) { gone = true; o.trips++; (o.away ??= []).push([document.getElementById('awayTitle').textContent, document.getElementById('awayText').textContent]); } sim.tick(); f0++; if (W.town !== T) break; continue; } if (gone) { gone = false; lane = -1; if (exit != null) break; }
     const w = T.where(c.x, c.z, c.psi); if (!w.edge) { o.lost = [c.x | 0, c.z | 0]; break; } const e = w.edge, v = c.speed, X = W.exam;
     const goal = exit != null ? e.slips[exit] : null, d = goal ? goal.s - w.s : 1e9; let lat;

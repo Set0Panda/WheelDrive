@@ -50,13 +50,26 @@ export function islands(T, most = 3200) {
   return out;
 }
 
+// Ground too narrow for an island (under about 2.4 m) becomes road: otherwise it shows as ragged slivers. What is left is all
+// the ground a disc of that size fits in, found from the distance to the road and then the distance to the disc centres.
+let far1, far2;
+function close(d) {
+  const r = 1.2 * SCALE * 3, n = d.length; far1 ??= new Uint8Array(n); far2 ??= new Uint8Array(n); // distances in thirds of a pixel
+  const sweep = (f) => {
+    for (let i = N + 1; i < n - N; i++) { let v = f[i]; if (v < 2) continue; let k = f[i - 1] + 3; if (k < v) v = k; k = f[i - N] + 3; if (k < v) v = k; k = f[i - N - 1] + 4; if (k < v) v = k; k = f[i - N + 1] + 4; if (k < v) v = k; f[i] = v; }
+    for (let i = n - N - 2; i > N; i--) { let v = f[i]; if (v < 2) continue; let k = f[i + 1] + 3; if (k < v) v = k; k = f[i + N] + 3; if (k < v) v = k; k = f[i + N + 1] + 4; if (k < v) v = k; k = f[i + N - 1] + 4; if (k < v) v = k; f[i] = v; }
+  };
+  for (let i = 0; i < n; i++) far1[i] = d[i] >= 128 ? 0 : 200; sweep(far1); for (let i = 0; i < n; i++) far2[i] = far1[i] >= r ? 0 : 200; sweep(far2);
+  for (let i = 0; i < n; i++) if (d[i] < 200 && far1[i] < r && far2[i] > r + 3) { const v = 128 + (far2[i] - r - 5) * 30; /* less than a pixel is only rounding: ordinary kerbs stay as they are */ if (v > d[i]) d[i] = v > 235 ? 235 : v; }
+}
+
 export function roadShape(T) {
   widths(T); const k = SCALE, S = (N - 2 * RIM) / k, sheets = new Map(), near = (l, r, x0, z0) => l.x1 + r > x0 && l.x0 - r < x0 + S && l.z1 + r > z0 && l.z0 - r < z0 + S;
   const [X0, X1, Z0, Z1] = T.bounds, cv = document.createElement('canvas'), soft = document.createElement('canvas'); cv.width = cv.height = soft.width = soft.height = N; const g = cv.getContext('2d'), h = soft.getContext('2d', { willReadFrequently: true }); h.filter = `blur(${(SOFT * k).toFixed(2)}px)`;
   for (let I = Math.floor((X0 - 45) / S); I * S < X1 + 45; I++) for (let J = Math.floor((Z0 - 45) / S); J * S < Z1 + 45; J++) {
     const x0 = I * S, z0 = J * S, streets = T.edges.filter((e) => near(e, e.hw + 8, x0, z0)); if (!streets.length) continue;
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, N, N); g.setTransform(k, 0, 0, k, RIM - x0 * k, RIM - z0 * k); g.fillStyle = '#fff'; paint(g, streets, T.nodes.filter((n) => n.x > x0 - 40 && n.x < x0 + S + 40 && n.z > z0 - 40 && n.z < z0 + S + 40), T);
-    h.drawImage(cv, 0, 0); const px = h.getImageData(0, 0, N, N).data, data = new Uint8Array(N * N); for (let i = 0; i < data.length; i++) data[i] = px[i * 4]; sheets.set(I * 1024 + J, { x: x0, z: z0, data });
+    h.drawImage(cv, 0, 0); const px = h.getImageData(0, 0, N, N).data, data = new Uint8Array(N * N); for (let i = 0; i < data.length; i++) data[i] = px[i * 4]; close(data); sheets.set(I * 1024 + J, { x: x0, z: z0, data });
   }
   cv.width = soft.width = 1;
   return { sheets: [...sheets.values()], N, RIM, k, S,

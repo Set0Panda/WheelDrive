@@ -151,11 +151,22 @@ function tidyRealms(id) {
   for (const k of recent.slice(2)) if (k !== here && realms[k]) { const v = realms[k].view; delete realms[k]; recent.splice(recent.indexOf(k), 1); world.drop(v, views()); }
 }
 function useRealm(id) { if (id !== 'town' && !(id in SIDES)) tidyRealms(id); if (here === id) return; mend(); here = id; ({ town, roads, traffic, gps, crash, free } = realms[id]); town.face?.(id); world.sky.renderOrder = town.next ? -50 : 0; } // behind the hills on the horizon
-async function loadCity(id) {
-  const way = id in SIDES, r = await whole(`cities/${way ? 'motorway' : id}.json`); if (!r.ok) throw new Error(`The map did not load (${r.status}).`); const d = await r.json(); place();
+async function loadCity(id, quiet) { // quiet: ahead of time, so the view stays as it is
+  const way = id in SIDES, r = await whole(`cities/${way ? 'motorway' : id}.json`); if (!r.ok) throw new Error(`The map did not load (${r.status}).`); const d = await r.json(); if (!quiet || !realms.town.view) place(); await new Promise((q) => setTimeout(q, 0)); if (quiet && busy()) throw new Error('No map is built while the car is moving.');
   if (way) { const t = new Motorway(d), tr = new MotorwayTraffic(t), g = new MotorwayGps(t), c = new MotorwayCrash(t, tr); g.onSay = satnavSays; t.face(id); for (const k in SIDES) realms[k] = { town: t, roads: t.asTrack(), traffic: tr, gps: g, crash: c, free: new MotorwayFree(t, tr, exam), view: realms.apv?.view || new MotorwayView(t, tr, realms.town.view) }; return; }
   const t = new City(d), tr = new CityTraffic(t), g = new CityGps(t), c = new Crash(t, tr); g.onSay = satnavSays; const v = new CityView(t, tr, realms.town.view); c.posts(v.solid.filter(([x, z, r]) => t.clear(x, z, 0.92 + r))); for (const w of v.walls) c.wall(...w); for (const p of t.shore) p.forEach((a, i) => { const b = p[i + 1]; if (!b) return; const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(L / 8); for (let j = 0; j < n; j++) { const f = (j + 0.5) / n; c.wall(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, Math.atan2(b[0] - a[0], b[1] - a[1]), L / n / 2, 0.4); } }); // nobody drives into the sea
   realms[id] = { town: t, roads: t.asTrack(), traffic: tr, gps: g, crash: c, free: new FreeDrive(t, tr, exam), view: v };
+}
+// The maps a drive will roll into: the motorway next to a town, and the town at the other end. They are built before you
+// set off, so that the car never has to stop for them.
+function goalTown() { if (!(S.city in SIDES)) return S.dest === 'round' ? farEnd(S.city) : wayTo(S.dest); const T = realms[S.city]?.town, m = /^x(\d+)$/.exec(S.dest); return T && (m ? T.townOf(T.edges[SIDES[S.city]].slips[+m[1]]) : S.dest === 'end' ? (S.city === 'apv' ? 'valencia' : 'castellon') : null); }
+const missing = () => (S.city === 'town' ? [] : [S.city, 'apv', goalTown()].filter((k) => k && !realms[k]));
+const busy = () => mode === 'drive' && car.speed > 0.5; // building a map takes a second or two: never while the car is moving
+let building = null;
+function loadAhead(quiet) { return (building = (building || Promise.resolve()).catch(() => {}).then(() => buildAhead(quiet)).finally(() => { building = null; })); }
+async function buildAhead(quiet) {
+  const main = S.city; if (!realms[main]) await loadCity(main, quiet);
+  try { for (const k of missing()) { if (quiet && busy() || S.city !== main) return; await loadCity(k, true); if (!(k in SIDES)) { tidyRealms(k); tidyRealms(main in SIDES ? recent[1] || k : main); } if (k in SIDES && !(main in SIDES)) { const R = realms[k], goal = goalTown(), T = R.town; T.face(heading(main, goal || farEnd(main))); const p = T.enter(main, goal, realms[main].town.way.edge.c > 5, 0, 0); R.traffic.count = 0; R.traffic.reset({ ...p, v: 0, vx: 0, speed: 0 }); R.view.update(0); } world.warm(realms[k].view); } } catch (e) { console.warn(e); } // the trip then waits for its map at the edge of town
 }
 function leaveNow() { if (mode === 'checks') { quiz.back(); return; } if (mode === 'brief') { hush(); if (cardFrom === 'test') openTest(); else openLearn(); return; } if (mode === 'learn' || mode === 'who') { setMode('home'); return; } if (mode === 'setup' && setup.job) return; if (mode === 'test' || mode === 'ride' || mode === 'report') { if (shown == null) goHome(); else setMode('home'); } else if (back === 'menu' && game) setMode('menu'); else setMode('home'); }
 // Going back puts you on what you had chosen, not at the top again.
@@ -261,10 +272,10 @@ function startTest(again = null, lesson = null, missed = null) { // lesson: the 
   exam.start(car, { exam: S.test.mode === 'exam' && !again, minutes: tutor === 'practice' ? 4 : +S.test.min, lesson: S.test.mode, again }); if (missed) exam.missed(missed);
   putCar(exam.safe); traffic.reset(car); world.snapCamera(); acc = 0; showHud(); say(exam.exam ? '' : WARN[scene.sky] || '', 5);
 }
-function startFree(usual = false, at = null) { // at: where to begin, for a car that arrives from another map
-  if (S.city !== 'town' && !realms[S.city]) { // fetch and build it, then come back
+function startFree(usual = false, at = null, late = false) { // at: where to begin, for a car that arrives from another map
+  if (!at && missing().length && (!realms[S.city] || !late)) { // fetch and build it, then come back
     const id = S.city, b = $('fGo'); if (b.disabled) return; b.disabled = true; b.textContent = 'Loading the map…'; $('fNote').textContent = '';
-    return new Promise((r) => setTimeout(r, 60)).then(() => loadCity(id)).then(() => { b.disabled = false; b.textContent = 'Drive'; if (mode === 'ride' && S.city === id) startFree(usual); }, (e) => { b.disabled = false; b.textContent = 'Drive'; $('fNote').textContent = `${e.message} Check your connection and try again, or choose the practice town.`; console.warn(e); });
+    return new Promise((r) => setTimeout(r, 60)).then(() => loadAhead()).then(() => { b.disabled = false; b.textContent = 'Drive'; if (mode === 'ride' && S.city === id) startFree(usual, null, true); }, (e) => { b.disabled = false; b.textContent = 'Drive'; $('fNote').textContent = `${e.message} Check your connection and try again, or choose the practice town.`; console.warn(e); });
   }
   if (!at) recall(); basics = tutor = null; useRealm(S.city); fillDest();
   S.last = 'free'; input.save(); game = 'free'; conditions(); shown = null; lostT = 0; place(); traffic.count = +S.traffic; traffic.risk = +S.risk;
@@ -442,7 +453,7 @@ function freeStep(dt, st) {
   for (const q of traffic.hz.log.splice(0)) if (q.gap < 1.45) say(`Too close: ${Math.max(0, q.gap).toFixed(1)} m. Leave at least 1.5 m.`, 3);
   const goal = gps.dest; free.update(dt, st); gps.update(dt, car, free.w); if (goal && !gps.dest && !gps.roam) arrived(goal.id); if (basics) { basicsStep(dt, st); return; } banner(gps.next);
   if (free.tip) { if (S.tips) say(free.tip, 4.5); if (free.slip && tally) { tally.slips[free.slip] = (tally.slips[free.slip] || 0) + 1; } free.tip = free.slip = null; }
-  const o = town.over?.(free.w); if (o) travel(o);
+  const o = town.over?.(free.w); if (o && !rollOn(o)) travel(o);
 }
 // The long empty middle of a motorway trip can be left out: join again at the last junction before your exit.
 function skipSpot() { return game === 'free' && !trip && !accident && town.ahead ? town.ahead(town.where(car.x, car.z, car.psi), gps.dest) : null; }
@@ -450,12 +461,31 @@ function skipAhead() {
   const p = skipSpot(); if (!p) return; resume(); wait = 0; trip = { skip: p, t: 0, rolling: gears() === 'auto' && !hold && car.gear > 0 };
   $('awayTitle').textContent = town.street(gps.dest.edge, gps.dest.s); $('awayText').textContent = `Skipping ahead. You join the motorway again, close to ${gps.dest.en.replace(/^Exit/, 'exit')}.`; $('away').hidden = false;
 }
-// The end of a stretch of motorway. The screen goes dark while the car is moved, so nothing slides past.
+// The edge of a map when the next one is not ready yet: a dark screen until it is.
 let trip = null;
+function tourGoal() { const goal = S.dest === 'round' ? farEnd(here) : wayTo(S.dest), R = S.tour; if (S.dest === 'round') S.tour = { to: goal, home: here, back: true }; else if (!goal) S.tour = null; else if (R?.to !== goal) S.tour = { to: goal }; return goal; }
+const wantedTown = () => { const seen = gps.dest; return S.tour?.to || (seen && here in SIDES && (seen.slip ? town.townOf(seen.slip) : town.way === 'apv' ? 'valencia' : 'castellon')); };
+const nextDest = (T, way, goal, id, wanted) => (way ? (goal ? T.placeOf(goal) : 'none') : !wanted ? 'none' : wanted === id ? T.way.mid : `to_${wanted}`); // the wrong exit: the satnav leads back to the motorway
+// From one map into the next without stopping: the car keeps its speed, gear, lane and lights, and only the road under it changes.
+function rollOn(o) {
+  const w = o.w, off = w.lat - (w.slip ? w.slip.lat : town.laneLat(w.edge, w.lane)), turn = Math.max(-0.12, Math.min(0.12, Math.atan2(Math.sin(car.psi - w.psi), Math.cos(car.psi - w.psi)))), from = here, seen = gps.dest;
+  const to = o.exit ? town.townOf(o.exit) : o.city, goal = o.out ? wayTo(S.dest) || (S.dest === 'round' ? farEnd(here) : null) : null, id = o.out ? heading(here, goal || farEnd(here)) : to || here; if (!realms[id]) return false;
+  const slope = w.slip ? Math.atan(60 * w.slip.u / 67600) * (w.slip.q.kind === 'x' ? -1 : 1) : 0, lean = Math.max(-0.12, Math.min(0.12, turn - slope)), wanted = wantedTown(), cam = { mode: world.mode, turn: world.camPsi == null ? null : world.camPsi - car.psi, glance: world.glance }, lit = [beams, wipers], arrow = exam.ind, fixed = cruise.on;
+  world.melt(); let p, text;
+  if (id === here) { // a service area, or an exit whose town is not in the game: straight back on
+    p = town.next(o.exit); if (seen && (seen.slip === o.exit || !seen.edge || seen.s < w.s)) { S.dest = 'none'; fillDest(); gps.go('none'); } text = `${seen?.slip === o.exit ? 'You have arrived. ' : ''}You left ${o.exit.ref ? `at ${o.exit.name}` : 'for the service area'}. Now joining the motorway again.`;
+  } else {
+    if (o.out) tourGoal(); S.city = id; $('fCity').value = id; delete S.spots[here]; const T = realms[id].town; T.face?.(id); S.dest = nextDest(T, o.out, goal, id, wanted);
+    p = o.out ? T.enter(from, goal, w.edge.c > 5, w.lane, off) : T.enter(o.city ? w.lane : 0, off); useRealm(id); fillDest(); place(); [beams, wipers] = lit; traffic.count = +S.traffic; traffic.risk = +S.risk; free.start(car);
+    text = o.out ? (w.edge.c > 5 ? `You are on the motorway${goal ? ` to ${CITIES[goal]}` : ''}.` : 'Speed up, indicate left and join when there is a gap.') : `Welcome to ${CITIES[id]}.${car.speed * 3.6 > town.limitAt(town.way.into) + 5 ? ` Slow down: the limit is ${units.mph ? `${Math.round(town.limitAt(town.way.into) / 1.609)} mph` : `${town.limitAt(town.way.into)} km/h`}.` : ''}`;
+  }
+  Object.assign(car, { x: p.x, z: p.z, psi: p.psi + lean, y: 0, track: roads }); car.loc = roads.locate(p.x, p.z); free.w = null; free.safe = p; exam.ind = arrow; traffic.reset(car); if (id !== from) gps.go(S.dest, car);
+  world.mode = cam.mode; world.glance = cam.glance; world.camPsi = cam.turn == null ? null : car.psi + cam.turn; if (world.town) world.town.nearT = 0; if (fixed && !o.out) cruise.stop(); showHud(); input.save(); say(text, 5); return true;
+}
 function travel(o) {
   trip = { ...o, t: 0, rolling: gears() === 'auto' && !hold && car.gear > 0 }; let title, text;
   if (o.out) { // out of a town, onto the motorway: the satnav's choice, or else towards the far end
-    const goal = S.dest === 'round' ? farEnd(here) : wayTo(S.dest), R = S.tour; if (S.dest === 'round') S.tour = { to: goal, home: here, back: true }; else if (!goal) S.tour = null; else if (R?.to !== goal) S.tour = { to: goal };
+    const goal = tourGoal();
     trip.way = heading(here, goal || farEnd(here)); trip.from = here; trip.goal = goal; title = ['pucol', 'pobla', 'alboraya', 'valencia'].includes(here) ? 'Autovía V-21' : 'Autopista AP-7'; text = `Leaving ${CITIES[here]}. Next, you join the motorway to ${goal ? CITIES[goal] : trip.way === 'apv' ? 'Valencia' : 'Castellón'}.`;
   } else if (o.exit) {
     const to = town.townOf(o.exit); title = o.exit.ref ? `Salida ${o.exit.ref}` : 'Área de servicio'; if (to) { trip.city = to; trip.exit = null; text = `Leaving the motorway for ${CITIES[to]}.`; } else text = `${gps.dest?.slip === o.exit ? 'You have arrived. ' : ''}You left ${o.exit.ref ? `at ${o.exit.name}` : 'for the service area'}. Now joining the motorway again.`;
@@ -467,9 +497,9 @@ function tripStep(dt) { // returns true while the car is not yours
   if (!trip.moved) { trip.moved = true; const d = gps.dest;
     if (trip.skip) { mend(); free.safe = trip.skip; free.w = null; putCar(free.safe); exam.ind = 0; traffic.reset(car); world.snapCamera(); if (world.town) world.town.nearT = 0; }
     else if (trip.exit) { mend(); free.safe = town.next(trip.exit); putCar(free.safe); exam.ind = 0; traffic.reset(car); if (d && (d.slip === trip.exit || !d.edge || d.s < traffic.player.w.s)) { S.dest = 'none'; input.save(); fillDest(); gps.go('none'); } world.snapCamera(); if (world.town) world.town.nearT = 0; }
-    else { const id = trip.way || trip.city, sum = tally, seen = gps.dest, wanted = S.tour?.to || (seen && here in SIDES && (seen.slip ? town.townOf(seen.slip) : town.way === 'apv' ? 'valencia' : 'castellon')); S.city = id; $('fCity').value = id; delete S.spots[here];
+    else { const id = trip.way || trip.city, sum = tally, wanted = wantedTown(); S.city = id; $('fCity').value = id; delete S.spots[here];
       (realms[id] ? Promise.resolve() : loadCity(id)).then(() => { if (game !== 'free' || !trip) return; const keep = trip, T = realms[id].town, paused = mode === 'menu'; T.face?.(id);
-        S.dest = trip.way ? trip.goal ? T.placeOf(trip.goal) : 'none' : !wanted ? 'none' : wanted === id ? T.way.mid : `to_${wanted}`; // the wrong exit: the satnav leads back to the motorway
+        S.dest = nextDest(T, trip.way, trip.goal, id, wanted);
         startFree(true, () => (keep.way ? T.entryFrom(keep.from, keep.goal) : T.entry)); tally = sum; trip = keep; trip.ready = true; if (paused) setMode('menu'); }, () => { trip = null; $('away').hidden = true; goHome(`The map of ${id in SIDES ? 'the motorway' : CITIES[id]} did not load. Check your connection and try again.`); }); }
   }
   if (trip.t > 3.4 && (trip.exit || trip.skip || trip.ready)) { const roll = trip.rolling; trip = null; $('away').hidden = true; if (roll) { hold = false; say(town.next ? 'Still in D: speed up, indicate left and join.' : `Welcome to ${CITIES[here]}. You are still in D.`, 4); } else if (gears() === 'auto') say(leaveP(), 5); return false; } return true;
@@ -555,7 +585,7 @@ $('fCity').append(new Option('Villar del Toro, the practice town', 'town'), ...O
 $('fCity').onchange = (e) => { S.city = e.target.value; S.dest = 'none'; S.tour = null; input.save(); fillDest(); showStart(); };
 $('fStart').onchange = (e) => { S.startAt = e.target.value; input.save(); };
 for (const id of ['fDest', 'mDest']) {
-  $(id).onchange = (e) => { if (S.dest !== e.target.value) S.tour = null; S.dest = $('fDest').value = $('mDest').value = e.target.value; if (game === 'free') recall(); input.save(); if (game === 'free') gps.go(S.dest, car); };
+  $(id).onchange = (e) => { if (S.dest !== e.target.value) S.tour = null; S.dest = $('fDest').value = $('mDest').value = e.target.value; if (game === 'free') recall(); input.save(); if (game === 'free') { gps.go(S.dest, car); if (missing().length) { $('menuNote').textContent = 'Loading the map of where you are going…'; setTimeout(() => loadAhead(true).finally(() => { $('menuNote').textContent = ''; }), 60); } } };
 }
 // ---- which car; shared by the test and free drive
 function setCar(id) { S.car = id; car.spec = SPECS[id]; car.reset(0, true); world.setCar(id); for (const e of ['fCar', 'tCar']) $(e).value = id; for (const e of document.querySelectorAll('.carNote')) e.textContent = SPECS[id].note; }
