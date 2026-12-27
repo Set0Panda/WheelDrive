@@ -171,3 +171,6 @@ kbd { display: inline-block; padding: 1px 9px; margin: 1px 0; font: inherit; fon
 
 #home .modes .big { padding-right: 70px; }
 #where, #exam { text-shadow: none; }
+/* wheel setup before any wheel is found */
+#sNone ol { margin: 18px 0 22px; padding-left: 24px; font-size: 19px; line-height: 1.45; } #sNone li { margin-bottom: 12px; } #sNone p { font-size: 17px; }
+#setup header { padding-bottom: 18px; } #sState:empty { display: none; }

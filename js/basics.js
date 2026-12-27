@@ -14,7 +14,7 @@ export const STEPS = [
     } },
   { title: 'Look around', use: () => ['lookLeft', 'lookRight'], text: (k) => `Look left with ${k.lookLeft}, then right with ${k.lookRight}. Do this at every junction.`, done: (s, m) => { if (s.look < 0) m.l = true; if (s.look > 0) m.r = true; return m.l && m.r; } },
   { title: 'Headlights', use: () => ['lights', 'dUp'], text: (k) => `Switch them on and off again with ${k.lights}.`, done: (s, m) => { m.was ??= s.beams; if (s.beams !== m.was) { m.n = (m.n || 0) + 1; m.was = s.beams; } return m.n >= 2; } },
-  { title: 'Hazard lights', use: () => ['left', 'right'], text: (k) => `Switch them on and off again with ${k.hazard}. They warn others when you have to stop.`, done: (s, m) => { if (s.hazard) m.on = true; return m.on && !s.hazard; } },
+  { title: 'Hazard lights', use: (k) => (k.hazard === 'H' ? ['hazard'] : ['left', 'right']), text: (k) => `Switch them on and off again with ${k.hazard}. They warn others when you have to stop.`, done: (s, m) => { if (s.hazard) m.on = true; return m.on && !s.hazard; } },
   { title: 'Turn at a junction', use: () => ['left', 'right'], text: (k) => `Drive on. Before a junction, indicate with ${k.left} or ${k.right}, slow down, and turn that way.`,
     done: (s, m, b) => { // straight on is the reference; what counts is the indicator that was on when the turn began
       if (Math.abs(s.r) < 0.03 || m.psi == null) { m.psi = s.psi; m.way = 0; m.sig = s.ind; return false; }

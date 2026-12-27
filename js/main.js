@@ -23,7 +23,7 @@ import { SPECS } from './specs.js';
 import { Basics, STEPS } from './basics.js';
 import { Cruise } from './cruise.js';
 import { TIPS } from './tips.js';
-import { CHAPTERS, PART, PHRASES, chapter, nextChapter, picture, padPic, wheelPic } from './tutorial.js';
+import { CHAPTERS, PART, PHRASES, chapter, keyPic, nextChapter, picture, padPic, wheelPic } from './tutorial.js';
 import { Drivers, MOST, own, shared, fit, okLessons, okTests, addLessons, addTests, readDrivers } from './drivers.js';
 import { speak, hush, hasVoice, setVoice, voicesFor, natural, label as voiceName, onVoices, talking } from './voice.js';
 
@@ -141,7 +141,12 @@ function accidentStep(dt) { // returns true while it lasts
 function endAccident() { accident = null; $('accident').className = 'clear'; setTimeout(() => { if (!accident) $('accident').hidden = true; }, 500); traffic.hz.tidy(); }
 function mend() { if (trip && !trip.moved) { trip = null; $('away').hidden = true; } if (accident) { accident = null; traffic.hz.tidy(); $('accident').hidden = true; } crashT = jam = 0; exam.crashed = false; exam.contact = null; if (wrecked) { wrecked = false; crash.reset(); world.mend(); } }
 // Real cities are loaded the first time they are chosen; everything else uses the practice town.
-function useRealm(id) { if (here === id) return; mend(); here = id; ({ town, roads, traffic, gps, crash, free } = realms[id]); town.face?.(id); world.sky.renderOrder = town.next ? -50 : 0; } // behind the hills on the horizon
+const recent = []; // real towns, the last one used first: each takes about 100 MB, so only two stay loaded
+function tidyRealms(id) {
+  recent.splice(0, recent.length, id, ...recent.filter((k) => k !== id)); const views = () => [...new Set(Object.values(realms).map((r) => r.view).filter(Boolean))];
+  for (const k of recent.slice(2)) if (k !== here && realms[k]) { const v = realms[k].view; delete realms[k]; recent.splice(recent.indexOf(k), 1); world.drop(v, views()); }
+}
+function useRealm(id) { if (id !== 'town' && !(id in SIDES)) tidyRealms(id); if (here === id) return; mend(); here = id; ({ town, roads, traffic, gps, crash, free } = realms[id]); town.face?.(id); world.sky.renderOrder = town.next ? -50 : 0; } // behind the hills on the horizon
 async function loadCity(id) {
   const way = id in SIDES, r = await whole(`cities/${way ? 'motorway' : id}.json`); if (!r.ok) throw new Error(`The map did not load (${r.status}).`); const d = await r.json(); place();
   if (way) { const t = new Motorway(d), tr = new MotorwayTraffic(t), g = new MotorwayGps(t), c = new MotorwayCrash(t, tr); g.onSay = satnavSays; t.face(id); for (const k in SIDES) realms[k] = { town: t, roads: t.asTrack(), traffic: tr, gps: g, crash: c, free: new MotorwayFree(t, tr, exam), view: realms.apv?.view || new MotorwayView(t, tr, realms.town.view) }; return; }
@@ -245,7 +250,7 @@ function partOf(n) {
   if (n === 'left') return PART[b[st ? 'shiftDown' : 'indLeft']]; if (n === 'right') return PART[b[st ? 'shiftUp' : 'indRight']]; return n in b ? PART[b[n]] : n;
 }
 function showStep() { const s = basics.step; $('exam').hidden = !s; if (!s) return; const k = stepNames(), tip = s.text(k); if (showStep.now === s.title + tip) return; showStep.now = s.title + tip; // the button names change when a wheel is plugged in
-  { const pic = isG29(input.pad?.id || '') ? wheelPic : gamepad() ? padPic : null; $('xIcon').className = pic ? 'wheel' : ''; $('xIcon').innerHTML = pic ? pic(s.use(k).map(partOf)) : ''; } $('xEs').textContent = s.title; $('xEn').textContent = tip; if (!muted) speak(S.test.voice && 'en', '', `${s.title}. ${tip}`, S.volume); $('xLeft').textContent = `Step ${basics.i + 1} of ${STEPS.length}`; }
+  { const pic = isG29(input.pad?.id || '') ? wheelPic : gamepad() ? padPic : input.pad ? null : keyPic; $('xIcon').className = pic ? 'wheel' : ''; $('xIcon').innerHTML = pic ? pic(input.pad ? s.use(k).map(partOf) : s.use(k)) : ''; } $('xEs').textContent = s.title; $('xEn').textContent = tip; if (!muted) speak(S.test.voice && 'en', '', `${s.title}. ${tip}`, S.volume); $('xLeft').textContent = `Step ${basics.i + 1} of ${STEPS.length}`; }
 let bravo = 0, noteWas = '';
 function basicsStep(dt, st) {
   if (basics.over) { if ((bravo -= dt) <= 0) { finished('basics'); goHome(); openLearn('Well done, you know the controls. Here is your next chapter.'); } return; }
@@ -366,8 +371,8 @@ function openLearn(note = '') {
   $('lGo').textContent = !next ? 'Start again' : did[CHAPTERS[0].id] ? 'Next chapter' : 'Start'; setMode('learn'); $('lGo').focus({ preventScroll: true });
 }
 function openBrief(id, from) {
-  const c = chapter(id), i = CHAPTERS.indexOf(c); card = id; cardFrom = from; $('cTitle').textContent = c.name; $('cNo').textContent = `Chapter ${i + 1} of ${CHAPTERS.length}`; $('cPic').innerHTML = picture(id); $('cGoal').textContent = c.goal;
-  $('cTips').replaceChildren(...c.tips.map((t) => el('li', '', t))); setMode('brief'); $('cGo').focus({ preventScroll: true });
+  const c = chapter(id), i = CHAPTERS.indexOf(c); card = id; cardFrom = from; $('cTitle').textContent = c.name; $('cNo').textContent = `Chapter ${i + 1} of ${CHAPTERS.length}`; const by = !input.pad ? 'keys' : gamepad() ? 'pad' : ''; $('cPic').innerHTML = picture(id, by); $('cGoal').textContent = c.goal;
+  $('cTips').replaceChildren(...[c.other?.[by] || c.tips[0], ...c.tips.slice(1)].map((t) => el('li', '', t))); setMode('brief'); $('cGo').focus({ preventScroll: true });
 }
 function openTest() {
   lampKeys(); listKeys(); $('tKeys').hidden = hasVoice(S.test.voice); $('tKeys').textContent = NOVOICE; $('tGears').hidden = gears() === 'auto';
@@ -462,7 +467,7 @@ function limitSign(v) {
 }
 function testHud(dt) {
   $('xTime').textContent = clock(exam.time);
-  const v = verdict(exam.faults); $('xCount').textContent = exam.exam ? 'Exam' : exam.lesson ? `${exam.lesson.ok} of ${exam.lesson.goal} clean` : `${v.E} E, ${v.D} D, ${v.L} L`;
+  const v = verdict(exam.faults), n = v.E + v.D + v.L; $('xCount').textContent = exam.exam ? 'Exam' : exam.lesson ? `${exam.lesson.ok} of ${exam.lesson.goal} clean` : `${n ? n === 1 ? '1 mistake' : `${n} mistakes` : 'No mistakes'}${v.pass ? '' : ', failed'}`;
   $('xLimit').hidden = exam.exam; limitSign(exam.limit);
   if ((hintT -= dt) <= 0) { hintT = 0.25; $('xHint').textContent = exam.exam || !(S.test.hints || tutor) ? '' : exam.coach(keyNames(), car); }
   if (faultT > 0 && (faultT -= dt) <= 0) $('xFault').hidden = true;
@@ -626,6 +631,9 @@ $('bApp').onclick = async () => {
 navigator.serviceWorker?.register('sw.js').catch(() => {}); // not allowed everywhere; the game plays fine without it
 document.addEventListener('fullscreenchange', () => { $('bFull').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; });
 addEventListener('resize', frameView);
+// The graphics card can be reset (a driver update, the PC waking up). Wait for it, then draw everything again.
+$('view').addEventListener('webglcontextlost', () => { if (mode === 'drive') pause('The graphics card stopped for a moment. The picture should come back by itself.'); });
+$('view').addEventListener('webglcontextrestored', () => { for (const r of new Set(Object.values(realms).map((q) => q.view))) r?.remask?.(); world.weather.env = {}; world.weather.now = null; if (world.town) world.weather.set(inTown() ? scene : { time: 'day', sky: 'clear' }); if (mode === 'menu') $('menuNote').textContent = 'The picture is back. Resume when you are ready.'; });
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'drive') pause('Paused while you were away.'); });
 
 const map = $('map').getContext('2d');

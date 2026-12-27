@@ -4,7 +4,7 @@ window.checkGears = () => {
   const W = window.wheeldrive, S = W.input.settings, f = sim.fake, out = {}, msg = () => document.getElementById('msg').textContent, gas = (v) => { f.axes[2] = 1 - 2 * v; }, brake = (v) => { f.axes[5] = 1 - 2 * v; };
   const start = (creep) => { Object.assign(S, { gearbox: 'auto', city: 'town', traffic: '0', creep }); W.startFree(); sim.rest(); sim.tick(20); }, ok = (n, v) => { out[n] = v ? 'ok' : `FAILED: ${JSON.stringify({ hold: W.hold, gear: W.car.gear, vx: +W.car.vx.toFixed(2), msg: msg() })}`; };
   const hold = (i, n) => { f.buttons[i].pressed = true; sim.tick(n); f.buttons[i].pressed = false; sim.tick(2); };
-  S.paddles = 'stalks'; sim.autoP = false; start(true); ok('starts in P and says how to leave it', W.hold && /Hold the brake/.test(msg()));
+  S.paddles = 'stalks'; sim.autoP = false; sim.rest(); sim.tick(5); start(true); ok('starts in P and says how to leave it', W.hold && /Hold the brake/.test(msg()));
   sim.press(4); sim.tick(60); ok('D without the brake is refused', W.hold && W.car.speed < 0.05);
   gas(0.6); sim.tick(90); ok('throttle in P does nothing', W.hold && W.car.speed < 0.05); gas(0);
   brake(0.5); sim.tick(5); sim.press(4); sim.tick(60); ok('brake + right paddle gives D, still stopped', !W.hold && W.car.gear > 0 && W.car.speed < 0.05);

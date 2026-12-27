@@ -202,9 +202,10 @@ export class Setup {
       $('sDevice').replaceChildren(...pads.map((p) => new Option(deviceName(p), p.id, false, p.id === pad?.id)));
       $('sDevice').disabled = !pads.length;
     }
+    $('sNone').hidden = !!pad; $('setup').querySelector('.pick').hidden = !pads.length;
     $('sBody').hidden = $('guide').hidden = !pad; $('setup').querySelector('.tabs').hidden = !pad;
     const nd = inp.drops.length;
-    $('sState').textContent = inp.missing ? `${inp.missing} is not connected. Plug it in, or assign its controls again below.` : pad ? nd ? `Connected. It has dropped out ${nd === 1 ? 'once' : `${nd} times`} since you opened the game, last at ${inp.drops[nd - 1].toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Plug it straight into the PC, not a USB hub, and check the power cable.` : 'Connected, with no dropouts since you opened the game.' : pads.length ? 'Your saved wheel is not connected. Plug it in or choose another controller.' : 'No wheel found yet. Plug it in, then press any button on it so the browser can see it.';
+    $('sState').textContent = inp.missing ? `${inp.missing} is not connected. Plug it in, or assign its controls again below.` : pad ? nd ? `Connected. It has dropped out ${nd === 1 ? 'once' : `${nd} times`} since you opened the game, last at ${inp.drops[nd - 1].toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Plug it straight into the PC, not a USB hub, and check the power cable.` : 'Connected, with no dropouts since you opened the game.' : pads.length ? 'Your saved wheel is not connected. Plug it in or choose another controller.' : '';
     if (!pad) { if (this.job) this.cancel(); return; }
     if (this.built !== pad.id) this.build();
 

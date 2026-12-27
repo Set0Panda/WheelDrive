@@ -22,7 +22,8 @@ const PICS = {
 
 export const CHAPTERS = [
   { id: 'basics', name: "The car's controls", mins: 5, goal: 'Ten small steps in an empty town. The game shows you each button and notices when you have used it.',
-    tips: ['Your right foot does both pedals: throttle or brake, never both.', 'Look well ahead, not at the bonnet. The car goes where you look.', 'If a step does not notice what you did, pause and choose Skip this step.'] },
+    tips: ['Your right foot does both pedals: throttle or brake, never both.', 'Look well ahead, not at the bonnet. The car goes where you look.', 'If a step does not notice what you did, pause and choose Skip this step.'],
+    other: { keys: 'The longer you hold the up arrow, the harder the car pulls. Short taps keep it gentle.', pad: 'The triggers are the pedals, so squeeze them gently. Throttle or brake, never both.' } },
   { id: 'lights', name: 'Traffic lights and turns', mins: 5, goal: 'Turn at the lights until you have done it five times without a mistake.',
     tips: ['Indicate well before the junction, then slow down.', 'Red: stop before the line. Amber: stop too, unless braking would be dangerous.', 'Turning right, use the right lane. Turning left, use the left lane if there are two.', 'Turning left on green, let oncoming cars go first.', 'People may be crossing the street you turn into. They go first.'] },
   { id: 'giveway', name: 'STOP and giving way', mins: 5, goal: 'Cross and join other streets until five are clean.',
@@ -73,4 +74,10 @@ export function padPic(hot = []) {
 <circle cx="98" cy="70" r="16" fill="${on('ls')}"/>${dot('b3', 236, 54)}${dot('b0', 236, 88)}${dot('b2', 219, 71)}${dot('b1', 253, 71)}<circle cx="198" cy="104" r="16" fill="${on('rs')}"/>
 ${bar('b12', 128, 86, 10, 14)}${bar('b13', 128, 110, 10, 14)}${bar('b14', 114, 100, 14, 10)}${bar('b15', 138, 100, 14, 10)}${bar('b8', 142, 64, 12, 7)}${bar('b9', 176, 64, 12, 7)}</svg>`;
 }
-export const picture = (id) => (id === 'basics' ? box(`<g transform="translate(66 30)">${wheelPic(['padL', 'padR', 'brake', 'throttle']).replace('<svg viewBox="0 0 330 160"', '<svg width="348" height="169" viewBox="0 0 330 160"')}</g>`) : PICS[id]);
+// The keyboard, for whoever has neither. The parts go by what they do.
+export function keyPic(hot = []) {
+  const key = (k, x, y, s, w = 30) => { const on = hot.includes(k); return `<rect x="${x}" y="${y}" width="${w}" height="30" rx="4" fill="${on ? ME : '#59636a'}"/><text x="${x + w / 2}" y="${y + 20.5}" font-size="14" font-weight="700" text-anchor="middle" fill="${on ? '#14171a' : '#c9d0d4'}">${s}</text>`; };
+  return `<svg viewBox="0 0 330 160" aria-hidden="true">${key('shiftDown', 6, 12, 'Q')}${key('shiftUp', 74, 12, 'E')}${key('lookLeft', 116, 46, 'F')}${key('lookRight', 150, 46, 'G')}${key('hazard', 184, 46, 'H')}${key('lights', 218, 46, 'L')}
+${key('left', 26, 80, 'Z')}${key('right', 60, 80, 'X')}${key('handbrake', 74, 116, 'Space', 116)}${key('throttle', 260, 82, '↑')}${key('steer', 226, 116, '←')}${key('brake', 260, 116, '↓')}${key('steer', 294, 116, '→')}</svg>`;
+}
+export const picture = (id, by) => (id === 'basics' ? box(`<g transform="translate(66 30)">${(by === 'keys' ? keyPic(['shiftUp', 'brake', 'throttle', 'steer']) : by === 'pad' ? padPic(['ls', 'b4', 'b5', 'b6', 'b7']) : wheelPic(['padL', 'padR', 'brake', 'throttle'])).replace('<svg viewBox="0 0 330 160"', '<svg width="348" height="169" viewBox="0 0 330 160"')}</g>`) : PICS[id]);

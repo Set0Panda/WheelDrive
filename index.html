@@ -162,8 +162,8 @@ addEventListener('error', (e) => {
       <label class="set"><span>Your car<small>Engine or motor, tyres, indicators, crashes</small></span><input type="range" id="oOwn" min="0" max="1" step="0.05"></label>
       <label class="set"><span>Surroundings<small>Other cars, wind and rain</small></span><input type="range" id="oAround" min="0" max="1" step="0.05"></label>
       <label class="set"><span>Voices<small>The car goes quieter while they speak</small></span><input type="range" id="oTalk" min="0" max="1" step="0.05"></label>
-      <label class="set"><span>Spanish voice<small>The examiner and the satnav</small></span><select id="oVoEs"></select></label>
-      <label class="set"><span>English voice<small>Tutorial tips and translations</small></span><select id="oVoEn"></select></label>
+      <label class="set long"><span>Spanish voice<small>The examiner and the satnav</small></span><select id="oVoEs"></select></label>
+      <label class="set long"><span>English voice<small>Tutorial tips and translations</small></span><select id="oVoEn"></select></label>
       <label class="set"><span>Speaking speed</span><select id="oRate"><option value="0.85">Slower</option><option value="1">Normal</option><option value="1.15">Faster</option></select></label>
       <p id="oRobot" class="note" hidden>This browser only has the older Windows voices, which sound robotic. Play in Microsoft Edge to get natural ones, free.</p>
     </section>
@@ -287,6 +287,11 @@ addEventListener('error', (e) => {
       <div class="btns"><button id="gStart" class="primary">Guided setup</button><button id="gCheck">Check pedals</button><button id="gSkip" hidden>Skip</button><button id="gCancel" hidden>Cancel</button></div>
     </div>
   </header>
+  <div class="body" id="sNone" hidden>
+    <p class="note">No wheel or gamepad found yet.</p>
+    <ol><li>Plug it straight into the PC. If it has its own power cable, connect that too.</li><li>Press any button on it. The browser only shows it to the game after that.</li><li>Still nothing? Close other programs that use it, or try Chrome or Edge.</li></ol>
+    <p>You do not need one to play: the keyboard works everywhere, and the keys are listed under Settings, Controls.</p>
+  </div>
   <div class="body" id="sBody">
     <section class="pane">
       <ul id="pedRes" aria-live="polite"></ul>
@@ -302,11 +307,11 @@ addEventListener('error', (e) => {
     </section>
     <section class="pane">
       <h2>Wheel heavy to turn by hand?</h2>
-      <p>That is usually the wheel's own centring spring, not the game. Lower the centring spring strength in G HUB, or let the game ask the wheel to switch it off (Chrome or Edge, G29 only, not yet proven on your wheel).</p>
+      <p>That is usually the wheel's own centring spring, not the game. Lower the centring spring strength in G HUB, or let the game ask the wheel to switch it off (Chrome or Edge, G29 only, not tested on a real wheel yet).</p>
       <div class="btns"><button id="spOff">Switch spring off</button><button id="spOn">Switch spring on</button></div>
       <p id="spState"></p>
       <h2>Force feedback <em>experimental</em></h2>
-      <p>Works only with a G29 in Chrome or Edge, and has not been proven on your wheel yet. Keep both hands on the wheel, start low, and turn on “Flip direction” if it pulls into the bend instead of straightening up.</p>
+      <p>Works only with a G29 in Chrome or Edge, and has not been tested on a real wheel yet. Keep both hands on the wheel, start low, and turn on “Flip direction” if it pulls into the bend instead of straightening up.</p>
       <div class="btns"><button id="fConnect">Connect wheel motor</button></div>
       <p id="fState"></p>
       <label class="set"><span>Turn on</span><input type="checkbox" id="fOn"></label>
