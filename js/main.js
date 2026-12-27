@@ -27,6 +27,7 @@ import { CHAPTERS, PART, PHRASES, chapter, keyPic, nextChapter, picture, padPic,
 import { Drivers, MOST, own, shared, fit, okLessons, okTests, addLessons, addTests, readDrivers } from './drivers.js';
 import { answers, fits, shuffle } from './checks.js';
 import { lightUp, padChart, wheelChart } from './diagram.js';
+import { Dash } from './dash.js';
 import { speak, hush, hasVoice, setVoice, voicesFor, natural, label as voiceName, onVoices, talking } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
@@ -682,22 +683,15 @@ $('view').addEventListener('webglcontextlost', () => { if (mode === 'drive') pau
 $('view').addEventListener('webglcontextrestored', () => { for (const r of new Set(Object.values(realms).map((q) => q.view))) r?.remask?.(); world.weather.env = {}; world.weather.now = null; if (world.town) world.weather.set(inTown() ? scene : { time: 'day', sky: 'clear' }); if (mode === 'menu') $('menuNote').textContent = 'The picture is back. Resume when you are ready.'; });
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'drive') pause('Paused while you were away.'); });
 
-const map = $('map').getContext('2d');
+const map = $('map').getContext('2d'), dash = new Dash();
 
 function hud(st) {
-  const f = car.spec.motor ? Math.min(1, Math.abs(car.load)) : Math.min(1, car.rpm / car.spec.redline);
-  const mph = S.units === 'mph' && game !== 'test'; // Spanish limits are in km/h, so the test always is
-  $('speed').textContent = Math.round(car.speed * (mph ? 2.23694 : 3.6)); $('unit').textContent = mph ? 'mph' : 'km/h';
-  const auto = inTown() && gears() === 'auto', sel = hold ? 'P' : car.gear < 0 ? 'R' : 'D';
-  $('gear').textContent = auto ? sel : car.gear < 0 ? 'R' : car.gear || 'N';
-  if (auto) for (const el of $('prnd').children) el.className = el.textContent === sel ? 'on' : '';
-  $('aL').className = (hazard || exam.ind < 0) && blinkOn ? 'on' : ''; $('aR').className = (hazard || exam.ind > 0) && blinkOn ? 'on' : '';
-  $('hud').classList.toggle('inside', world.mode === 1); // the dashboard already shows speed, gear and arrows
-  $('rpm').style.transform = `scaleX(${f})`; $('rpm').className = !car.spec.motor && f > 0.92 ? 'hot' : car.spec.motor && car.load < 0 ? 'regen' : '';
-  if (inTown()) $('gmode').textContent = { auto: 'Automatic', paddles: 'Paddles', h: 'H-pattern' }[gears()] + (muted ? ', muted' : '');
-  else $('gmode').textContent = { auto: 'Automatic', paddles: 'Paddles', h: 'H-pattern' }[gears()] + (S.aids ? '' : ', aids off') + (muted ? ', muted' : '');
-  $('iSteer').style.left = `${50 + st.steer * 48}%`;
-  for (const [id, v] of [['iThr', st.throttle], ['iBrake', st.brake], ['iClutch', st.clutch]]) $(id).style.transform = `scaleY(${v})`;
+  const motor = car.spec.motor, auto = inTown() && gears() === 'auto', gone = $('xBar').hidden || $('xLimit').hidden; // an exam does not show the limit
+  dash.update({ st, speed: car.speed, auto, beams, hold, mph: S.units === 'mph' && game !== 'test', cap: gone ? 0 : +$('xLimit').textContent || 0, // Spanish limits are in km/h, so the test always is
+    rev: motor ? Math.abs(car.load) : car.rpm / car.spec.redline, hot: !motor && car.rpm > car.spec.redline * 0.92, regen: motor && car.load < 0,
+    gear: auto ? (hold ? 'P' : car.gear < 0 ? 'R' : 'D') : String(car.gear < 0 ? 'R' : car.gear || 'N'), note: [{ paddles: 'Paddles', h: 'H-pattern' }[gears()], muted && 'Muted'].filter(Boolean).join(', '),
+    left: (hazard || exam.ind < 0) && blinkOn, right: (hazard || exam.ind > 0) && blinkOn });
+  $('hud').classList.toggle('inside', world.mode === 1); // the cockpit already shows speed, gear and arrows
   if (inTown()) {
     const w = town.where(car.x, car.z, car.psi, car.w?.edge), lesson = game === 'test', help = lesson && !exam.exam && S.test.map; let next = gps.next, pin = gps.dest;
     if (!lesson && w.edge) limitSign(town.limitAt(w.edge, w.u, w));

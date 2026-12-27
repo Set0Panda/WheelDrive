@@ -85,6 +85,8 @@ A key works like a foot: the longer you hold it, the further the pedal goes down
 
 **Steering** (Settings): *Light* is the default and needs little turning to park, then firms up with speed. From about 70 km/h all three get steadily calmer, so at 120 km/h a small movement of the wheel only drifts the car across its lane. *Medium* and *Like a real car* need more.
 
+**Dashboard:** the panel at the bottom right shows your speed, with a red mark at the speed limit. The dial turns red when you go over it. Below the speed is the gear, and beside it are the pedals and the position of the wheel. The clutch only shows in manual. In the cockpit you see just the pedals, because the car has its own dials.
+
 **Cars on the street:** seven models (hatchback, SUV, saloon, electric, city car, estate, van), each with its own lamps, grille and wheels. The four you can drive also differ inside, in the finish across the dashboard.
 
 **Cameras:** cockpit, bonnet, chase and far chase, plus a parking view from above that is offered below 10 km/h and goes back to your driving view when you speed up. The game remembers your choice. The outside cameras move closer to the car instead of going into a building or a balcony.

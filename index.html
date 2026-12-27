@@ -67,16 +67,18 @@ addEventListener('error', (e) => {
   <div id="gap" hidden></div>
   <div id="msg" role="status"></div>
   </div>
-  <div class="inputs" aria-hidden="true">
-    <div class="steerbar"><i id="iSteer"></i></div>
-    <div class="peds"><span><i id="iClutch" class="c"></i></span><span><i id="iBrake" class="b"></i></span><span><i id="iThr" class="t"></i></span></div>
-  </div>
-  <div class="cluster">
-    <div class="rpm"><i id="rpm"></i></div>
-    <div class="arrows"><i id="aL">◀</i><i id="aR">▶</i></div>
-    <div class="row"><b id="gear">1</b><span id="speed">0</span><small id="unit">km/h</small></div>
-    <div id="prnd" hidden><i>P</i><i>R</i><i>D</i></div>
-    <div class="mode" id="gmode">Automatic</div>
+  <div id="dash">
+    <div class="feet" aria-hidden="true">
+      <svg id="iSteer" viewBox="0 0 48 48"><circle cx="24" cy="24" r="20"/><path d="M5 22c9-3 29-3 38 0M24 27v16"/><path class="mark" d="M24 1.5v5"/></svg>
+      <div class="peds"><span class="c"><b><i id="iClutch"></i></b>Clutch</span><span class="b"><b><i id="iBrake"></i></b>Brake</span><span class="t"><b><i id="iThr"></i></b>Throttle</span></div>
+    </div>
+    <div id="dial">
+      <svg id="dArc" viewBox="0 0 240 240" aria-hidden="true"></svg>
+      <div class="lamps"><i id="aL">◀</i><i id="dBeam"></i><i id="dHold"></i><i id="aR">▶</i></div>
+      <span id="speed">0</span><small id="unit">km/h</small>
+      <div class="sel"><b id="gear" hidden>1</b><div id="prnd"><i>P</i><i>R</i><i>D</i></div></div>
+      <div id="gmode"></div>
+    </div>
   </div>
 </div>
 

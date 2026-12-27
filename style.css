@@ -69,14 +69,25 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 3px; padding:
 #where { padding: 7px 22px 8px; background: var(--plate); color: #0b3f86; box-shadow: inset 0 0 0 3px var(--plate), inset 0 0 0 5px #0b3f86; border-radius: 4px; text-align: center; max-width: 100%; } #where[hidden] { display: none; } #where b { display: block; font-size: 25px; line-height: 1.15; } #where span { display: block; font-size: 15px; }
 #msg { font-size: 25px; line-height: 1.3; font-weight: 700; text-align: center; padding: 8px 20px; background: #14171ad9; border-radius: 4px; } #msg:empty { display: none; }
 @media (max-width: 1500px) { #msg { font-size: 20px; max-width: 400px; } } /* clear of the cockpit's mirror */
-.cluster { position: absolute; right: 24px; bottom: 22px; width: 268px; padding: 12px 16px; background: #14171ab8; }
-.rpm { height: 12px; background: #0009; overflow: hidden; } .rpm i { display: block; height: 100%; background: var(--text); transform-origin: left; } .rpm i.hot { background: var(--red); } .rpm i.regen { background: #3be07a; }
-.row { display: flex; align-items: baseline; gap: 8px; } .row b { font-size: 46px; width: 48px; } #speed { font-size: 66px; line-height: 1.1; font-weight: 700; flex: 1; text-align: right; }
-.mode { color: var(--soft); font-size: 14px; }
-.inputs { position: absolute; left: 24px; bottom: 22px; width: 190px; padding: 12px; background: #14171ab8; }
-.steerbar { position: relative; height: 8px; background: #0009; } .steerbar i { position: absolute; left: 50%; top: -3px; width: 6px; height: 14px; margin-left: -3px; background: #fff; }
-.peds { display: flex; gap: 8px; margin-top: 12px; } .peds span { flex: 1; height: 44px; background: #0009; display: flex; align-items: flex-end; } .peds i { width: 100%; height: 100%; transform-origin: bottom; transform: scaleY(0); }
-.peds .t { background: var(--green); } .peds .b { background: var(--red); } .peds .c { background: #6fa8dc; }
+/* The driver's panel, bottom right: pedals and wheel, then the dial. Everything in the dial is sized in em, so it scales as one. */
+#dash { --d: clamp(165px, min(27vh, 16vw), 300px); position: absolute; right: 20px; bottom: 18px; display: flex; align-items: flex-end; gap: calc(var(--d) * 0.05); padding: calc(var(--d) * 0.05); font-size: calc(var(--d) / 15); background: #14171ad0; border-radius: calc(var(--d) * 0.1); text-shadow: none; }
+#dial { position: relative; width: 15em; height: 14.4em; } #dArc { position: absolute; inset: 0 0 auto; width: 15em; height: 15em; overflow: visible; }
+#dArc path { fill: none; stroke: var(--text); } #dArc .track { stroke: #3a4249; stroke-width: 11; } #dArc .thin { stroke-width: 3; stroke: #2b3238; }
+#dArc #dSpeed { stroke-width: 11; } #dArc #dRev { stroke-width: 3; stroke: #8fa0aa; } #dArc #dRev.hot { stroke: var(--red); } #dArc #dRev.regen { stroke: #3be07a; }
+#dTicks path { stroke: #14171a; stroke-width: 1.5; } #dTicks text { fill: var(--soft); font-size: 13px; text-anchor: middle; } #dArc #dCap { stroke: #ff3b30; stroke-width: 5; stroke-linecap: round; }
+#dial.over #dSpeed { stroke: var(--red); } #dial.over #speed { color: var(--red); }
+#dial > :not(svg) { position: absolute; left: 0; right: 0; text-align: center; }
+#speed { top: 1.12em; font-size: 4em; line-height: 1; font-weight: 700; } #unit { top: 8.35em; color: var(--soft); font-size: 1em; line-height: 1.2; }
+.lamps { top: 2.9em; display: flex; justify-content: center; align-items: center; gap: 0.6em; } .lamps i { width: 1.4em; height: 1.4em; line-height: 1.4em; font-size: 1.05em; font-style: normal; color: #4be389; opacity: 0.2; } .lamps i.on { opacity: 1; }
+.lamps svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; } .lamps #dHold.on { color: var(--red); }
+.sel { top: 10.9em; } #prnd { display: inline-flex; gap: 0.1em; } #prnd[hidden] { display: none; } #prnd i { width: 1.45em; height: 1.45em; line-height: 1.5em; border-radius: 0.25em; font-style: normal; font-size: 1.2em; font-weight: 700; color: #8d979d; } #prnd i.on { background: var(--text); color: #14171a; }
+#gear { display: inline-block; min-width: 1.4em; font-size: 1.9em; line-height: 1.25; border-radius: 0.2em; background: var(--text); color: #14171a; }
+#gmode { top: 16.4em; font-size: 0.85em; line-height: 1.2; color: var(--soft); white-space: nowrap; } #dial:has(#gmode:not(:empty)) { height: 15em; }
+.feet { display: flex; flex-direction: column; align-items: center; gap: 0.9em; padding-bottom: 0.2em; }
+#iSteer { width: 4.4em; height: 4.4em; fill: none; stroke: #c9d0d3; stroke-width: 4; } #iSteer .mark { stroke: var(--yellow); stroke-width: 5; }
+.peds { display: flex; gap: 0.5em; } .peds span { min-width: 3.9em; font-size: max(13px, 0.9em); line-height: 1.3; color: var(--soft); text-align: center; } .peds b { display: block; height: calc(var(--d) * 0.4); width: calc(var(--d) * 0.145); margin: 0 auto 0.35em; background: #333b42; border-radius: 0.3em; overflow: hidden; }
+.peds i { display: block; height: 100%; transform-origin: bottom; transform: scaleY(0); } .peds .t i { background: var(--green); } .peds .b i { background: var(--red); } .peds .c i { background: #6fa8dc; }
+#dash:not(.manual) .peds .c { display: none; }
 #exam { display: flex; align-items: center; gap: 16px; padding: 14px 26px 14px 18px; background: var(--sign); box-shadow: inset 0 0 0 3px var(--sign), inset 0 0 0 5px #fff; border-radius: 6px; max-width: 100%; }
 #exam b { display: block; font-size: 23px; line-height: 1.2; } #exam span { color: #e3edf9; } #exam small { display: block; margin-top: 3px; font-size: 16px; color: #e3edf9; } #exam small:empty { display: none; }
 /* The satnav's instruction is the top of the map, in one panel with it. */
@@ -85,16 +96,14 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 3px; padding:
 #exam #xDist:empty { display: none; } .bigtext #exam.nav { zoom: 1.25; width: calc(var(--map) / 1.25); margin-bottom: -6.4px; }
 #xIcon { width: 54px; height: 54px; flex: none; } #xIcon:empty { display: none; } #xIcon svg { width: 100%; height: 100%; display: block; }
 #xHint { padding: 7px 18px; background: #14171ad9; border-radius: 4px; font-size: 21px; font-weight: 700; text-align: center; max-width: 100%; } #xHint:empty { display: none; }
-#prnd { display: flex; gap: 14px; margin-top: 6px; font-size: 19px; font-weight: 700; } #prnd i { font-style: normal; opacity: 0.35; } #prnd i.on { opacity: 1; }
 #xFault { padding: 10px 18px; background: #14171ae8; border-radius: 4px; max-width: 100%; } #xFault b { display: block; font-size: 19px; color: var(--red); } #xFault.L b { color: var(--yellow); }
 #xBar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 8px 14px 8px 8px; border-radius: 6px; background: #14171ab8; font-size: 18px; max-width: 100%; } #xTime { font-size: 28px; font-weight: 700; line-height: 1; }
 #xLimit { width: 58px; height: 58px; border-radius: 50%; border: 8px solid #c1121f; background: #fff; color: #111; font-style: normal; font-weight: 700; font-size: 24px; display: grid; place-items: center; text-shadow: none; }
-.arrows { display: flex; justify-content: space-between; font-size: 22px; line-height: 1; margin: 8px 0 -14px; height: 22px; } .arrows i { font-style: normal; color: #4be389; opacity: 0.13; } .arrows i.on { opacity: 1; }
 .verdict { font-size: 20px; } #rList article { display: grid; grid-template-columns: 116px 1fr 60px; gap: 4px 16px; padding: 12px 0; border-top: 1px solid var(--line); } #rList p { margin: 2px 0; color: var(--soft); } #rList .sev { font-weight: 700; color: var(--yellow); } #rList .E .sev { color: var(--red); } #rList .D .sev { color: #ff9f43; } #rList time { text-align: right; color: var(--soft); }
 #tHist { margin-top: 14px; color: var(--soft); } #tRows { list-style: none; margin: 14px 0 0; padding: 0; } #tRows:empty { display: none; } #tRows li { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 11px 2px; border-bottom: 1px solid #2a3036; } #tRows b { min-width: 7.5em; } #tRows span { color: var(--soft); } #tRows .ok b { color: #6fcf7c; } #tRows .no b { color: #ff7a66; }
-@media (max-width: 640px) { .ax { grid-template-columns: 74px 1fr 54px; } .ax .where { display: none; } .ax button { grid-column: 2 / -1; justify-self: start; } #where b { font-size: 18px; } .inputs { display: none; } .panel { padding: 18px; } }
+@media (max-width: 640px) { .ax { grid-template-columns: 74px 1fr 54px; } .ax .where { display: none; } .ax button { grid-column: 2 / -1; justify-self: start; } #where b { font-size: 18px; } .feet { display: none; } .panel { padding: 18px; } }
 
-.inside .cluster { display: none; }
+.inside #dial, .inside #iSteer { display: none; } /* the cockpit has its own dials */
 
 #boot { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; justify-content: center; padding-left: clamp(24px, 6vw, 120px); background: var(--ink); color: var(--soft); font-size: 20px; } #boot b { color: var(--text); font-size: clamp(48px, 6vw, 96px); line-height: 1.1; }
 #home { position: fixed; inset: 0; overflow: auto; display: flex; flex-direction: column; justify-content: safe center; padding: 24px clamp(24px, 6vw, 120px); background: linear-gradient(90deg, #14171af5 0, #14171add 30%, #14171a00 62%); }
@@ -116,7 +125,7 @@ button.listening { background: #f4c81d; color: #14171a; border-color: #f4c81d; }
 #rMap { display: block; width: 100%; height: auto; margin: 12px 0 18px; border-radius: 6px; } #rList article button { margin: 6px 0 2px; }
 
 /* large text: the sizes given in screen units are divided by the same factor, so that everything still fits */
-.bigtext #top, .bigtext #xBar, .bigtext .panel, .bigtext .drawer, .bigtext #home > * { zoom: 1.25; }
+.bigtext #dash, .bigtext #top, .bigtext #xBar, .bigtext .panel, .bigtext .drawer, .bigtext #home > * { zoom: 1.25; }
 .bigtext .drawer { height: calc(100vh / 1.25); width: min(clamp(480px, 42vw, 700px), calc(100vw / 1.25)); }
 .bigtext #top { width: min(44vw, 700px); } .bigtext .panel { max-height: calc((100vh - 24px) / 1.25); width: min(430px, calc((100vw - 24px) / 1.25)); } .bigtext .panel.wide { width: min(900px, calc((100vw - 24px) / 1.25)); } .bigtext #home h1 { zoom: 1; }
 /* After hitting someone: the car has stopped, the picture dims, and it says what happened. */
