@@ -32,6 +32,24 @@ export function kerbs(T) {
   R.LOW = LOW; cv.width = 1;
 }
 
+// Open ground: paved in the map only because nothing is known about it. More than about 24 m from every house somewhere, grown
+// back towards the houses, and kept off the pavements and footpaths. Drawn as empty plots of earth and dry grass.
+export function waste(T) {
+  const R = T.shape, PAD = 32, W = LOW + 2 * PAD, H = W / 2, k = LOW / R.S, m = PAD / k, cv = document.createElement('canvas'); cv.width = cv.height = W; const g = cv.getContext('2d', { willReadFrequently: true }), [bx, bz] = T.box, n = H * H; // distances are worked out at half the size
+  const path = (l) => { g.beginPath(); l.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); }, clean = (q, c) => { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = c; g.fillRect(0, 0, W, W); g.setTransform(k, 0, 0, k, PAD - q.x * k, PAD - q.z * k); g.lineJoin = g.lineCap = 'round'; }, read = () => g.getImageData(0, 0, W, W).data;
+  const spread = (f) => { // thirds of a pixel to the nearest zero
+    for (let i = H + 1; i < n - H; i++) { const v = Math.min(f[i - 1] + 3, f[i - H] + 3, f[i - H - 1] + 4, f[i - H + 1] + 4); if (v < f[i]) f[i] = v; }
+    for (let i = n - H - 2; i > H; i--) { const v = Math.min(f[i + 1] + 3, f[i + H] + 3, f[i + H + 1] + 4, f[i + H - 1] + 4); if (v < f[i]) f[i] = v; } return f; };
+  for (const q of R.sheets) {
+    const near = (l) => l.some(([x, z]) => x > q.x - m - 60 && x < q.x + R.S + m + 60 && z > q.z - m - 60 && z < q.z + R.S + m + 60), houses = T.houses.filter((h) => near(h.p));
+    clean(q, '#fff'); g.fillStyle = '#000'; for (const h of houses) { path(h.p); g.fill(); } const px = read(), far = new Uint8Array(n), back = new Uint8Array(n); for (let i = 0; i < n; i++) far[i] = px[(Math.floor(i / H) * W + i % H) * 8] < 128 ? 0 : 200; spread(far); for (let i = 0; i < n; i++) back[i] = far[i] >= 12 * k * 3 ? 0 : 200; spread(back);
+    clean(q, '#000'); g.fillStyle = '#fff'; if (T.paved) for (const p of T.paved) { path(p); g.fill(); } else g.fillRect(-bx - 45, -bz - 45, 2 * bx + 90, 2 * bz + 90);
+    g.fillStyle = g.strokeStyle = '#000'; g.lineWidth = 11; for (const h of houses) { path(h.p); g.closePath(); g.fill(); g.stroke(); } for (const e of T.edges) if (near(e.pts)) { g.lineWidth = e.wl + e.wr + (e.rural ? 2 : 9); path(e.pts); g.stroke(); } g.lineWidth = 7; for (const p of T.walk) if (near(p)) { path(p); g.stroke(); }
+    const free = read(); q.wild = new Uint8Array(LOW * LOW); for (let j = 0; j < LOW; j++) for (let i = 0; i < LOW; i++) { if (back[((j + PAD) >> 1) * H + ((i + PAD) >> 1)] <= 8 * k * 3) q.wild[j * LOW + i] = free[((j + PAD) * W + i + PAD) * 4]; }
+  }
+  cv.width = 1;
+}
+
 // The small pieces of ground with streets all round them: middles of roundabouts, strips between two carriageways,
 // tips at junctions. Each is a list of one-metre squares. Anything with a house on it is a block, not an island.
 export function islands(T, most = 3200) {
@@ -55,11 +73,12 @@ export function islands(T, most = 3200) {
 let far1, far2;
 function close(d) {
   const r = 1.2 * SCALE * 3, n = d.length; far1 ??= new Uint8Array(n); far2 ??= new Uint8Array(n); // distances in thirds of a pixel
-  const sweep = (f) => {
-    for (let i = N + 1; i < n - N; i++) { let v = f[i]; if (v < 2) continue; let k = f[i - 1] + 3; if (k < v) v = k; k = f[i - N] + 3; if (k < v) v = k; k = f[i - N - 1] + 4; if (k < v) v = k; k = f[i - N + 1] + 4; if (k < v) v = k; f[i] = v; }
-    for (let i = n - N - 2; i > N; i--) { let v = f[i]; if (v < 2) continue; let k = f[i + 1] + 3; if (k < v) v = k; k = f[i + N] + 3; if (k < v) v = k; k = f[i + N + 1] + 4; if (k < v) v = k; k = f[i + N - 1] + 4; if (k < v) v = k; f[i] = v; }
+  const sweep = (f, big) => { // big: the greatest distance that matters. Four pixels at a time are skipped where nothing is near
+    const w = new Uint32Array(f.buffer), M = N >> 2, B = big * 0x01010101, same = (j, u) => w[j] === B && w[j - 1] === B && w[j + 1] === B && w[j + u] === B && w[j + u - 1] === B && w[j + u + 1] === B;
+    for (let i = N + 1; i < n - N; i++) { if (!(i & 3)) { const j = i >> 2; if (w[j] === 0 || same(j, -M)) { i += 3; continue; } } let v = f[i]; if (v < 2) continue; let k = f[i - 1] + 3; if (k < v) v = k; k = f[i - N] + 3; if (k < v) v = k; k = f[i - N - 1] + 4; if (k < v) v = k; k = f[i - N + 1] + 4; if (k < v) v = k; f[i] = v; }
+    for (let i = n - N - 2; i > N; i--) { if ((i & 3) === 3) { const j = i >> 2; if (w[j] === 0 || same(j, M)) { i -= 3; continue; } } let v = f[i]; if (v < 2) continue; let k = f[i + 1] + 3; if (k < v) v = k; k = f[i + N] + 3; if (k < v) v = k; k = f[i + N + 1] + 4; if (k < v) v = k; k = f[i + N - 1] + 4; if (k < v) v = k; f[i] = v; }
   };
-  for (let i = 0; i < n; i++) far1[i] = d[i] >= 128 ? 0 : 200; sweep(far1); for (let i = 0; i < n; i++) far2[i] = far1[i] >= r ? 0 : 200; sweep(far2);
+  for (let i = 0; i < n; i++) far1[i] = d[i] >= 128 ? 0 : 8; sweep(far1, 8); for (let i = 0; i < n; i++) far2[i] = far1[i] >= r ? 0 : 20; sweep(far2, 20);
   for (let i = 0; i < n; i++) if (d[i] < 200 && far1[i] < r && far2[i] > r + 3) { const v = 128 + (far2[i] - r - 5) * 30; /* less than a pixel is only rounding: ordinary kerbs stay as they are */ if (v > d[i]) d[i] = v > 235 ? 235 : v; }
 }
 
@@ -75,6 +94,7 @@ export function roadShape(T) {
   return { sheets: [...sheets.values()], N, RIM, k, S,
     index(x, z) { this.no ??= new Map([...sheets.keys()].map((q, i) => [q, i])); return this.no.get(Math.floor(x / S) * 1024 + Math.floor(z / S)); }, // which sheet a place is on
     curb(x, z) { const q = sheets.get(Math.floor(x / S) * 1024 + Math.floor(z / S)); return q ? q.curb[Math.floor((z - q.z) / S * LOW) * LOW + Math.floor((x - q.x) / S * LOW)] / 255 : 1; },
+    wild(x, z) { const q = sheets.get(Math.floor(x / S) * 1024 + Math.floor(z / S)); return q?.wild ? q.wild[Math.floor((z - q.z) / S * LOW) * LOW + Math.floor((x - q.x) / S * LOW)] / 255 : 0; },
     at(x, z) { const I = Math.floor(x / S), J = Math.floor(z / S), q = sheets.get(I * 1024 + J); if (!q) return 0; const u = (x - q.x) * k + RIM - 0.5, v = (z - q.z) * k + RIM - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, p = j * N + i, d = q.data; return ((d[p] * (1 - a) + d[p + 1] * a) * (1 - b) + (d[p + N] * (1 - a) + d[p + N + 1] * a) * b) / 255; } };
 }
 

@@ -124,7 +124,7 @@ export class TownView {
     const G = this.group, T = this.town, N = T.nodes;
     const plane = (x0, x1, z0, z1, y, m, tile) => { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (x1 - x0) / tile, uv.getY(i) * (z1 - z0) / tile); const o = new THREE.Mesh(g, m); o.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); o.receiveShadow = true; G.add(o); };
     plane(-60, 820, -60, 410, 0, this.mats.asphalt = L.asphalt(), 3.2);
-    const grass = L.lawn(), paving = this.mats.paving = L.paving(); paving.map.repeat.set(0.3, 0.3); paving.normalMap.repeat.set(0.3, 0.3); grass.map.repeat.set(0.25, 0.25);
+    const grass = L.lawn(), paving = this.mats.paving = L.paving(); grass.map = grass.map.clone(); paving.map = paving.map.clone(); paving.normalMap = paving.normalMap.clone(); /* the pictures are shared with the real towns, the scale is not */ paving.map.repeat.set(0.3, 0.3); paving.normalMap.repeat.set(0.3, 0.3); grass.map.repeat.set(0.25, 0.25);
     const kerb = L.grime(new THREE.MeshStandardMaterial({ color: 0xb9b4a8, roughness: 0.9 }), { scale: 1.5, lo: 0.62, hi: 1.05 });
     const slab = (outline, top, holes = []) => {
       const s = new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, -z))); s.holes = holes.map((h) => new THREE.Path(h.map(([x, z]) => new THREE.Vector2(x, -z))));

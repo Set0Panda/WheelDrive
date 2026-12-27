@@ -71,6 +71,7 @@ export class Post {
 // ---- textures
 export function canvas(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d', { willReadFrequently: true }), w, h); return c; }
 export function texture(c, { srgb = true, repeat = true } = {}) { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; }
+const kept = new Map(), once = (k, make) => { if (!kept.has(k)) kept.set(k, make()); return kept.get(k); }; // the same picture for every town
 export function normalFrom(c, k) { // a grey height picture becomes a bump direction picture
   const w = c.width, h = c.height, s = c.getContext('2d').getImageData(0, 0, w, h).data, H = (x, y) => s[(((y + h) % h) * w + (x + w) % w) * 4] / 255;
   return texture(canvas(w, h, (g) => { const o = g.createImageData(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const dx = (H(x - 1, y) - H(x + 1, y)) * k, dy = (H(x, y + 1) - H(x, y - 1)) * k, l = 1 / Math.hypot(dx, dy, 1), i = (y * w + x) * 4; o.data[i] = (dx * l * 0.5 + 0.5) * 255; o.data[i + 1] = (dy * l * 0.5 + 0.5) * 255; o.data[i + 2] = (l * 0.5 + 0.5) * 255; o.data[i + 3] = 255; } g.putImageData(o, 0, 0); }), { srgb: false });
@@ -95,9 +96,12 @@ export function grime(m, { scale = 0.2, lo = 0.75, hi = 1.1, foot = 0, road = 0 
   m.customProgramCacheKey = () => `grime${scale}${lo}${hi}${foot}${road}`; return m;
 }
 export function asphalt() {
-  const h = canvas(512, 512, (g) => { g.fillStyle = '#777'; g.fillRect(0, 0, 512, 512); speckle(g, 512, 512, 42000, 0.6, 2.6); });
-  const c = canvas(512, 512, (g) => { g.fillStyle = '#6a6966'; g.fillRect(0, 0, 512, 512); speckle(g, 512, 512, 30000, 0.2, 2.4, '20,20,24', '225,215,200'); });
-  return grime(new THREE.MeshStandardMaterial({ map: texture(c), normalMap: normalFrom(h, 1.6), normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.93, envMapIntensity: 0.7 }), { scale: 0.16, lo: 0.7, hi: 1.12, road: 1 });
+  const [map, normalMap] = once('asphalt', () => {
+    const h = canvas(512, 512, (g) => { g.fillStyle = '#777'; g.fillRect(0, 0, 512, 512); speckle(g, 512, 512, 42000, 0.6, 2.6); });
+    const c = canvas(512, 512, (g) => { g.fillStyle = '#6a6966'; g.fillRect(0, 0, 512, 512); speckle(g, 512, 512, 30000, 0.2, 2.4, '20,20,24', '225,215,200'); });
+    return [texture(c), normalFrom(h, 1.6)];
+  });
+  return grime(new THREE.MeshStandardMaterial({ map, normalMap, normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.93, envMapIntensity: 0.7 }), { scale: 0.16, lo: 0.7, hi: 1.12, road: 1 });
 }
 // The pavements of a city lie KERB metres higher than the asphalt. Both are flat sheets, so the step between them is worked
 // out for each dot: the line of sight comes down from pavement height to the asphalt, and where it meets land there is a kerb.
@@ -130,6 +134,18 @@ export function tracks(mask, curb, R) {
       { float a = abs(vUv.x), t = exp(-pow((a - .5) / .17, 2.)) + .55 * exp(-pow(a / .2, 2.)); diffuseColor.a = .2 * t * vUv.y * mix(.35, 1.1, gf(vGw.xz * .21)) * (1. - snow * .5); }
       #include <alphatest_fragment>`); }; m.customProgramCacheKey = () => 'tracks'; return painted(m, mask, curb, R);
 }
+// Empty plots: bare earth with dry grass, where `wild` says so (js/roadshape.js).
+export function plot(wild, R) {
+  const m = lawn(), before = m.onBeforeCompile; m.onBeforeCompile = (s) => {
+    before(s); s.uniforms.wild = { value: wild }; s.vertexShader = 'attribute vec3 sheet; varying vec3 vSheet;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSheet = sheet;');
+    s.fragmentShader = 'uniform mediump sampler2DArray wild; varying vec3 vSheet;\n' + s.fragmentShader.replace('#include <alphatest_fragment>', `
+      { vec2 P = vGw.xz; float w = texture(wild, vec3((P - vSheet.xy) / ${R.S.toFixed(3)}, floor(vSheet.z + .5))).r + (gf(P * .5) - .5) * .7 * (1. - snow); diffuseColor.a = smoothstep(.4, .56, w); if (diffuseColor.a < .01) discard;
+        float l = dot(diffuseColor.rgb, vec3(.4, .5, .1)), grass = smoothstep(.42, .6, gf(P * .09) * .7 + gf(P * .8) * .3); vec3 earth = vec3(.3, .235, .165) * mix(.75, 1.12, gf(P * 1.9)) * mix(.88, 1.06, gf(P * 9.)), dry = vec3(.215, .215, .095) * mix(.6, 1.25, clamp(l * 5., 0., 1.));
+        diffuseColor.rgb = mix(mix(earth, dry, grass), diffuseColor.rgb, snow); }
+      #include <alphatest_fragment>`);
+  };
+  const key = m.customProgramCacheKey(); m.customProgramCacheKey = () => key + 'plot' + R.S; return blend(m);
+}
 // Asphalt only where `mask` is more than half white, with a kerb round it `edge` marks the outside of.
 export function shaped(m, mask, curb, R, edge) { // mask: a stack of sheets from js/roadshape.js, `sheet` on each corner says where one lies and which it is
   const before = m.onBeforeCompile; m.onBeforeCompile = (s) => {
@@ -147,15 +163,21 @@ export function shaped(m, mask, curb, R, edge) { // mask: a stack of sheets from
 }
 export function paving() {
   const lay = (g, tone) => { for (let x = 0; x < 8; x++) for (let y = 0; y < 8; y++) tone(g, x * 64, y * 64); };
-  const c = canvas(512, 512, (g) => { g.fillStyle = '#77726a'; g.fillRect(0, 0, 512, 512); lay(g, (k, x, y) => { const v = 168 + rnd() * 26; k.fillStyle = `rgb(${v + 6},${v},${v - 10})`; k.fillRect(x + 1.5, y + 1.5, 61, 61); k.strokeStyle = 'rgba(80,74,66,.28)'; k.lineWidth = 2; for (let i = 1; i < 4; i++) { k.beginPath(); k.moveTo(x + i * 16, y + 3); k.lineTo(x + i * 16, y + 61); k.stroke(); } }); speckle(g, 512, 512, 16000, 0.14); for (let i = 0; i < 26; i++) { g.fillStyle = 'rgba(40,36,32,.28)'; g.beginPath(); g.arc(rnd() * 512, rnd() * 512, 1.5 + rnd() * 3, 0, 7); g.fill(); } });
-  const h = canvas(512, 512, (g) => { g.fillStyle = '#333'; g.fillRect(0, 0, 512, 512); lay(g, (k, x, y) => { k.fillStyle = '#bbb'; k.fillRect(x + 2, y + 2, 60, 60); k.fillStyle = '#8a8a8a'; for (let i = 1; i < 4; i++) k.fillRect(x + i * 16 - 1, y + 3, 3, 58); }); speckle(g, 512, 512, 9000, 0.2); });
-  const m = grime(new THREE.MeshStandardMaterial({ color: 0xc6bbad, map: texture(c), normalMap: normalFrom(h, 1.4), roughness: 0.88 }), { scale: 0.35, lo: 0.7, hi: 1.08 }), before = m.onBeforeCompile; // older and newer stretches
+  const [map, normalMap] = once('paving', () => {
+    const c = canvas(512, 512, (g) => { g.fillStyle = '#77726a'; g.fillRect(0, 0, 512, 512); lay(g, (k, x, y) => { const v = 168 + rnd() * 26; k.fillStyle = `rgb(${v + 6},${v},${v - 10})`; k.fillRect(x + 1.5, y + 1.5, 61, 61); k.strokeStyle = 'rgba(80,74,66,.28)'; k.lineWidth = 2; for (let i = 1; i < 4; i++) { k.beginPath(); k.moveTo(x + i * 16, y + 3); k.lineTo(x + i * 16, y + 61); k.stroke(); } }); speckle(g, 512, 512, 16000, 0.14); for (let i = 0; i < 26; i++) { g.fillStyle = 'rgba(40,36,32,.28)'; g.beginPath(); g.arc(rnd() * 512, rnd() * 512, 1.5 + rnd() * 3, 0, 7); g.fill(); } });
+    const h = canvas(512, 512, (g) => { g.fillStyle = '#333'; g.fillRect(0, 0, 512, 512); lay(g, (k, x, y) => { k.fillStyle = '#bbb'; k.fillRect(x + 2, y + 2, 60, 60); k.fillStyle = '#8a8a8a'; for (let i = 1; i < 4; i++) k.fillRect(x + i * 16 - 1, y + 3, 3, 58); }); speckle(g, 512, 512, 9000, 0.2); });
+    return [texture(c), normalFrom(h, 1.4)];
+  });
+  const m = grime(new THREE.MeshStandardMaterial({ color: 0xc6bbad, map, normalMap, roughness: 0.88 }), { scale: 0.35, lo: 0.7, hi: 1.08 }), before = m.onBeforeCompile; // older and newer stretches
   m.onBeforeCompile = (s) => { before(s); s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', 'diffuseColor.rgb *= mix(mix(vec3(.74, .75, .78), vec3(1.05, 1., .94), smoothstep(.36, .62, gf(vGw.xz * .043))), vec3(1.), snow);\n#include <alphatest_fragment>'); }; m.customProgramCacheKey = () => 'paving'; return m;
 }
 export function setts() { // small dark stones, as laid on the islands
   const row = (g, tone) => { for (let y = 0; y < 16; y++) for (let x = -1; x < 16; x++) tone(g, x * 32 + (y % 2) * 16, y * 32); };
-  const c = canvas(512, 512, (g) => { g.fillStyle = '#4d4842'; g.fillRect(0, 0, 512, 512); row(g, (k, x, y) => { const v = 104 + rnd() * 34; k.fillStyle = `rgb(${v + 14},${v + 2},${v - 8})`; for (const o of [0, 512]) { k.beginPath(); k.roundRect(x + 2 + o, y + 2, 28, 28, 5); k.fill(); } }); speckle(g, 512, 512, 14000, 0.16); }), h = canvas(512, 512, (g) => { g.fillStyle = '#222'; g.fillRect(0, 0, 512, 512); row(g, (k, x, y) => { k.fillStyle = '#aaa'; for (const o of [0, 512]) { k.beginPath(); k.roundRect(x + 3 + o, y + 3, 26, 26, 7); k.fill(); } }); });
-  return grime(new THREE.MeshStandardMaterial({ map: texture(c), normalMap: normalFrom(h, 1.8), roughness: 0.9 }), { scale: 0.4, lo: 0.72, hi: 1.08 });
+  const [map, normalMap] = once('setts', () => {
+    const c = canvas(512, 512, (g) => { g.fillStyle = '#4d4842'; g.fillRect(0, 0, 512, 512); row(g, (k, x, y) => { const v = 104 + rnd() * 34; k.fillStyle = `rgb(${v + 14},${v + 2},${v - 8})`; for (const o of [0, 512]) { k.beginPath(); k.roundRect(x + 2 + o, y + 2, 28, 28, 5); k.fill(); } }); speckle(g, 512, 512, 14000, 0.16); }), h = canvas(512, 512, (g) => { g.fillStyle = '#222'; g.fillRect(0, 0, 512, 512); row(g, (k, x, y) => { k.fillStyle = '#aaa'; for (const o of [0, 512]) { k.beginPath(); k.roundRect(x + 3 + o, y + 3, 26, 26, 7); k.fill(); } }); });
+    return [texture(c), normalFrom(h, 1.8)];
+  });
+  return grime(new THREE.MeshStandardMaterial({ map, normalMap, roughness: 0.9 }), { scale: 0.4, lo: 0.72, hi: 1.08 });
 }
 export function shrub() { // a low round bush, green or in flower
   const g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position, n = g.attributes.normal, V = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { V.fromBufferAttribute(p, i); const k = 1 + 0.3 * (Math.sin(V.x * 7.1 + V.y * 3.3) * Math.sin(V.z * 6.3 - V.y * 5.7)) + 0.09 * Math.sin(V.x * 19 + V.z * 23); p.setXYZ(i, V.x * k * 0.62, Math.max(0, 0.24 + V.y * k * 0.36), V.z * k * 0.62); V.set(V.x, V.y * 0.8 + 0.35, V.z).normalize(); n.setXYZ(i, V.x, V.y, V.z); }
@@ -163,10 +185,13 @@ export function shrub() { // a low round bush, green or in flower
   return { g, leaf: leafy([]), bloom: leafy([['#d9618f', 70, 6], ['#f3e6ea', 34, 5]]) };
 }
 export function lawn() {
-  const c = canvas(512, 512, (g) => { g.fillStyle = '#75803f'; g.fillRect(0, 0, 512, 512); for (let i = 0; i < 26000; i++) { const x = rnd() * 512, y = rnd() * 512, l = 3 + rnd() * 7, t = rnd(); g.strokeStyle = t < 0.4 ? `rgba(50,66,24,${0.25 + rnd() * 0.3})` : t < 0.8 ? `rgba(136,150,72,${0.2 + rnd() * 0.3})` : `rgba(190,176,112,${rnd() * 0.35})`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 4, y - l); g.stroke(); } });
-  return grime(new THREE.MeshStandardMaterial({ map: texture(c), roughness: 1, envMapIntensity: 0.5 }), { scale: 0.07, lo: 0.66, hi: 1.16 });
+  const map = once('lawn', () => {
+    const c = canvas(512, 512, (g) => { g.fillStyle = '#75803f'; g.fillRect(0, 0, 512, 512); for (let i = 0; i < 26000; i++) { const x = rnd() * 512, y = rnd() * 512, l = 3 + rnd() * 7, t = rnd(); g.strokeStyle = t < 0.4 ? `rgba(50,66,24,${0.25 + rnd() * 0.3})` : t < 0.8 ? `rgba(136,150,72,${0.2 + rnd() * 0.3})` : `rgba(190,176,112,${rnd() * 0.35})`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 4, y - l); g.stroke(); } });
+    return texture(c);
+  });
+  return grime(new THREE.MeshStandardMaterial({ map, roughness: 1, envMapIntensity: 0.5 }), { scale: 0.07, lo: 0.66, hi: 1.16 });
 }
-export function decal(draw, w = 256, h = 256) { return new THREE.MeshStandardMaterial({ map: texture(canvas(w, h, draw), { repeat: false }), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, roughness: 0.9 }); }
+export function decal(draw, w = 256, h = 256) { return new THREE.MeshStandardMaterial({ map: once(draw, () => texture(canvas(w, h, draw), { repeat: false })), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, roughness: 0.9 }); }
 export const crack = (g) => { g.lineCap = 'round'; for (let k = 0; k < 2; k++) { let x = 30 + rnd() * 196, y = 10; g.strokeStyle = 'rgba(30,30,32,.5)'; g.beginPath(); g.moveTo(x, y); while (y < 246) { x += (rnd() - 0.5) * 34; y += 6 + rnd() * 12; g.lineWidth = 1 + rnd() * 1.8; g.lineTo(x, y); if (rnd() < 0.07) { g.lineTo(x + (rnd() - 0.5) * 40, y + 18); g.moveTo(x, y); } } g.stroke(); } };
 export const patch = (g) => { g.fillStyle = 'rgba(52,52,54,.5)'; g.fillRect(10, 10, 236, 236); g.strokeStyle = 'rgba(24,24,26,.55)'; g.lineWidth = 4; g.strokeRect(10, 10, 236, 236); g.globalCompositeOperation = 'source-atop'; speckle(g, 256, 256, 9000, 0.16, 1.4); };
 export function leather() { const h = canvas(256, 256, (g) => { g.fillStyle = '#888'; g.fillRect(0, 0, 256, 256); speckle(g, 256, 256, 9000, 0.7, 3.4); }), n = normalFrom(h, 1.1); n.repeat.set(5, 5); return n; }

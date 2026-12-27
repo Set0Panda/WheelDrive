@@ -70,15 +70,21 @@ export class World {
 
   // Forget a place that is not needed any more: everything on the graphics card that no other place uses.
   drop(view, others) {
-    const all = (v, out = new Set()) => { v.group.traverse((o) => { if (o.isInstancedMesh) out.add(o); if (o.geometry) out.add(o.geometry); for (const m of [o.material, o.customDepthMaterial].flat()) if (m) { out.add(m); for (const k in m) if (m[k]?.isTexture) out.add(m[k]); } }); if (v.mask) out.add(v.mask); if (v.curb) out.add(v.curb); return out; };
+    const all = (v, out = new Set()) => { v.group.traverse((o) => { if (o.isInstancedMesh) out.add(o); if (o.geometry) out.add(o.geometry); for (const m of [o.material, o.customDepthMaterial].flat()) if (m) { out.add(m); for (const k in m) if (m[k]?.isTexture) out.add(m[k]); } }); if (v.mask) out.add(v.mask); if (v.curb) out.add(v.curb); if (v.wildMap) out.add(v.wildMap); return out; };
     const keep = new Set(others.flatMap((v) => [...all(v)])); this.scene.remove(view.group); for (const o of all(view)) if (!keep.has(o)) o.dispose();
   }
 
   // Draws a place once, very small and unseen, so that nothing has to be prepared when the car drives into it.
   warm(view) {
     const now = this.town, G = view.group; if (!now || now === view) return; if (!G.parent) this.scene.add(G); const cut = []; G.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; cut.push(o); } });
-    now.group.visible = false; G.visible = true; const rt = this.warmRT ??= new THREE.WebGLRenderTarget(8, 8), r = this.renderer, was = r.getRenderTarget(); r.setRenderTarget(rt); r.render(this.scene, this.camera); r.setRenderTarget(was);
+    now.group.visible = false; G.visible = true; const rt = this.warmRT ??= new THREE.WebGLRenderTarget(8, 8), r = this.renderer, was = r.getRenderTarget(); r.setRenderTarget(rt); r.render(this.scene, this.camera); if (!this.high) { r.setRenderTarget(null); r.compile(this.scene, this.camera); } r.setRenderTarget(was);
     for (const o of cut) o.frustumCulled = true; G.visible = false; now.group.visible = true;
+  }
+  // Hands the materials of a place to the graphics card, which compiles them side by side while the next map is built.
+  prepare(view) {
+    const now = this.town, G = view.group, r = this.renderer; if (!now || now === view) return null; if (!G.parent) this.scene.add(G);
+    const was = r.getRenderTarget(); now.group.visible = false; G.visible = true; r.setRenderTarget(this.warmRT ??= new THREE.WebGLRenderTarget(8, 8)); const done = r.compileAsync(this.scene, this.camera); r.setRenderTarget(was); G.visible = false; now.group.visible = true;
+    return Promise.race([done, new Promise((q) => setTimeout(q, 8000))]);
   }
   // The picture as it is now, kept on top and faded out, to soften the change from one map to the next.
   melt() {
