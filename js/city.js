@@ -37,7 +37,7 @@ export class City {
       return Math.min(t, e.len * 0.42, 16);
     });
     for (const [i, s, at, kind, group, phase] of d.stops) { const e = this.edges[i], along = s > 0 ? m(at) : e.len - m(at); e.stops[s].push({ s: Math.min(along, e.len - e.trim[s > 0 ? 1 : 0]), kind, group, phase }); }
-    this.shape = roadShape(this);
+    this.crossing(); this.shape = roadShape(this);
     for (const [i, s, lit] of d.zebras) {
       const e = this.edges[i], u = m(s), [x, z, psi] = this.along(e, u); if (e.zebras.some((q) => Math.abs(q.s - u) < 7) || this.zebras.some((q) => Math.hypot(q.x - x, q.z - z) < 5.5)) continue;
       const q = { edge: e, s: u, x, z, psi, lit: !!lit, mid: !lit, peds: [], cool: 0 }; e.zebras.push(q); this.zebras.push(q);
@@ -50,7 +50,7 @@ export class City {
     this.grid = new Map(); for (const e of this.edges) for (let i = 1; i < e.pts.length; i++) {
       const [a, b] = [e.pts[i - 1], e.pts[i]], r = e.hw + 6; for (let x = Math.floor((Math.min(a[0], b[0]) - r) / CELL); x <= (Math.max(a[0], b[0]) + r) / CELL; x++) for (let z = Math.floor((Math.min(a[1], b[1]) - r) / CELL); z <= (Math.max(a[1], b[1]) + r) / CELL; z++) { const k = x * 4096 + z; if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(e, i); }
     }
-    this.houses = d.builds.map(([lv, l]) => ({ lv, p: pts(l) })); this.green = d.green.map(pts); this.water = d.water.map(pts); this.walk = d.walk.map(pts); this.trees = pts(d.trees).filter(([x, z]) => !this.isRoad(x, z, 0.6));
+    this.houses = d.builds.map(([lv, l]) => ({ lv, p: pts(l) })); this.green = d.green.map(pts); this.water = d.water.map(pts); this.walk = d.walk.map(pts); this.blocks(); this.trees = pts(d.trees).filter(([x, z]) => !this.isRoad(x, z, 0.6) && !this.inHouse(x, z));
     this.places = Object.fromEntries(d.places.map(([name, kind, e, s], i) => [`p${i}`, [spelled(name), tidy(/^(El Grau|Borriana|Town centre)/.test(kind) ? kind : `${kind}: ${name}`), this.edges[e], m(s)]]).filter(([, p]) => p[1]));
     if (d.gate) { /* the other carriageway of the same motorway leads out too */ // the street that leaves the map for the motorway, the one you come back in on, and everywhere it leads
       const [out, os, into, is] = d.gate, e = this.edges[out], far = farEnd(d.id), at = os > 0 ? e.len - 11 : 11, km = this.kms = ROADS[d.id], short = (o) => TOWNS[o].short || TOWNS[o].name;
@@ -59,6 +59,19 @@ export class City {
     }
     this.driven(); this.trees = this.trees.filter(([x, z]) => this.clear(x, z, 1.4)); this.placeParked(); this.start = this.findStart(d.start.map(m));
   }
+
+  // Where the two directions of an avenue change sides they cross each other. With no lights or signs there, whoever bears left gives way, and gets a sign that says so.
+  crossing() {
+    for (const n of this.nodes) { if (n.ends.length < 4) continue; const P = [];
+      for (const [e, k] of n.ends) { const s = -k; if (!e.ok || e.ring || e.len < 12 || e.oneway && s !== e.oneway || e.stops[s].some((q) => e.len - q.s < 30)) continue; const o = this.exits(n, 0, e).map(([h, q, d]) => [Math.abs(wrap(h - this.dir(e, s))), q, d]).sort((a, b) => a[0] - b[0])[0]; if (o && o[0] < 0.9) P.push(this.turnPath(this.lanePath(e, s, 0), this.lanePath(o[1], o[2], 0))); }
+      for (const a of P) for (const b of P) if (a.rel > b.rel + 0.05 && a.to.edge !== b.to.edge && Math.cos(a.from.psi1 - b.from.psi1) < -0.8 && this.meet(a, b) && !a.from.edge.stops[a.from.sense].some((q) => q.made)) { this.apart(a, b); const e = a.from.edge; e.stops[a.from.sense].push({ s: e.len - e.trim[a.from.sense > 0 ? 1 : 0], kind: 2, made: true }); } }
+  }
+  // Moves the ends of both lanes back until a car waiting there is out of the other's way.
+  apart(a, b) {
+    const ways = (p) => { const E = p.from.edge, s = p.from.sense, o = p.to.edge, q = p.to.sense, l = []; for (let i = 0; i < this.count(E, s); i++) { const from = this.lanePath(E, s, i), to = this.lanePath(o, q, Math.min(i, this.count(o, q) - 1)); l.push(...this.turnPath(from, to).pts, ...to.pts.slice(0, 1)); } return l; };
+    for (let k = 0; k < 14; k++) { let moved = false; for (const [p, o] of [[a, b], [b, a]]) { const E = p.from.edge, s = p.from.sense, j = s > 0 ? 1 : 0, W = ways(o); let d = Infinity; for (let i = 0; i < this.count(E, s); i++) { const [x, z] = this.lanePath(E, s, i).pts.at(-1); for (const [u, w] of W) d = Math.min(d, Math.hypot(u - x, w - z)); } if (d < 2.7 && E.trim[j] < Math.min(E.len * 0.5, 24)) { E.trim[j] += 1; moved = true; } } this.paths.clear(); if (!moved) break; }
+  }
+  meet(a, b) { return a.pts.some(([x, z]) => b.pts.some(([u, w]) => Math.hypot(x - u, z - w) < 1.9)); }
 
   over(w) { const G = this.way; return !!G && (w?.edge === G.edge && w.sense === G.sense || G.more.includes(w?.edge) && w.sense === w.edge.oneway) && w.rem < 13 ? { out: this.id } : null; } // left the city by the street to the motorway
   get entry() { const G = this.way; return this.point(G.into, G.is, 12, this.laneLat(G.into, 0)); }
@@ -76,6 +89,19 @@ export class City {
   exits(n, inDir, from) { // [heading out, street, sense]
     const l = n.out.filter(([e, s]) => e.ok && !(from && e === from)), only = from && n.ban.filter((b) => b[0] === from && b[2]);
     return l.filter(([e]) => !from || (only.length ? only.some((b) => b[1] === e) : !n.ban.some((b) => b[0] === from && b[1] === e))).map(([e, s]) => [this.leave(e, s), e, s]);
+  }
+
+  blocks() { const G = this.plots = new Map(); for (const h of this.houses) { const xs = h.p.map((q) => q[0]), zs = h.p.map((q) => q[1]); for (let i = Math.floor((Math.min(...xs) - 1) / 32); i <= (Math.max(...xs) + 1) / 32; i++) for (let j = Math.floor((Math.min(...zs) - 1) / 32); j <= (Math.max(...zs) + 1) / 32; j++) { const k = i * 8192 + j; if (!G.has(k)) G.set(k, []); G.get(k).push(h.p); } } }
+  inHouse(x, z) { return (this.plots.get(Math.floor(x / 32) * 8192 + Math.floor(z / 32)) || []).some((p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; }); }
+  // Metres from the edge of a street as it is laid out (negative: on it), and its heading there.
+  beside(e, x, z) { let d = Infinity, h = 0; for (let i = 1; i < e.pts.length; i++) { const p = e.pts[i - 1], q = e.pts[i], dx = q[0] - p[0], dz = q[1] - p[1], t = clamp(((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1), g = Math.hypot(p[0] + dx * t - x, p[1] + dz * t - z); if (g < d) { d = g; h = Math.atan2(dx, dz); } } return [d - e.hw, h]; }
+  // Can a post for street e stand here: off the asphalt, not on a thin tip between two roads, not in a wall, and not beside another street that runs the same way?
+  verge(x, z, e, more = 0.4, must = false) {
+    if (must) return !this.isRoad(x, z, 0.2) && this.clear(x, z, 1.15) && !this.inHouse(x, z); /* a STOP or give-way sign with no better place */
+    if (this.isRoad(x, z, more) || !this.clear(x, z, 1.35) || this.inHouse(x, z)) return false; let n = 0; for (let i = 0; i < 16; i++) if (this.isRoad(x + Math.sin(i * Math.PI / 8) * 2.5, z + Math.cos(i * Math.PI / 8) * 2.5)) n++; if (n > 10) return false; if (!e) return true;
+    const [d, h] = this.beside(e, x, z); if (d > 3) return false; const l = this.grid.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL)) || [], seen = new Set([e]);
+    for (let i = 0; i < l.length; i += 2) { const o = l[i]; if (seen.has(o)) continue; seen.add(o); const [g, r] = this.beside(o, x, z); if (g < d - 0.2 && Math.abs(Math.cos(r - h)) > 0.72 && ![o.a, o.b].some((q) => (q === e.a || q === e.b) && q.ends.length < 3)) return false; }
+    return true;
   }
 
   // Every line a car can drive, as points, so that nothing solid is put in the way.
@@ -175,12 +201,13 @@ export class CityTraffic extends Traffic {
   mayEnter(c) {
     const T = this.town, p = c.path, t = c.next, n = t?.node; if (!n) return true; if (n.ends.length < 3) return true; const lit = p.edge.stops[p.sense].some((q) => q.kind === 3), mine = this.rank(p.edge) - (p.edge.stops[p.sense].some((q) => q.kind < 3) ? 6 : 0);
     const cross = (path, s) => { for (let i = 0; i <= 6; i++) { const [x, z] = this.sample(path, s + (path.len - s) * i / 6); for (let j = 1; j <= 6; j++) { const [a, b] = this.sample(t, t.len * j / 6); if (Math.hypot(a - x, b - z) < 2.3) return true; } } return false; };
-    if (c.stuck < 14) for (const b of this.movers) { if (b === c || b.path.node !== n || b.path.from.edge === p.edge) continue; if (cross(b.path, b.s)) return false; }
+    for (const b of this.movers) { if (b === c || b.path.node !== n || b.path.from.edge === p.edge || c.stuck >= 14 && b.stuck > 4) continue; /* one that is really stuck does not hold everyone up */ if (cross(b.path, b.s)) return false; }
     const P = this.player; if (P.v > 0.5 && Math.hypot(P.x - n.x, P.z - n.z) < 7 && P.w?.edge !== p.edge) return false;
     if (Math.abs(c.rel) > 0.5 && P.v > 0.5 && c.stuck < 7) { const dx = P.x - c.x, dz = P.z - c.z, f = dx * Math.sin(c.psi) + dz * Math.cos(c.psi); if (f > -9 && f < 13 && Math.abs(dx * Math.cos(c.psi) - dz * Math.sin(c.psi)) < 6 && Math.cos(P.psi - c.psi) > 0) return false; } // never turn side by side with you
     if (c.stuck < 7) for (const b of this.bodies()) {
       if (b === c || !b.w?.edge || b.w.dest !== n || b.w.edge === p.edge || b.v < 0.8) continue; const theirs = this.rank(b.w.edge) - (b.w.edge.stops[b.w.sense].some((q) => q.kind < 3) ? 6 : 0), side = wrap(b.w.dir - p.psi1);
-      const prior = lit ? Math.abs(side) > 2.4 && c.rel > 0.6 : theirs > mine || theirs === mine && (side > 0.5 && side < 2.6 || Math.abs(side) >= 2.6 && c.rel > 0.6); // from the right, or straight on when we turn left
+      const facing = Math.abs(side) > 2.4 && Math.abs(c.rel) < 1 && (b === P ? T.exits(n, 0, b.w.edge) : [1]).some((o) => { const q = b === P ? T.turnPath(T.lanePath(b.w.edge, b.w.sense, Math.min(b.w.lane || 0, T.count(b.w.edge, b.w.sense) - 1)), T.lanePath(o[1], o[2], 0)) : b.next; return q?.turn && Math.abs(q.rel) < 0.9 && q.rel < c.rel - 0.05 && T.meet(t, q); }); /* oncoming, straight on like us, but the two ways cross: whoever bears left waits */
+      const prior = facing || (lit ? Math.abs(side) > 2.4 && c.rel > 0.6 : theirs > mine || theirs === mine && (side > 0.5 && side < 2.6 || Math.abs(side) >= 2.6 && c.rel > 0.6)); // from the right, or straight on when we turn left
       if (prior && (b.w.rem + 3) / b.v < 3.6 && !(b.next?.turn && !cross(b.next, 0))) return false;
     }
     const [x, z] = t.pts.at(-1), h = t.to.psi0; for (const b of this.bodies()) { if (b === c || b.v > 2) continue; const dx = b.x - x, dz = b.z - z, f = dx * Math.sin(h) + dz * Math.cos(h); if (f > -2 && f < 5.5 + extra(b) + extra(c) * 2 && Math.abs(dx * Math.cos(h) - dz * Math.sin(h)) < 1.5) return false; } // do not block the junction

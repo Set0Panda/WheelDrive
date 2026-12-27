@@ -74,7 +74,7 @@ export class Traffic {
   guard(c, near) {
     let free = Infinity; const reach = c.v * c.v / 8 + 1.2, ahead = {}; let m = 0.12; const at = (d) => (ahead[`${m},${d}`] ??= this.body(c, this.pose(c, d), m)), mine = c.hl || 2.13;
     for (const b of near) {
-      if (c.stuck > 5 && b.stuck > 5 && b.path && !b.loose && Math.cos(b.psi - c.psi) > 0.3 && !this.yields(c, b) && overlap(this.body(c, c, 0.12), this.body(b))) continue; // wedged side by side: the one in front goes, the other waits until it is clear
+      if (c.eased === b || c.stuck > 5 && b.stuck > 5 && b.path && !b.loose && b.eased !== c && !this.yields(c, b)) { if (overlap(this.body(c, c, 0.12), this.body(b))) { c.eased = b; continue; } c.eased = null; } // wedged side by side: the one in front goes, the other waits until it is clear
       const L = mine + (b.hl || 2.13), away = Math.hypot(b.x - c.x, b.z - c.z); if (away > L + 1 + reach + (b.v + c.v) * 1.5) continue;
       m = c.stuck > 6 && b.path && !b.loose && Math.cos(b.psi - c.psi) < -0.3 ? Math.max(-0.2, 0.12 - (c.stuck - 6) * 0.06) : 0.12; // stood here for a while: they inch past with less to spare
       if (away < L + 1 + reach) { const o = this.body(b), now = overlap(this.body(c, c, m), o); let low = now?.depth || 0; for (let d = 0.4, was = 0; was < reach; was = d, d += 0.8) { const q = overlap(at(+d.toFixed(1)), o); if (!q) { low = 0; continue; } if (q.depth <= low) { low = q.depth; continue; } /* coming apart */ free = Math.min(free, was); break; } }

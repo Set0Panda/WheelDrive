@@ -85,7 +85,7 @@ export class CityView extends TownView {
     for (const [k, t] of tiles) { const [i, j] = k.split(',').map(Number), g = new THREE.Group(); t.forEach((q, n) => { if (!q.i.length) return; const o = q.mesh([this.mats.flat, this.mats.shop, roof][n]); o.castShadow = true; g.add(o); }); this.group.add(g); this.tiles.push([(i + 0.5) * TILE, (j + 0.5) * TILE, g]); }
   }
 
-  stands(x, z) { return !this.town.isRoad(x, z) && this.town.clear(x, z, 1.45); } // a sign is left out where it would stand in a lane
+  stands(x, z, q) { return this.town.verge(x, z, q.kind === 'round' ? null : q.e, q.kind === 'round' ? 0.2 : 0.4, q.must); } // a sign is left out where there is no proper place for it
 
   // Small things are only drawn close to the player: `list` is all of them, `cap` how many fit.
   some(list, r, cap, parts, shadow = true, live = null) {
@@ -93,13 +93,14 @@ export class CityView extends TownView {
   }
 
   furniture() {
-    const T = this.town, posts = this.posts = [], heads = []; this.poles = []; this.near = []; this.still = []; const free = (x, z) => !T.isRoad(x, z, 0.25) && T.clear(x, z, 1.5);
+    const T = this.town, posts = this.posts = [], heads = []; this.poles = []; this.near = []; this.still = []; const free = (x, z) => T.clear(x, z, 1.5) && T.verge(x, z, null);
+    const light = (e, s, at, lat, need) => { for (const ds of [0, 1.2, -1.2, 2.4, -2.4, 4, -4, 6]) for (const k of [0, 0.5, 1, 1.7, 2.5]) { const p = T.point(e, s, at + ds, lat + Math.sign(lat) * k); if (T.verge(p.x, p.z, e, 0.25)) return p; } if (!need) return null; for (const ds of [0, 1.2, -1.2, 2.4, -2.4, -4, -6, -8, 4]) for (let k = 0; k < 5; k += 0.4) { const p = T.point(e, s, at + ds, lat + Math.sign(lat) * k); if (!T.isRoad(p.x, p.z, 0.1) && T.clear(p.x, p.z, 1.1) && !T.inHouse(p.x, p.z)) return p; } return null; }; /* a traffic light has to stand somewhere close by */
     for (const h of this.traffic.halts) this.sign('bus', h.e, h.sense, h.s, h.lat, 2.5, 0.6);
     for (const e of T.edges) {
       for (const s of [1, -1]) {
         const w = side(e, s), room = e.room[s > 0 ? 0 : 1], lat = Math.min(w + 0.5, Math.max(w + 0.3, room - 0.3)), st = e.trim[s > 0 ? 0 : 1], flow = !e.oneway || s > 0;
-        for (const q of e.stops[s]) { if (q.kind < 3) this.sign(q.kind === 1 ? 'stop' : 'yield', e, s, q.s + 0.4, lat, 2.3, 0.85); else { const z = e.zebras.find((o) => Math.abs((s > 0 ? o.s : e.len - o.s) - q.s) < 6), p = T.point(e, s, Math.min(e.len, q.s + (z ? 5.6 : 3)), lat); if (T.clear(p.x, p.z, 1.4)) heads.push({ x: p.x, z: p.z, h: 2.7, psi: p.psi, q }); else { const u = T.point(e, s, q.s + 0.4, lat); heads.push({ x: u.x, z: u.z, h: 2.7, psi: u.psi, q }); } if (T.count(e, s) > 1) { const r = T.point(e, s, Math.min(e.len, q.s + (z ? 5.6 : 3)), -Math.min(e.half - T.count(e, s) * e.lw, 0) - (e.back && !e.oneway ? 0 : side(e, -s) + 0.5)); if (free(r.x, r.z)) heads.push({ x: r.x, z: r.z, h: 2.7, psi: p.psi, q }); } } }
-        if (!flow && e.b.ends.length > 2 && !e.ring && e.len > 14) for (const k of [w, -side(e, -s)]) this.sign('noentry', e, s, st + 0.4, k + Math.sign(k) * 0.45);
+        for (const q of e.stops[s]) { if (q.kind < 3) this.sign(q.kind === 1 ? 'stop' : 'yield', e, s, q.s + 0.4, lat, 2.3, 0.85); else { const z = e.zebras.find((o) => Math.abs((s > 0 ? o.s : e.len - o.s) - q.s) < 6), at = Math.min(e.len, q.s + (z ? 5.6 : 3)), left = -Math.min(e.half - T.count(e, s) * e.lw, 0) - (e.back && !e.oneway ? 0 : side(e, -s) + 0.5), psi = T.point(e, s, at, 0).psi; const p = light(e, s, at, lat, true), r = T.count(e, s) > 1 || !p ? light(e, s, at, left, !p) : null; for (const o of [p, r]) if (o) heads.push({ x: o.x, z: o.z, h: 2.7, psi, q }); } }
+        if (!flow && e.b.ends.length > 2 && !e.ring && e.len > 14) for (const k of e.lanes > 1 ? [w, -side(e, -s)] : [w]) this.sign('noentry', e, s, st + 0.4, k + Math.sign(k) * 0.55);
         if (flow && e.len > 55 && e.c > 0 && !e.ring && (e.i * 7 + s) % 3 !== 0 && SIGN[e.limit]) this.sign(e.limit, e, s, st + 9, lat, 2.4, 0.75);
         if (flow) for (const z of e.zebras) if (z.mid && !e.ring && e.len > 30) this.sign('zebra', e, s, (s > 0 ? z.s : e.len - z.s) - 2.2, lat, 2.4, 0.7);
         if (e.len > 38 && !e.ring && !e.rural && room > w + 0.7) for (let q = st + 12 + (s > 0 ? 0 : 15); q < e.len - 10; q += 30) { const p = T.point(e, s, q, w + Math.min(0.75, room - w - 0.25)); if (free(p.x, p.z) && !e.zebras.some((z) => Math.abs((s > 0 ? z.s : e.len - z.s) - q) < 3)) posts.push([p.x, p.z, 1, p.psi]); }
@@ -108,7 +109,7 @@ export class CityView extends TownView {
     }
     /* first the traffic lights, then the signs around them, then street lamps and trees where there is room left */
     for (let i = heads.length - 1; i > 0; i--) if (heads.some((o, j) => j < i && o.q === heads[i].q && Math.hypot(o.x - heads[i].x, o.z - heads[i].z) < 1)) heads.splice(i, 1);
-    this.hangSigns(heads.map((q) => [q.x, q.z]), [0, 0.5, 1, 2, 3]);
+    this.heads = heads; this.hangSigns(heads.map((q) => [q.x, q.z]), [0, 0.4, 0.8, 1.3, 1.9]);
     const taken = new Set(), spot = (x, z) => Math.floor(x) * 16384 + Math.floor(z); for (const [x, z] of [...this.poles, ...heads.map((q) => [q.x, q.z])]) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) taken.add(spot(x + a, z + b)); const open = ([x, z]) => !taken.has(spot(x, z));
     const lit = posts.filter(open); posts.length = 0; posts.push(...lit); T.trees = T.trees.filter(open);
     const put = (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q.x, q.y || 0, q.z), Q.setFromAxisAngle(UP, q.a || 0), C.set(q.w || 1, q.h || 1, q.d || q.w || 1))), wide = (q, i, o) => o.setMatrixAt(i, M.compose(V.set(q.x, q.y, q.z), Q.setFromAxisAngle(UP, q.a), C.set(q.w, 1, 1)));
