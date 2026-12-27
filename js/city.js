@@ -7,7 +7,7 @@ import { Town, wrap } from './town.js';
 import { Traffic, extra, spots } from './traffic.js';
 import { Gps, near, units } from './gps.js';
 import { clamp } from './input.js';
-import { kerbs, level, roadShape } from './roadshape.js';
+import { islands, kerbs, level, roadShape } from './roadshape.js';
 import { TOWNS, farEnd, isTrip, others, spelled, tidy } from './places.js';
 
 const ROADS = { castellon: 0, borriana: 8, vallduixo: 19, sagunto: 41, pucol: 45, pobla: 52, alboraya: 58, valencia: 62 }; // kilometres along the motorway
@@ -51,7 +51,7 @@ export class City {
     this.grid = new Map(); for (const e of this.edges) for (let i = 1; i < e.pts.length; i++) {
       const [a, b] = [e.pts[i - 1], e.pts[i]], r = e.hw + 6; for (let x = Math.floor((Math.min(a[0], b[0]) - r) / CELL); x <= (Math.max(a[0], b[0]) + r) / CELL; x++) for (let z = Math.floor((Math.min(a[1], b[1]) - r) / CELL); z <= (Math.max(a[1], b[1]) + r) / CELL; z++) { const k = x * 4096 + z; if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(e, i); }
     }
-    this.houses = d.builds.map(([lv, l]) => ({ lv, p: pts(l) })); this.green = d.green.map(pts); this.water = d.water.map(pts); this.walk = d.walk.map(pts); this.blocks(); this.trees = pts(d.trees).filter(([x, z]) => !this.isRoad(x, z, 0.6) && !this.inHouse(x, z));
+    this.houses = d.builds.map(([lv, l]) => ({ lv, p: pts(l) })); this.green = d.green.map(pts); this.water = d.water.map(pts); this.walk = d.walk.map(pts); this.blocks(); this.isles = islands(this); this.landings(); this.trees = pts(d.trees).filter(([x, z]) => !this.isRoad(x, z, 0.6) && !this.inHouse(x, z));
     this.places = Object.fromEntries(d.places.map(([name, kind, e, s], i) => [`p${i}`, [spelled(name), tidy(/^(El Grau|Borriana|Town centre)/.test(kind) ? kind : `${kind}: ${name}`), this.edges[e], m(s)]]).filter(([, p]) => p[1]));
     if (d.gate) { /* the other carriageway of the same motorway leads out too */ // the street that leaves the map for the motorway, the one you come back in on, and everywhere it leads
       const [out, os, into, is] = d.gate, e = this.edges[out], far = farEnd(d.id), at = os > 0 ? e.len - 11 : 11, km = this.kms = ROADS[d.id], short = (o) => TOWNS[o].short || TOWNS[o].name;
@@ -93,6 +93,21 @@ export class City {
   }
 
   blocks() { const G = this.plots = new Map(); for (const h of this.houses) { const xs = h.p.map((q) => q[0]), zs = h.p.map((q) => q[1]); for (let i = Math.floor((Math.min(...xs) - 1) / 32); i <= (Math.max(...xs) + 1) / 32; i++) for (let j = Math.floor((Math.min(...zs) - 1) / 32); j <= (Math.max(...zs) + 1) / 32; j++) { const k = i * 8192 + j; if (!G.has(k)) G.set(k, []); G.get(k).push(h.p); } } }
+  // Where each crossing really ends, on both sides (1 is right of the street's own direction): how far the kerb is, whether a pavement or
+  // only a traffic island lies behind it, and which crossing carries on from that island. A crossing that leads nowhere is not used.
+  landings() {
+    const at = (q, l) => [q.x - Math.cos(q.psi) * l, q.z + Math.sin(q.psi) * l], road = (q, l) => this.isRoad(...at(q, l));
+    for (const q of this.zebras) { q.land = {}; for (const s of [1, -1]) {
+      const half = s > 0 ? q.edge.wr : q.edge.wl; let d = Math.max(0.5, half - 1.5); while (d < half + 5 && (road(q, s * d) || road(q, s * (d + 0.35)))) d += 0.15; if (d >= half + 5) { q.land[s] = { d: half, none: true }; continue; }
+      let wide = 0.35; while (wide < 7 && !road(q, s * (d + wide))) wide += 0.25; const [x, z] = at(q, s * (d + Math.min(0.9, wide / 2)));
+      q.land[s] = { d, x, z, wide, isle: wide < 7 || [0.6, 1.2, 2, 3].some((l) => this.isle(...at(q, s * (d + l)))), none: this.inHouse(x, z) };
+    } }
+    for (const q of this.zebras) for (const s of [1, -1]) { const l = q.land[s]; if (!l.isle || l.none) continue; let best = 15;
+      for (const o of this.zebras) if (o !== q && Math.hypot(o.x - l.x, o.z - l.z) < 30) for (const k of [1, -1]) { const m = o.land[k], f = o.land[-k]; if (!m.isle || m.none || f.x === undefined) continue; const g = Math.hypot(m.x - l.x, m.z - l.z), on = (f.x - l.x) * (l.x - q.x) + (f.z - l.z) * (l.z - q.z); if (g < best && on > 0 && [0.25, 0.5, 0.75].every((t) => !this.isRoad(l.x + (m.x - l.x) * t, l.z + (m.z - l.z) * t))) { best = g; l.next = [o, k]; } } }
+    const leads = (q, s, n) => { const l = q.land[s]; return !l.none && (!l.isle || n < 4 && !!l.next && leads(l.next[0], -l.next[1], n + 1)); };
+    for (const q of this.zebras) q.open = leads(q, 1, 0) && leads(q, -1, 0);
+  }
+  isle(x, z) { this.spots ??= new Map(this.isles.flatMap((q, n) => q.cells.map(([i, j]) => [(i + 16384) * 32768 + j + 16384, n + 1]))); return this.spots.get((Math.floor(x) + 16384) * 32768 + Math.floor(z) + 16384) || 0; } // which traffic island this is, 0 for none
   inHouse(x, z) { return (this.plots.get(Math.floor(x / 32) * 8192 + Math.floor(z / 32)) || []).some((p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; }); }
   // Metres from the edge of a street as it is laid out (negative: on it), and its heading there.
   beside(e, x, z) { let d = Infinity, h = 0; for (let i = 1; i < e.pts.length; i++) { const p = e.pts[i - 1], q = e.pts[i], dx = q[0] - p[0], dz = q[1] - p[1], t = clamp(((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1), g = Math.hypot(p[0] + dx * t - x, p[1] + dz * t - z); if (g < d) { d = g; h = Math.atan2(dx, dz); } } return [d - e.hw, h]; }
@@ -254,7 +269,7 @@ export class CityTraffic extends Traffic {
   ahead(c, d) { return this.reach(c, d); }
   reach(c, d) { let s = c.s + d, p = c.path; for (const n of c.q || []) { if (s <= p.len) break; s -= p.len; p = n; } return this.sample(p, Math.min(s, p.len)); }
 
-  addPed(z, side) { const e = z.edge, half = (side > 0) ? e.wl : e.wr, p = { zebra: z, side, q: -(half + 0.9), wait: true, on: false, t: 0, speed: 1.15 + Math.random() * 0.4, off: (Math.random() - 0.5) * 1.6, end: side > 0 ? e.wr : e.wl }; z.peds.push(p); this.placePed(p); return p; }
+  addPed(z, side) { if (!z.open) return null; if (z.land[-side].isle) side = -side; if (z.land[-side].isle) return null; const half = z.land[-side].d, p = { zebra: z, side, q: -(half + 0.9), wait: true, on: false, t: 0, speed: 1.15 + Math.random() * 0.4, off: (Math.random() - 0.5) * 1.6, end: z.land[side].d }; z.peds.push(p); this.placePed(p); return p; }
   placePed(p) { const { x, z, psi } = p.zebra, l = p.q * p.side, s = Math.sin(psi), c = Math.cos(psi); p.x = x - c * l + s * p.off; p.z = z + s * l + c * p.off; p.psi = Math.atan2(-c * p.side, s * p.side); }
   redAhead() { // the red light you are waiting at: how long the other street has had green, and whether anyone there needs it
     const T = this.town, w = this.player.w; if (!w?.edge) return null; const q = w.edge.stops[w.sense].find((o) => o.kind === 3 && o.s - w.s > -4 && o.s - w.s < 45); if (!q || T.light(q, this.time) !== 'r') return null;

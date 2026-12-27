@@ -105,7 +105,7 @@ export class Hazards {
     const q = this.spot(P, early), T = this.town; if (!q) return false; const side = Math.random() < 0.72 ? 1 : -1, from = this.kerb(q.e, q.sense, side) + 0.8; if (from > 9) return false;
     for (let s = q.s; s < Math.min(q.end, q.s + (open > 3 ? 26 : 14)); s += 0.35) {
       const a = T.point(q.e, q.sense, s, side * from), b = T.point(q.e, q.sense, s, q.mid + side * 0.3);
-      if (T.zebras.some((z) => z.edge === q.e && Math.hypot(z.x - a.x, z.z - a.z) < 11) || T.parked.some((p) => { const [f, r] = this.local(a, p.x, p.z); return f > -open && f < 2.6 && Math.abs(r) < 5; }) || (this.traffic.crash?.room(a.x, a.z) ?? 9) < 0.4 || T.isRoad(a.x, a.z) || this.vanNear(q, s)) continue;
+      if (T.zebras.some((z) => z.edge === q.e && Math.hypot(z.x - a.x, z.z - a.z) < 11) || T.parked.some((p) => { const [f, r] = this.local(a, p.x, p.z); return f > -open && f < 2.6 && Math.abs(r) < 5; }) || (this.traffic.crash?.room(a.x, a.z) ?? 9) < 0.4 || T.isRoad(a.x, a.z) || T.isle?.(a.x, a.z) || T.inHouse?.(a.x, a.z) || this.vanNear(q, s)) continue;
       const len = Math.hypot(b.x - a.x, b.z - a.z), psi = Math.atan2(b.x - a.x, b.z - a.z);
       this.now = { type: 'kid', e: q.e, sense: q.sense, s, t: 0, len, a, b, psi, step: 0, lead: { kind: Math.random() < 0.65 ? 'ball' : 'dog', x: a.x, z: a.z, psi, d: 0.5, v: 0 }, kid: { x: a.x, z: a.z, psi, q: 0, d: 0, t: 0, on: false, wait: false, kid: true, run: true, speed: 0 } };
       return true;

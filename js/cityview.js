@@ -5,7 +5,7 @@
 // order and without depth, so junctions of any shape join up and nothing flickers.
 import * as THREE from '../vendor/three.module.js';
 import * as L from './looks.js';
-import { islands, level } from './roadshape.js';
+import { level } from './roadshape.js';
 import { Quads, SIGN, TownView, WALLS, tex } from './townview.js';
 
 let seed = 5; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -57,7 +57,7 @@ export class CityView extends TownView {
   }
   // The islands between the streets: small ones are laid with setts, those with room for it are planted.
   isles(G, mask, curb, R) {
-    const T = this.town, all = T.isles = islands(T), setts = new Paint(R, 1.6), turf = new Paint(R, 4), pit = new Flat(), soil = new Flat(1.2), CLEAR = level(0.75), hash = (x, z, n) => { const v = Math.sin(x * 12.9898 + z * 78.233 + n * 37.7) * 43758.5453; return v - Math.floor(v); };
+    const T = this.town, all = T.isles, setts = new Paint(R, 1.6), turf = new Paint(R, 4), pit = new Flat(), soil = new Flat(1.2), CLEAR = level(0.75), hash = (x, z, n) => { const v = Math.sin(x * 12.9898 + z * 78.233 + n * 37.7) * 43758.5453; return v - Math.floor(v); };
     this.shrubs = []; const trees = [...T.trees], old = trees.length, spot = new Map(), key = (x, z) => Math.floor(x / 8) * 8192 + Math.floor(z / 8), crowd = (x, z, r) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const [a, b] of spot.get(key(x + i * 8, z + j * 8)) || []) if (Math.hypot(a - x, b - z) < r) return true; return false; }, note = (x, z) => { const k = key(x, z); if (!spot.has(k)) spot.set(k, []); spot.get(k).push([x, z]); }; for (const [x, z] of trees) note(x, z);
     for (const isle of all) {
       const rows = new Map(); for (const [i, j] of isle.cells) for (let b = -1; b < 2; b++) { if (!rows.has(j + b)) rows.set(j + b, new Set()); const r = rows.get(j + b); r.add(i - 1); r.add(i); r.add(i + 1); }

@@ -250,9 +250,9 @@ export class Traffic {
 
   get peds() { return [...this.town.zebras.flatMap((z) => z.peds), ...this.people.list, ...this.hz.kids]; }
   // Someone from the pavement wants to cross. Only if nobody is about, and too far away to see, does a new person appear at the kerb.
-  arrive(z, side) { if (this.people.call(z)) return true; const p = this.people.hidden(z.x, z.z) && this.addPed(z, side); if (p) p.pace = p.speed; return !!p; }
+  arrive(z, side) { if (z.open === false) return false; if (this.people.call(z)) return true; const p = this.people.hidden(z.x, z.z, 10) && this.addPed(z, side); if (p) p.pace = p.speed; return !!p; }
   crossed(z, end) { // off the crossing: they walk on along the pavement
-    for (const p of z.peds) if (!p.fall && p.t < 900) { if (p.q > end(p) + 0.95) this.people.take(p, true); else if (p.wait && p.t > 45) this.people.take(p, false); }
+    for (const p of z.peds) if (!p.fall && p.t < 900) { const l = z.land; if (p.q > end(p) + (l?.[p.side].isle ? 0.5 : 0.95)) { if (l?.[p.side].isle) this.people.hop(p, l[p.side].next); else this.people.take(p, true); } else if (p.wait && p.t > 45 && !l?.[-p.side].isle) this.people.take(p, false); } /* nobody gives up halfway, on an island */
     z.peds = z.peds.filter((p) => p.zebra === z && p.t < 900);
   }
 
