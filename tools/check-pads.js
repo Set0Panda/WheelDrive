@@ -46,5 +46,5 @@ window.checkKeys = () => {
   key('keydown', 'ArrowDown'); sim.tick(20); tap('KeyE'); key('keyup', 'ArrowDown'); key('keydown', 'ArrowUp'); let s = sim.tick(20); note.tap = +s.throttle.toFixed(2); s = sim.tick(130); note.hold = +s.throttle.toFixed(2); ok('drives', W.car.vx > 2, W.car.vx); ok('gentle first, more later', note.tap < 0.6 && note.hold > 0.7, note);
   key('keydown', 'ArrowLeft'); s = sim.tick(30); ok('steers', s.steer < -0.02, s.steer); key('keyup', 'ArrowLeft'); s = sim.tick(60); ok('straightens', Math.abs(s.steer) < 0.01, s.steer); key('keyup', 'ArrowUp');
   const v0 = W.car.vx; key('keydown', 'ShiftLeft', 'Shift'); key('keydown', 'ArrowDown'); s = sim.tick(12); ok('Shift brakes hard', s.brake > 0.95, s.brake); sim.tick(120); ok('stops', W.car.speed < 0.5, [v0, W.car.speed]); key('keyup', 'ArrowDown'); key('keyup', 'ShiftLeft', 'Shift');
-  tap('Escape'); ok('Esc pauses', W.mode === 'menu', W.mode); note.rows = document.querySelectorAll('.keyList dd').length; home(); sim.plug(true); return { failed: out, note };
+  tap('Escape'); ok('Esc pauses', W.mode === 'menu', W.mode); note.rows = document.querySelectorAll('#menu .keys dd').length; home(); sim.plug(true); return { failed: out, note };
 };

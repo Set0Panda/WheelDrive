@@ -20,7 +20,7 @@ New to driving? Start with *Tutorial* on the home screen. It has seven chapters,
 
 The first chapter, *The car's controls*, is in an empty town with nothing marked. It takes ten steps, from leaving P to reversing and parking, reads them out in English, and lights up the right button on a drawing of the G29. If it does not notice what you did, pause and choose *Skip this step*.
 
-*What the examiner says* plays the Spanish phrases you will hear, with their meaning.
+*Examiner's phrases* plays the Spanish phrases you will hear, with their meaning.
 
 ## Menus
 
@@ -109,7 +109,7 @@ A key works like a foot: the longer you hold it, the further the pedal goes down
 
 **People** walk along the pavements, turn the corners, stop now and then, and cross at the crossings. How many depends on *Traffic*.
 
-**While paused:** *Controls* lists your own buttons, and in free drive you can change the time, the weather and your car without starting again. A new car starts in P where you stopped.
+**While paused:** *Controls* shows a drawing of your wheel or gamepad with what each button does, and in free drive you can change the time, the weather and your car without starting again. A new car starts in P where you stopped.
 
 ## Cars
 
@@ -207,7 +207,9 @@ You fail with 1 eliminatoria, 2 deficientes, 1 deficiente and 5 leves, or 10 lev
 
 **Accidents:** if you hit someone they are knocked down, their bike or scooter is wrecked, and the car stops while the game says what happened. It is never gory. An exam ends there; in practice and free drive you carry on from a parking space nearby.
 
-**Not simulated:** the vehicle-check questions, motorways and overtaking cars in the test, main beam and fog lights, clutch control and stalling. The game cannot see your eyes, so mirror checks are a tip in the report, never a fault. In the test, speeds are always in km/h.
+**Vehicle check:** as in the real test, an *Exam* starts with one question about the car, such as the oil level, the tyres, a warning lamp or the V-16 light. A wrong answer is one *leve*, and the report gives the right one. *Driving test > Options* can ask it before every practice too, or never. *Tutorial > Vehicle check* goes through all of them, and brings back the ones you got wrong.
+
+**Not simulated:** showing that check on a real car, motorways and overtaking cars in the test, main beam and fog lights, clutch control and stalling. The game cannot see your eyes, so mirror checks are a tip in the report, never a fault. In the test, speeds are always in km/h.
 
 It is practice for rules, signs, priorities and Spanish instructions. It does not replace lessons.
 
@@ -233,7 +235,7 @@ Browsers have no standard force feedback for wheels. The setup screen can send L
 
 - `js/input.js` wheel, gamepad and keyboard, `js/setup.js` setup screen, `js/ffb.js` force feedback
 - `js/specs.js` the four cars and how they drive, `js/engine.js` engine sounds, `js/walkers.js` where pedestrians walk, `js/people.js` how they look, `js/hazards.js` cyclists, e-scooters, children, car doors, vans and cars pulling out, `js/bus.js` the bus, `js/riders.js` how those look
-- `js/tips.js` free drive's tips, `js/tutorial.js` the tutorial's chapters, pictures and phrases, `js/basics.js` the steps of its first chapter, `js/cruise.js` cruise control
+- `js/tips.js` free drive's tips, `js/tutorial.js` the tutorial's chapters, pictures and phrases, `js/basics.js` the steps of its first chapter, `js/checks.js` the vehicle-check questions, `js/diagram.js` the labelled drawing of the controls, `js/cruise.js` cruise control
 - `js/physics.js` car, `js/world.js` graphics, `js/audio.js` sound, `js/main.js` game loop
 - `js/drivers.js` driver profiles and joining saves
 - `js/town.js` streets and rules, `js/traffic.js` cars and pedestrians, `js/exam.js` the examiner and fault list, `js/free.js` free drive, `js/townview.js` town graphics, `js/weather.js` time of day, rain, fog and lamps, `js/looks.js` car bodies and paint, sky, reflections, textures, cars and trees, `js/voice.js` Spanish voice

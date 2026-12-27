@@ -25,12 +25,14 @@ import { Cruise } from './cruise.js';
 import { TIPS } from './tips.js';
 import { CHAPTERS, PART, PHRASES, chapter, keyPic, nextChapter, picture, padPic, wheelPic } from './tutorial.js';
 import { Drivers, MOST, own, shared, fit, okLessons, okTests, addLessons, addTests, readDrivers } from './drivers.js';
+import { answers, fits, shuffle } from './checks.js';
+import { padChart, wheelChart } from './diagram.js';
 import { speak, hush, hasVoice, setVoice, voicesFor, natural, label as voiceName, onVoices, talking } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
 const input = new Input();
 const S = input.settings, sound = new Sound(), ffb = new ForceFeedback(input.settings.ffb), setup = new Setup(input, ffb);
-S.test = { mode: 'practice', min: '4', en: true, voice: true, hints: true, map: true, ...S.test };
+S.test = { mode: 'practice', min: '4', en: true, voice: true, hints: true, map: true, checks: 'exam', ...S.test };
 S.seat = Object.fromEntries(Object.entries({ h: [0, -0.08, 0.08], d: [0, -0.12, 0.15], view: [64, 50, 85] }).map(([k, [v, a, b]]) => { const x = S.seat?.[k]; return [k, x >= a && x <= b ? x : v]; }));
 S.spots = S.spots && typeof S.spots === 'object' ? S.spots : {}; S.startAt ??= 'last'; S.text ??= 'normal'; // where free drive stopped in each place
 S.car = SPECS[S.car] && S.car !== 'road' ? S.car : 'petrol'; S.dest ??= 'none'; S.gpsVoice ??= 'es'; if (S.gpsVoice === true) S.gpsVoice = 'es'; else if (!S.gpsVoice) S.gpsVoice = ''; if (S.test?.voice === true) S.test.voice = 'es'; else if (S.test && !S.test.voice) S.test.voice = '';
@@ -69,7 +71,7 @@ function showTab(m, i) {
   all.forEach((b, k) => { b.setAttribute('aria-selected', k === i); b.tabIndex = k === i ? 0 : -1; }); $(m).querySelectorAll('.pane').forEach((p, k) => { p.hidden = k !== i; }); $(m).querySelector('.body').scrollTop = 0;
 }
 function turnPage(m, d) { const l = tabsOf(m), all = [...$(m).querySelectorAll('.tabs button')]; if (l.length < 2 || !l[0].offsetParent) return; const b = l[(l.findIndex((x) => x.tabIndex === 0) + d + l.length) % l.length]; b.click(); b.focus(); }
-const PANELS = ['home', 'menu', 'settings', 'setup', 'test', 'ride', 'report', 'learn', 'brief', 'who'];
+const PANELS = ['home', 'menu', 'settings', 'setup', 'test', 'ride', 'report', 'learn', 'brief', 'who', 'checks'];
 function setMode(m) {
   if ((m === 'setup' || m === 'settings') && (mode === 'home' || mode === 'menu')) back = mode;
   mode = m; input.capture = m === 'drive'; input.pressed.clear();
@@ -153,7 +155,7 @@ async function loadCity(id) {
   const t = new City(d), tr = new CityTraffic(t), g = new CityGps(t), c = new Crash(t, tr); g.onSay = satnavSays; const v = new CityView(t, tr, realms.town.view); c.posts(v.solid.filter(([x, z, r]) => t.clear(x, z, 0.92 + r))); for (const w of v.walls) c.wall(...w); for (const p of t.shore) p.forEach((a, i) => { const b = p[i + 1]; if (!b) return; const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(L / 8); for (let j = 0; j < n; j++) { const f = (j + 0.5) / n; c.wall(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, Math.atan2(b[0] - a[0], b[1] - a[1]), L / n / 2, 0.4); } }); // nobody drives into the sea
   realms[id] = { town: t, roads: t.asTrack(), traffic: tr, gps: g, crash: c, free: new FreeDrive(t, tr, exam), view: v };
 }
-function leave() { if (mode === 'brief') { hush(); if (cardFrom === 'test') openTest(); else openLearn(); return; } if (mode === 'learn' || mode === 'who') { setMode('home'); return; } if (mode === 'setup' && setup.job) return; if (mode === 'test' || mode === 'ride' || mode === 'report') { if (shown == null) goHome(); else setMode('home'); } else if (back === 'menu' && game) setMode('menu'); else setMode('home'); }
+function leave() { if (mode === 'checks') { quiz.back(); return; } if (mode === 'brief') { hush(); if (cardFrom === 'test') openTest(); else openLearn(); return; } if (mode === 'learn' || mode === 'who') { setMode('home'); return; } if (mode === 'setup' && setup.job) return; if (mode === 'test' || mode === 'ride' || mode === 'report') { if (shown == null) goHome(); else setMode('home'); } else if (back === 'menu' && game) setMode('menu'); else setMode('home'); }
 function resume() {
   if (swap) { const p = town.next || wrecked || accident ? free.safe : { x: car.x, z: car.z, psi: car.psi }; mend(); changeCar(); putCar(p); world.snapCamera(); say(`${SPECS[S.car].name}. ${gears() === 'auto' ? leaveP() : ''}`, 5); }
   sound.start(); showHud(); if (mode === 'menu' && car.speed > 2) wait = 3; else wait = 0; // moving: time to get hands and feet back
@@ -219,13 +221,33 @@ function lampKeys() { for (const e of document.querySelectorAll('.lampKeys')) e.
 function putCar(p) { cruise.stop(); car.track = roads; car.reset(0); Object.assign(car, { x: p.x, z: p.z, psi: p.psi, y: 0, v: 0 }); traffic.hz.tow(car); car.loc = roads.locate(p.x, p.z); hold = true; }
 // After a crash you start again parked at the kerb, and pull out when it is clear. Where there is no space, back in the lane.
 function parkUp(from) { mend(); const p = refuge(town, crash, from); putCar(p || from); exam.ind = 0; traffic.hz.clear(); for (const r of traffic.hz.riders) if (Math.hypot(r.x - car.x, r.z - car.z) < 14) traffic.spawn(r); for (const c of traffic.cars) if (Math.hypot(c.x - car.x, c.z - car.z) < 14) traffic.spawn(c); world.snapCamera(); if (p) say(`You are parked at the kerb. Check your mirrors, indicate left and pull out when it is clear.${gears() === 'auto' ? ` ${leaveP()}` : ''}`, 7); return p; }
-function startTest(again = null, lesson = null) { // lesson: the tutorial chapter this drive belongs to
+// The question about the car that comes before a test, or all of them for practice from the tutorial.
+let quiz = null;
+function beginTest() {
+  const kind = S.test.mode; if (kind !== 'exam' && kind !== 'practice' || S.test.checks === 'never' || kind !== 'exam' && S.test.checks !== 'always') { startTest(); return; }
+  const home = mode; quiz = { list: shuffle(fits(S.car)).slice(0, 1), i: 0, right: 0, exam: kind === 'exam', back: () => { if (home === 'home') setMode('home'); else openTest(); }, done: (q, ok) => startTest(null, null, ok ? null : q) }; ask();
+}
+function practiseChecks(back) { const list = shuffle(fits(S.car)); quiz = { list, i: 0, right: 0, all: list.length, back }; ask(); }
+function ask() {
+  const z = quiz, q = z.list[z.i]; setMode('checks'); $('kEs').lang = 'es'; $('kNo').textContent = !z.all ? 'Before you drive: one check on the car' : z.i < z.all ? `Question ${z.i + 1} of ${z.all}` : `Once more: ${z.list.length - z.i} to go`; $('kEs').textContent = q.es; $('kEn').textContent = q.en; $('kEn').hidden = z.exam && !S.test.en; $('kPic').innerHTML = q.pic || ''; $('kWhy').replaceChildren(); $('kGo').hidden = true; $('checks').querySelector('.body').scrollTop = 0;
+  $('kList').replaceChildren(...answers(q).map((o) => { const b = el('button', '', o.text); b.dataset.right = o.right ? 1 : ''; b.onclick = () => answer(q, b); return b; })); $('kList').firstChild.focus({ preventScroll: true });
+  if (!muted) speak(z.exam && S.test.voice ? 'es' : S.test.voice, q.es, q.en, S.volume);
+}
+function answer(q, b) {
+  const z = quiz, ok = !!b.dataset.right; hush(); if (z.exam) { z.done(q, ok); return; } // an exam tells you in the report
+  for (const o of $('kList').children) { o.disabled = true; if (o.dataset.right) o.className = 'ok'; else if (o === b) o.className = 'no'; }
+  if (z.i < (z.all || 1)) z.right += ok ? 1 : 0; if (!ok && z.all) z.list.push(q); // a wrong one comes back at the end
+  $('kWhy').replaceChildren(el('b', '', ok ? 'Right.' : z.all ? 'Not quite. This one comes back at the end.' : 'Not quite. That would be a leve.'), q.why);
+  const last = z.i === z.list.length - 1; $('kGo').textContent = !z.all ? 'Drive' : last ? 'Finish' : 'Next'; $('kGo').onclick = () => { if (!z.all) z.done(q, ok); else if (last) allAsked(); else { z.i++; ask(); } }; $('kGo').hidden = false; $('kGo').focus({ preventScroll: true }); $('kWhy').scrollIntoView({ block: 'nearest' });
+}
+function allAsked() { const z = quiz; $('kNo').textContent = 'Vehicle check'; $('kEs').lang = 'en'; $('kEs').textContent = `${z.right} of ${z.all} right first time`; $('kEn').textContent = z.right === z.all ? 'You know them all.' : 'You have now answered every one correctly.'; $('kPic').innerHTML = ''; $('kList').replaceChildren(); $('kWhy').replaceChildren(); $('kGo').textContent = 'Done'; $('kGo').onclick = z.back; $('kGo').focus({ preventScroll: true }); }
+function startTest(again = null, lesson = null, missed = null) { // lesson: the tutorial chapter this drive belongs to; missed: the vehicle check answered wrongly
   tutor = lesson;
   if (game === 'test') keepTest(); basics = null; exam.kept = !!again; useRealm('town'); S.last = 'test'; input.save(); game = 'test'; conditions(); shown = null; 
   place(); traffic.count = NORMAL; traffic.risk = S.test.mode === 'hazards' && !again ? 2 : 1; // a test always has the same traffic
   resume(); wait = 0; car.track = roads;
   mend(); gps.go('none');
-  exam.start(car, { exam: S.test.mode === 'exam' && !again, minutes: tutor === 'practice' ? 4 : +S.test.min, lesson: S.test.mode, again });
+  exam.start(car, { exam: S.test.mode === 'exam' && !again, minutes: tutor === 'practice' ? 4 : +S.test.min, lesson: S.test.mode, again }); if (missed) exam.missed(missed);
   putCar(exam.safe); traffic.reset(car); world.snapCamera(); acc = 0; showHud(); say(exam.exam ? '' : WARN[scene.sky] || '', 5);
 }
 function startFree(usual = false, at = null) { // at: where to begin, for a car that arrives from another map
@@ -306,9 +328,22 @@ function listKeys() {
     ['Everything else'],
     ['Repeat the instruction', any(g29 && b.repeat === 23 ? '{red dial}' : n('repeat')), '{N}'], ['Volume, or cruise speed', gp && !two('volDown', 'volUp') ? 'speed: {D-pad down} {D-pad up}' : any(two('volDown', 'volUp')), '{-} {=}'], ['Back to the road', any(n('reset')), '{T}'], ['Pause', any(n('pause')), '{Esc}']];
   const el = (t, x, c) => { const e = document.createElement(t); if (c) e.className = c; e.append(...x.split(/(\{[^}]+\})/).filter(Boolean).map((q) => { if (q[0] !== '{') return q; const k = document.createElement('kbd'); k.textContent = q.slice(1, -1); return k; })); return e; };
-  for (const l of document.querySelectorAll('.keyList')) l.replaceChildren(...rows.flatMap(([t, w, k]) => (w == null ? [el('dt', t, 'group')] : [el('dt', t), el('dd', input.pad ? w : k)])));
-  $('oKeyRows').replaceChildren(...[...rows, ['Restart, mute', '', '{R} {M}']].map(([t, w, k]) => { const tr = document.createElement('tr'); if (w == null) { const h = el('th', t); h.colSpan = 3; tr.className = 'group'; tr.append(h); } else tr.append(el('td', t), el('td', w), el('td', k)); return tr; }));
-  $('oKeyHead').textContent = g29 ? 'G29' : gp ? 'Gamepad' : 'Your wheel';
+  const list = (rs, col) => { const l = document.createElement('dl'); l.className = 'keyList'; l.append(...rs.flatMap((r) => (r.length === 1 ? [el('dt', r[0], 'group')] : [el('dt', r[0]), el('dd', r[col])]))); return l; }, head = (t) => el('h2', t);
+  const keyboard = () => list([...rows, ['Restart', '', '{R}'], ['Sound off or on', '', '{M}']], 2);
+  // What each button does, for the drawing. The paddles are the indicators or the gears.
+  const JOB = { shiftUp: st ? 'Right indicator' : auto ? 'Drive (D)' : 'Shift up', shiftDown: st ? 'Left indicator' : auto ? 'Reverse (R)' : 'Shift down', handbrake: auto ? 'Park (P)' : 'Handbrake', camera: 'Next camera', reset: 'Back to the road', pause: 'Pause', indLeft: 'Left indicator', indRight: 'Right indicator', lookLeft: 'Look left', lookRight: 'Look right', lights: 'Headlights', wipers: 'Wipers', cruise: 'Cruise control', repeat: 'Repeat instruction', volUp: 'Volume up', volDown: 'Volume down', restart: 'Restart', mute: 'Sound off or on', g1: 'Gear 1' };
+  const job = (i) => { const l = Object.keys(JOB).filter((k) => b[k] === i).map((k) => JOB[k]); return l.length ? l : ['Not used']; }, axes = (input.pad ? input.profile : defaultProfile(plainG29)).axes, pedal = (i) => { const k = ['throttle', 'brake', 'clutch'].find((a) => axes[a]?.kind === 'axis' && axes[a].i === i); return k === 'throttle' ? 'Throttle' : k === 'brake' ? 'Brake' : k && !auto ? 'Clutch' : 'Not used'; };
+  const draw = () => {
+    if (g29) return wheelChart(job, pedal, { pad: ['Up: headlights', 'Down: wipers', 'Sides: look'], volume: b.volUp === 19 && b.volDown === 20 ? ['Volume'] : [...new Set([...job(19), ...job(20)])], dial: b.repeat === 23 ? ['Repeat instruction'] : job(23) });
+    const short = { 12: 'Up', 13: 'Down', 14: 'Left', 15: 'Right' }, side = [12, 13, 14, 15].map((i) => [short[i], job(i)[0]]).filter(([, j]) => j !== 'Not used').map(([w, j]) => (/indicator/.test(j) ? [w, 'indicate'] : [w, j.toLowerCase()])).map(([w, j]) => `${w}: ${j}`); if (side.at(-2) === 'Left: indicate' && side.at(-1) === 'Right: indicate') side.splice(-2, 2, 'Sides: indicate');
+    return padChart(job, (i) => buttonName(pad, i), { pad: side.length ? side : ['Not used'] });
+  };
+  const steps = [...rows.slice(rows.findIndex((r) => r[0] === 'Gears') + 1, rows.findIndex((r) => r[0] === 'Signals and lights')), rows.find((r) => r[0] === 'Hazard lights'), ...(gp ? [] : [['Cruise speed', two('volUp', 'volDown') || 'not set', '']])];
+  for (const box of document.querySelectorAll('.keys')) {
+    box.replaceChildren(); if (!input.pad) { box.append(keyboard()); continue; }
+    if (g29 || gp) { box.innerHTML = draw(); box.append(head(auto ? 'Changing gear, and more' : 'Gears, and more'), list(steps, 1)); } else box.append(list(rows, 1));
+    if (box.closest('#settings')) { const d = document.createElement('details'); d.append(el('summary', 'Keyboard keys'), keyboard()); box.append(d); }
+  }
 }
 const SEV = { E: 'Eliminatoria', D: 'Deficiente', L: 'Leve' };
 exam.onFault = (f) => {
@@ -335,6 +370,7 @@ function showReport(r) {
   $('rList').replaceChildren(...(faults.length ? faults.map((f, i) => {
     const a = el('article', f.sev), d = el('div'), at = realms.town.town.where(f.x, f.z, 0), road = at.edge || at.node?.arms.find(Boolean); d.append(el('b', '', f.es), el('p', '', `${f.en}. ${f.tip}`), el('p', '', `${road ? `${realms.town.gps.street(road)}. ` : ''}DGT criteria ${f.ref}`));
     if (f.spot) { const b = el('button', '', f.spot.park ? 'Practise parking' : 'Try this again'); b.onclick = () => { if (f.spot.park) { S.test.mode = 'park'; input.save(); startTest(); } else startTest(f.spot); }; d.append(b); }
+    if (f.id === 'checks') { const b = el('button', '', 'Practise the vehicle checks'); b.onclick = () => practiseChecks(() => { setMode('report'); $('rDone').focus(); }); d.append(b); }
     a.append(el('span', 'sev', `${i + 1}. ${SEV[f.sev]}`), d, el('time', '', clock(f.t))); return a;
   }) : [el('p', '', 'No faults recorded.')]));
   drawTrail(r); $('report').scrollTop = 0;
@@ -475,7 +511,7 @@ function testHud(dt) {
 
 $('bDrive').onclick = resume;
 $('bTest').onclick = openTest;
-$('bGo').onclick = () => { if (S.last === 'test') startTest(); else { openRide(); startFree(); } };
+$('bGo').onclick = () => { if (S.last === 'test') beginTest(); else { openRide(); startFree(); } };
 for (const m of PANELS) $(m).querySelectorAll('.tabs button').forEach((b, i) => { b.onclick = () => { if (m === 'setup') setup.cancel(); showTab(m, i); }; b.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); turnPage(m, d); } }; });
 $('bFree').onclick = openRide; $('fGo').onclick = () => startFree(); $('fBack').onclick = leave;
 $('bRestart').onclick = () => { if (confirmed($('bRestart'), 'End this test? Press again')) restart(); };
@@ -485,7 +521,7 @@ $('bSkip').onclick = () => { if (basics) { basics.skip(); resume(); if (basics.o
 $('bLearn').onclick = () => openLearn(); $('lBack').onclick = $('cBack').onclick = leave; $('lGo').onclick = () => openBrief((nextChapter(lessons()) || CHAPTERS[0]).id, 'learn');
 $('cGo').onclick = () => { if (card === 'basics') { startBasics(); return; } S.test.mode = card; input.save(); startTest(null, cardFrom === 'learn' ? card : null); };
 $('lWords').append(...PHRASES.map(([es, en]) => { const b = el('button', '', es); b.lang = 'es'; const s = el('small', '', en); s.lang = 'en'; b.append(s); b.onclick = () => speak('es', es, '', muted ? 0 : S.volume); return b; }));
-$('tGo').onclick = () => startTest(); $('tHow').onclick = () => openBrief(S.test.mode, 'test'); $('rBack').onclick = () => { showReport(kept); $('rDone').focus(); }; $('tBack').onclick = $('rDone').onclick = leave; $('rAgain').onclick = openTest;
+$('tGo').onclick = beginTest; $('kBack').onclick = leave; $('lChecks').textContent = 'Practise the vehicle checks'; $('lChecks').onclick = () => practiseChecks(() => { openLearn(); showTab('learn', 2); $('lChecks').focus({ preventScroll: true }); }); $('tCheck').value = S.test.checks; $('tCheck').onchange = (e) => { S.test.checks = e.target.value; input.save(); }; $('tHow').onclick = () => openBrief(S.test.mode, 'test'); $('rBack').onclick = () => { showReport(kept); $('rDone').focus(); }; $('tBack').onclick = $('rDone').onclick = leave; $('rAgain').onclick = openTest;
 for (const k in LESSONS) $('tLessons').append(new Option(LESSONS[k].name, k));
 if (!['practice', 'exam'].includes(S.test.mode) && !LESSONS[S.test.mode]) S.test.mode = 'practice';
 for (const [id, k] of [['tMode', 'mode'], ['tMin', 'min']]) { $(id).value = S.test[k]; $(id).onchange = (e) => { S.test[k] = e.target.value; input.save(); showMode(); }; }

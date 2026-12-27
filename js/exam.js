@@ -51,6 +51,7 @@ export const FAULTS = {
   noLightsE: ['E', 'Circular sin alumbrado con notable falta de visibilidad', 'Kept driving without headlights after being told', '12.1', 'Check that the green light symbol is on.'],
   noWipers: ['L', 'No utilizar el limpiaparabrisas', 'Drove in the rain without wipers', '14.1', 'Switch them on before you move off.'],
   noWipersE: ['E', 'No utilizar el limpiaparabrisas siendo imprescindible', 'Kept driving without wipers after being told', '14.1', 'You must be able to see through the glass.'],
+  checks: ['L', 'No comprobar correctamente el estado general del vehículo', 'Vehicle check answered wrongly', '1', ''],
   reverse: ['L', 'Marcha atrás de más de 15 metros', 'Reversed more than 15 metres', '9.4', 'Start the manoeuvre closer to the space.'],
 };
 // Short lessons on one skill. `at` says whether arriving at this junction from this direction is what
@@ -115,6 +116,8 @@ export class Exam {
     const first = T.origin(edge, sense).S[edge.axis] + 5, s = Math.max(first, Math.min(edge.len - q.node.S[edge.axis] - 110, (q.at ?? Infinity) - 60));
     return { edge, sense, s, node: q.node, dir: q.dir, out: q.out, en };
   }
+
+  missed(q) { const [sev, es, en, ref] = FAULTS.checks; this.faults.push({ id: 'checks', sev, es, en, ref, tip: `${q.en} ${q.a}. ${q.why}`, t: 0, x: this.car.x, z: this.car.z, spot: null }); } // the question before the drive
 
   finish(why) { if (this.done) return; this.done = true; this.onEnd(why, verdict(this.faults)); }
 

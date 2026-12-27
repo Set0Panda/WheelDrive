@@ -21,6 +21,6 @@ window.checkLessonMenus = () => {
   sim.rest(); sim.tick(2); $('tMode').value = 'rounds'; $('tMode').dispatchEvent(new Event('change')); ok('a lesson hides the length', $('tMinRow').hidden && /4 without/.test($('tNote').textContent));
   $('tWeak').click(); ok('weak spot starts that lesson', W.mode === 'drive' && W.exam.lesson?.id === 'giveway');
   W.exam.fault('parkFar'); W.exam.finish('quit'); ok('report suggests the next lesson', /Parallel/.test($('rLesson').textContent) && /stopped/.test($('rTitle').textContent)); $('rLesson').click(); ok('and starts it', W.exam.lesson?.id === 'park');
-  W.exam.finish('quit'); $('rDone').click(); S.test.mode = 'exam'; $('bTest').click(); $('tGo').click(); ok('an exam has no lesson', !W.exam.lesson && W.exam.exam); W.exam.finish('quit'); $('rDone').click();
+  W.exam.finish('quit'); $('rDone').click(); S.test.mode = 'exam'; S.test.checks = 'never'; $('bTest').click(); $('tGo').click(); ok('an exam has no lesson', !W.exam.lesson && W.exam.exam); W.exam.finish('quit'); $('rDone').click();
   Storage.prototype.getItem = get; S.test.mode = 'practice'; return out;
 };
