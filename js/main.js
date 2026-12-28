@@ -22,6 +22,7 @@ import { Crash } from './crash.js';
 import { SPECS } from './specs.js';
 import { Basics, STEPS } from './basics.js';
 import { Cruise } from './cruise.js';
+import { DRILLS, Drill, drawPlan, plan, stars } from './yard.js';
 import { TIPS } from './tips.js';
 import { CHAPTERS, PART, PHRASES, chapter, keyPic, nextChapter, picture, padPic, wheelPic } from './tutorial.js';
 import { Drivers, MOST, own, shared, fit, okLessons, okTests, addLessons, addTests, readDrivers } from './drivers.js';
@@ -72,7 +73,7 @@ function showTab(m, i) {
   all.forEach((b, k) => { b.setAttribute('aria-selected', k === i); b.tabIndex = k === i ? 0 : -1; }); $(m).querySelectorAll('.pane').forEach((p, k) => { p.hidden = k !== i; }); $(m).querySelector('.body').scrollTop = 0;
 }
 function turnPage(m, d) { const l = tabsOf(m), all = [...$(m).querySelectorAll('.tabs button')]; if (l.length < 2 || !l[0].offsetParent) return; const b = l[(l.findIndex((x) => x.tabIndex === 0) + d + l.length) % l.length]; b.click(); b.focus(); }
-const PANELS = ['home', 'menu', 'settings', 'setup', 'test', 'ride', 'report', 'learn', 'brief', 'who', 'checks'];
+const PANELS = ['home', 'menu', 'settings', 'setup', 'test', 'ride', 'report', 'learn', 'brief', 'who', 'checks', 'yard'];
 function setMode(m) {
   if ((m === 'setup' || m === 'settings') && (mode === 'home' || mode === 'menu')) back = mode;
   if (mode && mode !== 'drive' && mode !== m) markSpot(mode);
@@ -90,13 +91,14 @@ function setMode(m) {
   if (picking) closePick(false);
   if (m === 'menu') {
     $('mCar').value = S.car; $('mCarNote').textContent = SPECS[S.car].note;
-    $('bEnd').hidden = game !== 'test'; const ag = game === 'free' && !basics && !trip && free.again; $('bAgain').hidden = !ag; if (ag) $('bAgain').textContent = `Try that again: ${ag.name}`; listKeys(); const on = skipSpot(); $('bSkip').hidden = !on && !basics?.step; if (basics) $('bSkip').textContent = 'Skip this step'; else if (on) $('bSkip').textContent = `Skip ahead, close to ${gps.dest.en.replace(/^Exit/, 'exit')}`; $('bDrive').focus({ preventScroll: true });
+    $('bEnd').hidden = game !== 'test'; const ag = game === 'free' && !basics && !trip && free.again; $('bAgain').hidden = !ag; if (ag) $('bAgain').textContent = `Try that again: ${ag.name}`; listKeys(); const on = skipSpot(); $('bSkip').hidden = !on && !basics?.step; if (basics?.drill) { $('bSkip').hidden = false; $('bSkip').textContent = 'Choose another exercise'; } else if (basics) $('bSkip').textContent = 'Skip this step'; else if (on) $('bSkip').textContent = `Skip ahead, close to ${gps.dest.en.replace(/^Exit/, 'exit')}`; $('bDrive').focus({ preventScroll: true });
   }
   if (m === 'home') {
     $('bWho').textContent = `${/^driver/i.test(drivers.me.name) ? '' : 'Driver: '}${drivers.me.name}`;
     const h = history().filter((x) => !x.early), ok = h.filter((x) => x.pass).length;
     $('hTest').textContent = h.length ? `Passed ${ok} of your last ${h.length} session${h.length === 1 ? '' : 's'}` : 'Town traffic, an examiner and DGT marking';
     const did = lessons(), n = nextChapter(did); $('hLearn').textContent = !n ? 'All chapters finished. Go back to any of them' : Object.keys(did).length ? `Next: ${n.name}` : 'New here? Learn to drive step by step';
+    const got = DRILLS.reduce((n, d) => n + best(d.id), 0); $('hYard').textContent = got ? `${got} of ${DRILLS.length * 3} stars` : 'Parking and reversing, with no traffic';
     carryOn(); $('bGo').focus({ preventScroll: true });
   }
   if (m === 'setup') $('sDone').focus({ preventScroll: true });
@@ -121,7 +123,7 @@ function goHome(note = '') {
   trip = null; $('away').hidden = true; cruise.stop();
   if (game === 'test') note ||= keepTest(); keepSpot(); note ||= game === 'free' && !basics ? tallyText('Your last drive:') : '';
   const work = game === 'free' && !basics && tally?.m >= 200 ? Object.entries(tally.slips).sort((a, b) => b[1] - a[1]).map(([k]) => Object.values(TIPS).find((t) => t[1] === k)?.[2]).find(Boolean) : null; practise($('bWork'), work, 'Practise this: ');
-  useRealm('town'); game = basics = tutor = null; hold = hazard = false; exam.ind = 0; shown = 0; place(); mend(); gps.go('none');
+  useRealm('town'); game = basics = tutor = null; hold = hazard = false; exam.ind = 0; shown = 0; place(); world.town.yard.show(null); mend(); gps.go('none');
   const e = town.edges.find((q) => q.id === 'A1B1'); putCar(town.point(e, 1, e.len * 0.45, town.laneLat(e, 0))); traffic.count = traffic.risk = 0; traffic.reset(car);
   beams = wipers = false; $('homeNote').textContent = note; setMode('home');
 }
@@ -170,7 +172,7 @@ async function buildAhead(quiet) {
   try { for (const k of missing()) { if (quiet && busy() || S.city !== main) return; await step(); await loadCity(k, true); if (!(k in SIDES)) { tidyRealms(k); tidyRealms(main in SIDES ? recent[1] || k : main); } if (k in SIDES && !(main in SIDES)) { const R = realms[k], goal = goalTown(), T = R.town; T.face(heading(main, goal || farEnd(main))); const p = T.enter(main, goal, realms[main].town.way.edge.c > 5, 0, 0); R.traffic.count = 0; R.traffic.reset({ ...p, v: 0, vx: 0, speed: 0 }); R.view.update(0); } views.push([realms[k].view, world.prepare(realms[k].view)]); }
     for (const [view, ready] of views) { await ready; if (quiet && busy()) return; if (view.group.parent) world.warm(view); } } catch (e) { console.warn(e); } // the trip then waits for its map at the edge of town
 }
-function leaveNow() { if (mode === 'checks') { quiz.back(); return; } if (mode === 'brief') { hush(); if (cardFrom === 'test') openTest(); else openLearn(); return; } if (mode === 'learn' || mode === 'who') { setMode('home'); return; } if (mode === 'setup' && setup.job) return; if (mode === 'test' || mode === 'ride' || mode === 'report') { if (shown == null) goHome(); else setMode('home'); } else if (back === 'menu' && game) setMode('menu'); else setMode('home'); }
+function leaveNow() { if (mode === 'checks') { quiz.back(); return; } if (mode === 'brief') { hush(); if (cardFrom === 'test') openTest(); else if (cardFrom === 'yard') openYard(); else openLearn(); return; } if (mode === 'learn' || mode === 'who') { setMode('home'); return; } if (mode === 'setup' && setup.job) return; if (mode === 'test' || mode === 'ride' || mode === 'report' || mode === 'yard') { if (shown == null) goHome(); else setMode('home'); } else if (back === 'menu' && game) setMode('menu'); else setMode('home'); }
 // Going back puts you on what you had chosen, not at the top again.
 const spot = {}, stops = (m) => [...$(m).querySelectorAll('button, select, input, summary')].filter((e) => !e.disabled && e.tabIndex >= 0 && e.offsetParent && (e.tagName === 'SUMMARY' || !e.closest('details:not([open])')));
 function markSpot(m) { const el = document.activeElement; if (!$(m)?.contains(el) || $('pick').contains(el)) return; spot[m] = { el, i: stops(m).indexOf(el), tab: +$(m).dataset.tab || 0 }; }
@@ -218,7 +220,7 @@ function awaitWheel(dt) {
   $('menuNote').textContent = gamepad() ? 'The gamepad is back. Carrying on.' : 'The wheel is back. Carrying on when it stops turning.';
   if (drop.back > 2.5 && drop.calm > 1.2) { resume(); wait = 3; }
 }
-function restart() { if (basics) startBasics(); else if (game === 'test') startTest(exam.lesson?.spot, tutor); else startFree(true); }
+function restart() { if (basics?.drill) startDrill(basics.drill.id); else if (basics) startBasics(); else if (game === 'test') startTest(exam.lesson?.spot, tutor); else startFree(true); }
 function place() { const R = realms[here]; traffic.grip = GRIP[scene.sky] || 1; if (!R.view) { R.view = new TownView(town, traffic); crash.posts(R.view.solid); } world.setPlace(R.view, inTown() ? scene : undefined); world.mode = [0, 1, 2, 3].includes(S.cams.town) ? S.cams.town : S.cams.town === 4 ? 2 : 1; world.snapCamera(); if (world.town) world.town.nearT = 0; }
 function setCam(m) { if (m != null) world.mode = m; if (world.mode !== 5) S.cams.town = world.mode; input.save(); world.snapCamera(); say(CAMS[world.mode], 1.2); }
 
@@ -268,7 +270,7 @@ function allAsked() { const z = quiz; $('kNo').textContent = 'Vehicle check'; $(
 function startTest(again = null, lesson = null, missed = null) { // lesson: the tutorial chapter this drive belongs to; missed: the vehicle check answered wrongly
   tutor = lesson;
   if (game === 'test') keepTest(); basics = null; exam.kept = !!again; useRealm('town'); S.last = 'test'; input.save(); game = 'test'; conditions(); shown = null; 
-  place(); traffic.count = NORMAL; traffic.risk = S.test.mode === 'hazards' && !again ? 2 : 1; // a test always has the same traffic
+  place(); world.town.yard.show(null); traffic.count = NORMAL; traffic.risk = S.test.mode === 'hazards' && !again ? 2 : 1; // a test always has the same traffic
   resume(); wait = 0; car.track = roads;
   mend(); gps.go('none');
   exam.start(car, { exam: S.test.mode === 'exam' && !again, minutes: tutor === 'practice' ? 4 : +S.test.min, lesson: S.test.mode, again }); if (missed) exam.missed(missed);
@@ -287,6 +289,41 @@ function startFree(usual = false, at = null, late = false) { // at: where to beg
 function startBasics() {
   if (game === 'test') keepTest(); useRealm('town'); game = 'free'; basics = new Basics(); tutor = 'basics'; scene = settle('day', 'clear'); beams = wipers = hazard = false; exam.needs = needs(scene); shown = null; lostT = 0; tally = null;
   place(); traffic.count = traffic.risk = 0; mend(); gps.go('none'); free.start(car); putCar(free.safe); traffic.reset(car); world.snapCamera(); acc = 0; showHud(); resume(); showStep();
+}
+// The practice yard: one short exercise at a time, see js/yard.js. While one is on it takes the place of the first lesson.
+const best = (id) => Math.min(3, lessons()[`yard:${id}`] || 0);
+function openYard() {
+  const next = DRILLS.find((d) => !best(d.id)) || DRILLS.find((d) => best(d.id) < 3) || DRILLS[0];
+  $('yList').replaceChildren(...DRILLS.map((d) => { const b = el('button', ''), n = best(d.id), s = el('small', '', n ? stars(n) : 'Not done yet'); b.innerHTML = plan(d); if (n) s.setAttribute('aria-label', `${n} of 3 stars`); b.append(el('span', '', d.name), s); b.onclick = () => openDrill(d); if (d === next) b.id = 'yNext'; return b; }));
+  setMode('yard'); $('yNext').focus({ preventScroll: true });
+}
+function openDrill(d, run = null) { // run: the go that has just finished
+  const i = DRILLS.indexOf(d), after = DRILLS[i + 1]; card = d; cardFrom = 'yard'; $('cNo').textContent = `Practice yard, exercise ${i + 1} of ${DRILLS.length}`; $('cTitle').textContent = d.name; $('cPic').innerHTML = plan(d);
+  $('cStars').hidden = !run; $('cStars').textContent = run ? stars(run.done) : ''; $('cStars').setAttribute('aria-label', run ? `${run.done} of 3 stars` : '');
+  $('cGoal').textContent = run ? `${[...run.score, clock(run.t)].join('. ')}.` : d.goal; $('cTips').replaceChildren(...(run ? run.done > 2 ? ['Clean. Try it again with another car: each one is a different size and weight.'] : ['Three stars: touch nothing, with at most two extra changes of direction. Take all the time you want.', ...d.tips.slice(0, 2)] : d.tips).map((t) => el('li', '', t)));
+  $('cAgain').hidden = !run || !after; $('cGo').textContent = !run ? 'Drive' : after ? 'Next exercise' : 'Try again'; setMode('brief'); $(run && after && run.done < 3 ? 'cAgain' : 'cGo').focus({ preventScroll: true });
+  $('cGo').dataset.next = run && after ? after.id : '';
+}
+function startDrill(id) {
+  if (game === 'test') keepTest(); useRealm('town'); game = 'free'; basics = new Drill(DRILLS.find((d) => d.id === id)); tutor = null; bravo = 0; scene = settle('day', 'clear'); beams = wipers = hazard = false; exam.needs = needs(scene); shown = null; lostT = 0; tally = null;
+  place(); traffic.count = traffic.risk = 0; mend(); gps.go('none'); free.start(car); car.w = null; free.safe = basics.from; putCar(free.safe); traffic.reset(car); world.snapCamera(); acc = 0; resume(); wait = 0; world.town.yard.show(basics); drillPanel(); drillSays();
+}
+function drillSays() {
+  const d = basics.drill, k = stepNames(), back = d.steps?.[0][0] < 0; if (!muted) speak(S.test.voice && 'en', '', d.goal, S.volume);
+  say(gears() === 'auto' ? !hold ? d.goal : back ? `You are in P. Hold ${k.foot}, then ${/paddle/.test(button('shiftDown')) ? 'pull the' : 'press'} ${button('shiftDown')} for R.` : leaveP() : back ? 'Choose reverse.' : d.goal, 6);
+}
+function drillPanel() {
+  const b = basics; $('exam').hidden = false; $('xIcon').className = $('xIcon').innerHTML = $('xLeft').textContent = ''; $('xEs').textContent = b.drill.name; $('xEn').textContent = b.drill.goal; $('xHint').hidden = !b.hint; $('xHint').textContent = b.hint;
+  $('xLimit').hidden = true; $('xTime').hidden = $('xCount').hidden = false; $('xTime').textContent = clock(b.t); $('xCount').textContent = [b.cones && `${b.cones} cone${b.cones > 1 ? 's' : ''} down`, b.kerbs && `kerb ${b.kerbs}×`, b.hits && 'car hit', b.extra && `${b.extra} extra`].filter(Boolean).join(', ') || 'Clean';
+}
+function drillStep(dt, hit) {
+  const b = basics, d = b.drill; if (bravo > 0) { drillPanel(); if ((bravo -= dt) > 0) return; if (b.lost) { startDrill(d.id); return; } try { const l = lessons(); l[`yard:${d.id}`] = Math.max(best(d.id), b.done); localStorage.setItem(LESS, JSON.stringify(l)); } catch { /* private mode */ } hold = true; openDrill(d, b); return; }
+  const what = b.update(dt, car, hit === 'crash' && crash.shoved.size > 0);
+  if (what === 'cone') { sound.crash(1); world.town.yard.show(b); say('You knocked over a cone.', 2); }
+  if (what === 'kerb') { sound.crash(1); say('You touched the kerb.', 2); }
+  if (what === 'lost') { bravo = 2.2; say('That was the wrong side of the cone. Here you go again.', 2.2); }
+  if (what === 'done') { bravo = 1.4; sound.beep(1320, 0.08); say(b.done > 2 ? 'Perfect!' : 'Done!', 1.4); }
+  drillPanel();
 }
 const stepNames = () => { const st = stalk(), D = input.pad && (isG29(input.pad.id) || input.hat), G = gamepad(), the = (n) => `${/paddle/.test(button(n)) ? 'the ' : ''}${button(n)}`, two = st ? G ? `${button('shiftDown')} and ${button('shiftUp')} together` : 'both paddles together' : `${button('indLeft')} and ${button('indRight')} together`; return { foot: foot(), gas: gas(), auto: gears() === 'auto', mph: S.units === 'mph', up: `${/paddle/.test(button('shiftUp')) ? 'the ' : ''}${button('shiftUp')}`, hand: button('handbrake'), left: st ? the('shiftDown') : button('indLeft'), right: st ? the('shiftUp') : button('indRight'), lights: button('lights'), hazard: input.pad ? two : 'H', lookLeft: G ? 'the right stick' : D ? 'D-pad left' : button('lookLeft'), lookRight: G ? 'the same stick' : D ? 'D-pad right' : button('lookRight'), reverse: st ? `hold ${the('shiftDown')}` : `press ${button('shiftDown')}` }; };
 // Where a control is on the drawing of the wheel; the pedals and the D-pad go by their own names.
@@ -315,7 +352,7 @@ gps.onSay = satnavSays;
 // You may ask the examiner to repeat, in an exam too; in free drive it is the satnav that does.
 function repeat() {
   if (performance.now() < (repeat.quiet || 0)) return; repeat.quiet = performance.now() + 1500; // turning the dial gives several clicks
-  if (basics) { showStep.now = null; showStep(); return; }
+  if (basics?.drill) { drillSays(); return; } if (basics) { showStep.now = null; showStep(); return; }
   const n = game === 'test' ? exam.last : gps.next;
   if (!n && game === 'free' && car.speed < 0.5 && !accident && !trip) { dialT = performance.now() + 600; pause('Choose where to go next.'); showTab('menu', 1); $('mDest').focus({ preventScroll: true }); return; } // standing still: straight to the list
   if (!n) { say('No destination yet. Stop, then do that again to choose one.', 2.5); return; }
@@ -431,7 +468,7 @@ function openLearn(note = '') {
   $('lGo').textContent = !next ? 'Start again' : did[CHAPTERS[0].id] ? 'Next chapter' : 'Start'; setMode('learn'); $('lGo').focus({ preventScroll: true });
 }
 function openBrief(id, from) {
-  const c = chapter(id), i = CHAPTERS.indexOf(c); card = id; cardFrom = from; $('cTitle').textContent = c.name; $('cNo').textContent = `Chapter ${i + 1} of ${CHAPTERS.length}`; const by = !input.pad ? 'keys' : gamepad() ? 'pad' : ''; $('cPic').innerHTML = picture(id, by); $('cGoal').textContent = c.goal;
+  const c = chapter(id), i = CHAPTERS.indexOf(c); card = id; cardFrom = from; $('cTitle').textContent = c.name; $('cNo').textContent = `Chapter ${i + 1} of ${CHAPTERS.length}`; const by = !input.pad ? 'keys' : gamepad() ? 'pad' : ''; $('cPic').innerHTML = picture(id, by); $('cStars').hidden = $('cAgain').hidden = true; $('cGo').textContent = 'Drive'; $('cGoal').textContent = c.goal;
   $('cTips').replaceChildren(...[c.other?.[by] || c.tips[0], ...c.tips.slice(1)].map((t) => el('li', '', t))); setMode('brief'); $('cGo').focus({ preventScroll: true });
 }
 function openTest() {
@@ -449,10 +486,11 @@ function freeStep(dt, st) {
   if (input.take('indLeft')) exam.setInd(-1);
   if (input.take('indRight')) exam.setInd(1);
   car.v = car.speed; if (tripStep(dt)) return;
-  if (accident) { if (accidentStep(dt)) return; endAccident(); const p = parkUp(free.safe); if (p) free.safe = { x: p.x, z: p.z, psi: p.psi }; return; }
+  if (accident) { if (accidentStep(dt)) return; endAccident(); if (basics?.drill) { startDrill(basics.drill.id); return; } const p = parkUp(free.safe); if (p) free.safe = { x: p.x, z: p.z, psi: p.psi }; return; }
   traffic.update(dt);
   const hit = bump(dt); if (heavy(hit)) return; if (hit === 'ped') say(traffic.hz.busy && traffic.hz.now.kid ? 'Careful! A child ran out.' : 'Careful! Let the pedestrian cross.', 2); if (hit === 'rider') say('Careful! Leave cyclists and e-scooters 1.5 metres.', 2.5);
   for (const q of traffic.hz.log.splice(0)) if (q.gap < 1.45) say(`Too close: ${Math.max(0, q.gap).toFixed(1)} m. Leave at least 1.5 m.`, 3);
+  if (basics?.drill) { drillStep(dt, hit); return; }
   const goal = gps.dest; free.update(dt, st); gps.update(dt, car, free.w); if (goal && !gps.dest && !gps.roam) arrived(goal.id); if (basics) { basicsStep(dt, st); return; } banner(gps.next);
   if (free.tip) { if (S.tips) say(free.tip, 4.5); if (free.slip && tally) { tally.slips[free.slip] = (tally.slips[free.slip] || 0) + 1; } free.tip = free.slip = null; }
   const o = town.over?.(free.w); if (o && !rollOn(o)) travel(o);
@@ -560,9 +598,10 @@ $('bFree').onclick = openRide; $('fGo').onclick = () => startFree(); $('fBack').
 $('bRestart').onclick = () => { if (confirmed($('bRestart'), 'End this test? Press again')) restart(); };
 $('bEnd').onclick = () => exam.finish('quit');
 $('bAgain').onclick = () => { const a = free.again; if (!a) return; free.again = null; free.trail = []; free.safe = { x: a.p.x, z: a.p.z, psi: a.p.psi }; mend(); putCar(free.safe); exam.ind = 0; free.w = null; traffic.reset(car); gps.go(S.dest, car); world.snapCamera(); if (world.town) world.town.nearT = 0; resume(); wait = 0; say(`Back a little, so you can try that again. ${gears() === 'auto' ? leaveP() : ''}`, 6); };
-$('bSkip').onclick = () => { if (basics) { basics.skip(); resume(); if (basics.over) bravo = 0.5; showStep(); } else skipAhead(); };
+$('bSkip').onclick = () => { if (basics?.drill) openYard(); else if (basics) { basics.skip(); resume(); if (basics.over) bravo = 0.5; showStep(); } else skipAhead(); };
 $('bLearn').onclick = () => openLearn(); $('lBack').onclick = $('cBack').onclick = leave; $('lGo').onclick = () => openBrief((nextChapter(lessons()) || CHAPTERS[0]).id, 'learn');
-$('cGo').onclick = () => { if (card === 'basics') { startBasics(); return; } S.test.mode = card; input.save(); startTest(null, cardFrom === 'learn' ? card : null); };
+$('bYard').onclick = openYard; $('yBack').onclick = leave; $('cAgain').onclick = () => startDrill(card.id);
+$('cGo').onclick = () => { if (cardFrom === 'yard') { const n = $('cGo').dataset.next; if (n) openDrill(DRILLS.find((d) => d.id === n)); else startDrill(card.id); return; } if (card === 'basics') { startBasics(); return; } S.test.mode = card; input.save(); startTest(null, cardFrom === 'learn' ? card : null); };
 $('lWords').append(...PHRASES.map(([es, en]) => { const b = el('button', '', es); b.lang = 'es'; const s = el('small', '', en); s.lang = 'en'; b.append(s); b.onclick = () => speak('es', es, '', muted ? 0 : S.volume); return b; }));
 $('tGo').onclick = beginTest; $('kBack').onclick = leave; $('lChecks').textContent = 'Practise the vehicle checks'; $('lChecks').onclick = () => practiseChecks(() => { openLearn(); showTab('learn', 2); $('lChecks').focus({ preventScroll: true }); }); $('tCheck').value = S.test.checks; $('tCheck').onchange = (e) => { S.test.checks = e.target.value; input.save(); }; $('tHow').onclick = () => openBrief(S.test.mode, 'test'); $('rBack').onclick = () => { showReport(kept); $('rDone').focus(); }; $('tBack').onclick = $('rDone').onclick = leave; $('rAgain').onclick = openTest;
 for (const k in LESSONS) $('tLessons').append(new Option(LESSONS[k].name, k));
@@ -724,6 +763,11 @@ function hud(st) {
     gear: auto ? (hold ? 'P' : car.gear < 0 ? 'R' : 'D') : String(car.gear < 0 ? 'R' : car.gear || 'N'), note: [{ paddles: 'Paddles', h: 'H-pattern' }[gears()], muted && 'Muted'].filter(Boolean).join(', '),
     left: (hazard || exam.ind < 0) && blinkOn, right: (hazard || exam.ind > 0) && blinkOn });
   $('hud').classList.toggle('inside', world.mode === 1); // the cockpit already shows speed, gear and arrows
+  if (basics?.drill) {
+    if (!$('mapBox').hidden && (mapT ^= 1)) { if (map.canvas.height !== 640) map.canvas.height = 640; drawPlan(map, 640, 640, basics, car); } $('wStreet').textContent = 'Practice yard'; $('wTown').textContent = 'Villar del Toro';
+    if (world.mode === 1 && (navT -= 1) <= 0) { navT = 8; drawPlan(world.nav.image.getContext('2d'), 512, 256, basics, car); world.nav.needsUpdate = true; }
+    return;
+  }
   if (inTown()) {
     const w = town.where(car.x, car.z, car.psi, car.w?.edge), lesson = game === 'test', help = lesson && !exam.exam && S.test.map; let next = gps.next, pin = gps.dest;
     if (!lesson && w.edge) limitSign(town.limitAt(w.edge, w.u, w));
@@ -856,7 +900,7 @@ function tick(dt, now) {
     for (let i = 0; i < 8; i++) if (input.take('cam' + (i + 1)) && i < 5) { if (i === 4 && car.speed >= 3) say('The parking camera works below 10 km/h.', 2); else setCam([1, 2, 0, 3, 5][i]); }
     if (world.mode === 5 && car.speed > 7) { world.mode = S.cams.town; world.snapCamera(); } // driving off: back to the view you drive with
     if (input.take('reset')) { // back on the road
-      if (game === 'free') { if (wrecked) { const p = parkUp(free.safe); if (p) free.safe = { x: p.x, z: p.z, psi: p.psi }; } else { mend(); putCar(free.safe); } }
+      if (basics?.drill) startDrill(basics.drill.id); else if (game === 'free') { if (wrecked) { const p = parkUp(free.safe); if (p) free.safe = { x: p.x, z: p.z, psi: p.psi }; } else { mend(); putCar(free.safe); } }
       else if (!exam.exam) { putCar(exam.safe); exam.edgeKey = null; exam.entry = null; }
       if (!exam.exam || game !== 'test') { lostT = 0; world.snapCamera(); }
     }
@@ -953,4 +997,4 @@ ffb.restore().catch(() => {}); prepare();
 setTimeout(() => { goHome(); tick(0, 0); world.render(); $('boot').hidden = true; try { sessionStorage.removeItem('wheeldrive.retry'); } catch { /* storage blocked */ } prev = performance.now(); requestAnimationFrame(frame); }, 60); // let the title appear before the town is built; a timer, because a tab in the background draws no frames
 
 // Handy from the console, and used for testing.
-window.wheeldrive = { get hold() { return hold; }, get hazard() { return hazard; }, lamps: () => [beams, wipers], car, input, world, sound, ffb, setup, exam, get town() { return town; }, get traffic() { return traffic; }, get free() { return free; }, get gps() { return gps; }, get crash() { return crash; }, realms, startFree, startTest, startBasics, cruise, get basics() { return basics; }, tick, pace, get game() { return game; }, get mode() { return mode; } };
+window.wheeldrive = { get hold() { return hold; }, get hazard() { return hazard; }, lamps: () => [beams, wipers], car, input, world, sound, ffb, setup, exam, get town() { return town; }, get traffic() { return traffic; }, get free() { return free; }, get gps() { return gps; }, get crash() { return crash; }, realms, startFree, startTest, startBasics, startDrill, cruise, get basics() { return basics; }, tick, pace, get game() { return game; }, get mode() { return mode; } };

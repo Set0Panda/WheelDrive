@@ -6,6 +6,7 @@ import { dent, repair } from './damage.js';
 import { Crowd } from './people.js';
 import { busLamps, makeBus } from './bus.js';
 import { makeLorry } from './lorry.js';
+import { drawYard } from './yardview.js';
 import { BEND, DIR, PSI, RING, mod4, mouth } from './town.js';
 
 let seed = 99; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -109,7 +110,7 @@ function tri(g, m, c) { g.fillStyle = c; g.beginPath(); g.moveTo(6 + m, 20 + m *
 export class TownView {
   constructor(town, traffic, base) { // base: a view already built, to share materials with
     this.base = base; this.kerbH = 0.13; this.town = town; this.traffic = traffic; this.group = new THREE.Group(); this.lamps = {}; this.signs = {}; this.mats = { signs: [] };
-    this.tree = base?.tree || L.tree(); this.ground(); this.wear(); this.marks(); this.houses(); this.furniture(); this.movers();
+    this.tree = base?.tree || L.tree(); this.ground(); this.wear(); this.marks(); this.houses(); this.furniture(); this.movers(); if (town.yard) this.yard = drawYard(this.group, town.yard);
   }
 
   mouth(h) { const m = mouth(h), E = RING.ease, a = Math.atan2(h + E, m); return Array.from({ length: 9 }, (_, i) => { const t = -Math.PI / 2 - (Math.PI / 2 - a) * i / 8; return [m + E * Math.cos(t), h + E + E * Math.sin(t)]; }); } // the kerb from a street into the ring, as [along, to the side]
@@ -133,7 +134,7 @@ export class TownView {
     const ring = (a, b, c, d) => [...this.corner(a, 1, 1).reverse(), ...this.corner(b, -1, 1), ...this.corner(c, -1, -1).reverse(), ...this.corner(d, 1, -1)];
     for (const b of T.blocks) slab(ring(...b.nodes), paving);
     const wide = N.D0.hz, slim = N.E0.hz; // town streets are a little wider than the rural road
-    slab([...this.corner(N.D0, 1, 1).reverse(), [366, wide], [372, slim], ...this.corner(N.E0, -1, 1), ...this.corner(N.E3, -1, -1).reverse(), [372, 350 - slim], [366, 350 - wide], ...this.corner(N.D3, 1, -1)], grass);
+    slab([...this.corner(N.D0, 1, 1).reverse(), [366, wide], [372, slim], ...this.corner(N.E0, -1, 1), ...this.corner(N.E3, -1, -1).reverse(), [372, 350 - slim], [366, 350 - wide], ...this.corner(N.D3, 1, -1)], grass, T.yard ? [[[T.yard.x0, T.yard.z0], [T.yard.x1, T.yard.z0], [T.yard.x1, T.yard.z1], [T.yard.x0, T.yard.z1]]] : []);
     // Everything outside the outer streets is one slab with a hole.
     const out = (n, sx, sz) => {
       const p = []; if (n.type !== 'round') { for (let i = 0; i <= 8; i++) { const a = Math.PI / 2 * i / 8; p.push([n.x + sx * (n.hx - BEND + BEND * Math.cos(a)), n.z + sz * (n.hz - BEND + BEND * Math.sin(a))]); } return n.id === 'A0' ? p : p.reverse(); }
@@ -306,7 +307,7 @@ export class TownView {
     // Street trees and lamp posts on the pavement, clear of junctions and signs.
     const trees = [], posts = [];
     for (const e of T.edges) if (!e.rural) for (const s of [1, -1]) for (let q = 27, i = 0; q < e.len - 27; q += 9, i++) { if (T.zebras.some((z) => z.edge === e && Math.abs((s > 0 ? z.s : e.len - z.s) - q) < 7)) continue; const p = T.point(e, s, q, e.hw + 1); const size = 0.8 + rnd() * 0.35; if (wide(p.x, p.z, 1.3)) (i % 3 === 1 ? posts : trees).push([p.x, p.z, size, p.psi]); }
-    for (let i = 0; i < 700; i++) { const x = -260 + rnd() * 1200, z = -230 + rnd() * 810; if ((x > -30 && x < 374 && z > -30 && z < 380) || T.edges.some((e) => e.rural && x > e.a.x - 14 && x < e.b.x + 14 && z > e.a.z - 14 && z < e.b.z + 14) || Math.hypot(x - 760, z) < 24 || Math.hypot(x - 760, z - 350) < 24) continue; trees.push([x, z, 1.3 + rnd(), rnd() * 6]); }
+    for (let i = 0; i < 700; i++) { const x = -260 + rnd() * 1200, z = -230 + rnd() * 810; if ((x > -30 && x < 374 && z > -30 && z < 380) || T.edges.some((e) => e.rural && x > e.a.x - 14 && x < e.b.x + 14 && z > e.a.z - 14 && z < e.b.z + 14) || T.yard && x > T.yard.x0 - 5 && x < T.yard.x1 + 5 && z > T.yard.z0 - 5 && z < T.yard.z1 + 5 || Math.hypot(x - 760, z) < 24 || Math.hypot(x - 760, z - 350) < 24) continue; trees.push([x, z, 1.3 + rnd(), rnd() * 6]); }
     const put = ([x, z, s, a], i, o) => o.setMatrixAt(i, M.compose(V.set(x, 0.1, z), QQ.setFromAxisAngle(UP, a), C.set(s, s, s)));
     this.crowns = trees.map(([x, z, k]) => [x, z, k]); inst(this.tree.trunk, this.tree.bark, trees, put);
     const tint = new THREE.Color(), leaves = inst(this.tree.crown, this.tree.leaf, trees, (q, i, o) => { put(q, i, o); o.setColorAt(i, tint.setHSL(0.21 + rnd() * 0.05, 0.3 + rnd() * 0.15, 0.6 + rnd() * 0.18)); }); leaves.receiveShadow = true;

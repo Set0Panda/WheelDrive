@@ -1,6 +1,7 @@
 // Collisions in the town. Cars are boxes with mass and spin; buildings, trees and
 // posts do not move. Parked and moving cars get shoved, spin and slide to a stop.
 // Headings and spin follow physics.js: positive to the left.
+import { fence } from './yard.js';
 const HL = 2.13, HW = 0.9, MASS = 1250, IM = 1 / MASS, II = 1 / (MASS * 1.7), CELL = 12;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -21,6 +22,7 @@ export class Crash {
   constructor(town, traffic) {
     this.town = town; this.traffic = traffic; traffic.crash = this; this.events = []; this.struck = null; this.scraped = 0; this.rubT = 0; this.touch = null; this.solids = new Map(); this.shoved = new Set();
     this.walls = town.buildings.map((b) => ({ x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2, psi: 0, hl: (b.z1 - b.z0) / 2, hw: (b.x1 - b.x0) / 2, im: 0, ii: 0, vX: 0, vZ: 0, r: 0 }));
+    if (town.yard) for (const p of fence()) this.wall(...p);
   }
   wall(x, z, psi, hl, hw) { const k = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`; if (!this.solids.has(k)) this.solids.set(k, []); this.solids.get(k).push({ x, z, psi, hl, hw, im: 0, ii: 0, vX: 0, vZ: 0, r: 0 }); }
   posts(list) { for (const [x, z, r] of list) { const k = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`; if (!this.solids.has(k)) this.solids.set(k, []); this.solids.get(k).push({ x, z, psi: 0, hl: r, hw: r, im: 0, ii: 0, vX: 0, vZ: 0, r: 0 }); } }

@@ -92,6 +92,7 @@ addEventListener('error', (e) => {
   <div class="modes">
     <button class="big primary" id="bGo" hidden><span id="gName"></span><small id="gWhat"></small></button>
     <button class="big" id="bLearn">Tutorial<small id="hLearn"></small></button>
+    <button class="big" id="bYard">Practice yard<small id="hYard"></small></button>
     <button class="big" id="bTest">Driving test in Spain<small id="hTest"></small></button>
     <button class="big" id="bFree">Free drive<small>Real streets from Castellón to Valencia</small></button>
   </div>
@@ -272,10 +273,15 @@ addEventListener('error', (e) => {
   </div>
   <footer><div class="btns"><button class="primary" id="wBack">Done</button></div><p class="padhelp"></p></footer>
 </main>
+<main id="yard" class="drawer roomy" hidden>
+  <header><h1>Practice yard</h1></header>
+  <div class="body"><p>Short exercises for parking and reversing, with no traffic. White is forwards, yellow is backwards.</p><div id="yList"></div></div>
+  <footer><div class="btns"><button id="yBack">Back</button></div><p class="padhelp"></p></footer>
+</main>
 <main id="brief" class="drawer" hidden>
   <header><p id="cNo"></p><h1 id="cTitle"></h1></header>
-  <div class="body"><div id="cPic"></div><p id="cGoal"></p><ul id="cTips"></ul></div>
-  <footer><div class="btns"><button class="primary" id="cGo">Drive</button><button id="cBack">Back</button></div><p class="padhelp"></p></footer>
+  <div class="body"><div id="cPic"></div><p id="cStars" role="img" hidden></p><p id="cGoal"></p><ul id="cTips"></ul></div>
+  <footer><div class="btns"><button class="primary" id="cGo">Drive</button><button id="cAgain" hidden>Try again</button><button id="cBack">Back</button></div><p class="padhelp"></p></footer>
 </main>
 
 <main id="checks" class="drawer" hidden>

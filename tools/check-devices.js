@@ -71,7 +71,7 @@ window.fuzz = (seed = 1, secs = 25) => {
       if (![s.steer, s.throttle, s.brake, s.clutch, c.x, c.z, c.psi, c.speed].every(Number.isFinite)) { note(`not a number in ${W.mode}`); break; }
       if (Math.abs(s.steer) > 1 || s.throttle < 0 || s.throttle > 1 || s.brake < 0 || s.brake > 1) note('control out of range'); if (c.speed > 75) note('impossible speed');
       if (W.hold && S.gearbox === 'auto' && W.mode === 'drive' && c.speed > 3) note('moving in P');
-      if (['home', 'menu', 'settings', 'setup', 'test', 'ride', 'report', 'learn', 'brief', 'who', 'checks'].filter((m) => !$(m).hidden).length !== +(W.mode !== 'drive')) note('two screens at once');
+      if (['home', 'menu', 'settings', 'setup', 'test', 'ride', 'report', 'learn', 'brief', 'who', 'checks', 'yard'].filter((m) => !$(m).hidden).length !== +(W.mode !== 'drive')) note('two screens at once');
     } catch (e) { note(`${e.message} @ ${(e.stack || '').split('\n')[1]?.trim().replace(/http:\/\/[^/]+/, '')}`); }
   }
   I.guard = false; sim.autoP = true; sim.plug(true); for (let i = 0; i < 25; i++) f.buttons[i] = { pressed: false, value: 0 }; return { frames: n, minutes: +(n / 3600).toFixed(1), modes, errs };

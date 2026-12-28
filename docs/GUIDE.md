@@ -22,6 +22,18 @@ The first chapter, *The car's controls*, is in an empty town with nothing marked
 
 *Examiner's phrases* plays the Spanish phrases you will hear, with their meaning.
 
+## Practice yard
+
+*Practice yard* on the home screen has seven short exercises on an empty, fenced area, with no traffic: weaving between cones, reversing in a straight line, reversing round a corner, driving into a parking bay, reversing into one, turning round in a narrow road, and parking between two cars. Each takes about a minute, and you can do them in any order.
+
+- **The plan:** every exercise opens with a drawing. White is forwards, yellow is backwards. While you drive, the same plan is on the map with your car on it.
+- **To finish:** stop with the whole car inside the green box, straight, for a second. If you are close but not there, it says what is wrong.
+- **Stars:** three for touching nothing, with at most two extra changes of direction. Two if you touch one cone or kerb, or need up to five extra changes. One for finishing. Time is shown but does not count. Your best is kept for each driver and goes into the save file.
+- **Again:** *Back to the road* (Circle on the wheel, T on the keyboard) puts you straight back at the start.
+- The parking view helps at first. Later, try it from the cockpit with the mirrors, as in a real car.
+
+These are for practice. They are not a list of what the DGT examiner will ask.
+
 ## Menus
 
 The top button on the home screen starts what you did last, with the same choices. Below it are the tutorial, the two modes, *Settings*, *Wheel setup* and *Full screen*. Each menu has a few pages along the top, and its main button stays in view at the bottom. Pausing (Options or Esc) offers resume, restart and quit; in free drive, its *This drive* page changes the destination, time, weather, traffic and hazards.
@@ -242,6 +254,7 @@ Browsers have no standard force feedback for wheels. The setup screen can send L
 - `js/drivers.js` driver profiles and joining saves
 - `js/town.js` streets and rules, `js/traffic.js` cars and pedestrians, `js/exam.js` the examiner and fault list, `js/free.js` free drive, `js/townview.js` town graphics, `js/weather.js` time of day, rain, fog and lamps, `js/looks.js` car bodies and paint, sky, reflections, textures, cars and trees, `js/voice.js` Spanish voice
 - `js/motorway.js` and `js/motorwayview.js` the motorway, `js/lorry.js` the lorries
+- `js/yard.js` the practice yard's exercises, stars and plans, `js/yardview.js` how it looks; `tools/check-yard.js` has a robot do them all
 - `js/places.js` the real towns and their motorway exits, `js/destinations.js` where the satnav can go (rerun `tools/check-destinations.js` after rebuilding a map), `js/city.js` and `js/cityview.js` real cities, `js/roadshape.js` smooth road outlines, `js/gps.js` satnav, `js/refuge.js` the parking space you restart from, `js/crash.js` and `js/damage.js` collisions and dents, `cities/` map data
 - `manifest.webmanifest`, `icons/` and `sw.js` the installable app and its offline copy; add new files to the list in `sw.js`. `index.html` and `sw.js` both drop a download that brings nothing for 6 seconds and ask for it again
 - `tools/` pretend wheel, autopilot and checks (instructions inside). Run them at <http://localhost:8141/>, which has separate storage, so your own settings are never touched

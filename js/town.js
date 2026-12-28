@@ -4,6 +4,7 @@
 // Directions: 0 = +x, 1 = +z, 2 = -x, 3 = -z. Turning right adds one.
 // A heading psi points along (sin psi, cos psi); "right" of it is (-cos psi, sin psi).
 
+import { YARD, yardCars } from './yard.js';
 export const DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 export const PSI = [Math.PI / 2, 0, -Math.PI / 2, Math.PI];
 export const mod4 = (n) => ((n % 4) + 4) % 4;
@@ -60,7 +61,7 @@ export class Town {
     }
     for (const z of this.zebras) { const e = z.edge; z.x = e.a.x + (e.axis ? 0 : z.s); z.z = e.a.z + (e.axis ? z.s : 0); z.peds = []; }
     this.paths = new Map();
-    this.placeParked(); this.placeBuildings();
+    this.placeParked(); this.placeBuildings(); if (new.target === Town) { this.yard = YARD; this.parked.push(...yardCars()); } // the practice yard beside the town
   }
 
   // ---- lanes
@@ -137,6 +138,7 @@ export class Town {
     return n.type === 'round' ? Math.hypot(dx, dz) < RING.outer + 3 || dx < 7 || dz < 7 : dx < n.hx + 4 || dz < n.hz + 4;
   }
   isRoad(x, z) {
+    const Y = this.yard; if (Y && x > Y.x0 && x < Y.x1 && z > Y.z0 && z < Y.z1) return true;
     for (const id in this.nodes) {
       const n = this.nodes[id], dx = x - n.x, dz = z - n.z;
       if (n.type === 'round') { const r = Math.hypot(dx, dz); if (r < RING.outer) return r > RING.island; const ax = Math.abs(dx), az = Math.abs(dz), E = RING.ease, wide = (al, si, h) => { const m = mouth(h); return al < m && si >= h && si < h + E && Math.hypot(al - m, si - h - E) > E; };
