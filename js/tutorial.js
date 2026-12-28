@@ -3,7 +3,7 @@
 
 // ---- pictures: streets seen from above, traffic on the right
 const RD = '#3b444b', LN = '#e9ecee', ME = '#f4c81d', HIM = '#8fa3b1';
-const box = (body) => `<svg viewBox="0 0 480 230" aria-hidden="true"><rect width="480" height="230" fill="#26352a"/>${body}</svg>`;
+const box = (body) => `<svg viewBox="0 0 480 230" aria-hidden="true"><rect width="480" height="230" fill="#20272c"/>${body}</svg>`;
 const auto = (x, y, turn, fill = HIM) => `<g transform="translate(${x} ${y}) rotate(${turn})"><rect x="-11" y="-21" width="22" height="42" rx="6" fill="${fill}"/><rect x="-8" y="-10" width="16" height="8" rx="2" fill="#1c2329"/><rect x="-8" y="10" width="16" height="5" rx="2" fill="#1c2329"/></g>`; // turn 0 faces up
 const way = (d, c = ME) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="5" stroke-dasharray="11 8" stroke-linecap="round" marker-end="url(#tip${c === ME ? 'Y' : 'B'})"/>`;
 const TIPS = [['Y', ME], ['B', HIM]].map(([k, c]) => `<marker id="tip${k}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.4" markerHeight="3.4" orient="auto"><path d="M0 0 10 5 0 10z" fill="${c}"/></marker>`).join('');

@@ -295,8 +295,8 @@ function startBasics() {
 const best = (id) => Math.min(3, lessons()[`yard:${id}`] || 0);
 function openYard() {
   const next = DRILLS.find((d) => !best(d.id)) || DRILLS.find((d) => best(d.id) < 3) || DRILLS[0];
-  $('yList').replaceChildren(...DRILLS.map((d) => { const b = el('button', ''), n = best(d.id), s = el('small', '', n ? stars(n) : 'Not done yet'); b.innerHTML = plan(d); if (n) s.setAttribute('aria-label', `${n} of 3 stars`); b.append(el('span', '', d.name), s); b.onclick = () => openDrill(d); if (d === next) b.id = 'yNext'; return b; }));
-  $('yCar').value = S.car; setMode('yard'); $('yNext').focus({ preventScroll: true });
+  $('yList').replaceChildren(...DRILLS.map((d) => { const b = el('button', d === next ? 'next' : ''), n = best(d.id), s = el('small', '', n ? stars(n) : 'Not done yet'); b.innerHTML = plan(d); if (n) { s.className = 'got'; s.setAttribute('aria-label', `${n} of 3 stars`); } b.append(el('span', '', d.name), s); b.onclick = () => openDrill(d); if (d === next) b.id = 'yNext'; return b; }));
+  $('yCar').value = S.car; $('yGo').textContent = !DRILLS.some((d) => best(d.id)) ? 'Start' : best(next.id) < 3 ? 'Next exercise' : 'Start again'; $('yGo').onclick = () => openDrill(next); setMode('yard'); $('yGo').focus({ preventScroll: true });
 }
 function openDrill(d, run = null) { // run: the go that has just finished
   const i = DRILLS.indexOf(d), after = DRILLS[i + 1]; card = d; cardFrom = 'yard'; $('cNo').textContent = `Practice yard, exercise ${i + 1} of ${DRILLS.length}`; $('cTitle').textContent = d.name; $('cPic').innerHTML = plan(d, null, false, run);
