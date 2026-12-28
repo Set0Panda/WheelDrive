@@ -74,7 +74,7 @@ export class Traffic {
   guard(c, near) {
     let free = Infinity; const reach = c.v * c.v / 8 + 1.2, ahead = {}; let m = 0.12; const at = (d) => (ahead[`${m},${d}`] ??= this.body(c, this.pose(c, d), m)), mine = c.hl || 2.13;
     for (const b of near) {
-      if (c.eased === b || c.stuck > 5 && b.stuck > 5 && b.path && !b.loose && (c.stuck > 14 || b.eased !== c && !this.yields(c, b))) { if (overlap(this.body(c, c, 0.12), this.body(b))) { c.eased = b; continue; } c.eased = null; } // wedged side by side: the one in front goes, the other waits until it is clear
+      if (c.eased === b || c.stuck > 5 && b.stuck > 5 && b.path && !b.loose && (c.stuck > 14 && Math.cos(b.psi - c.psi) < 0.7 || b.eased !== c && !this.yields(c, b))) { if (overlap(this.body(c, c, 0.12), this.body(b))) { c.eased = b; continue; } c.eased = null; } // wedged side by side: the one in front goes, the other waits until it is clear
       const L = mine + (b.hl || 2.13), away = Math.hypot(b.x - c.x, b.z - c.z); if (away > L + 1 + reach + (b.v + c.v) * 1.5) continue;
       m = c.stuck > 6 && b.path && !b.loose && Math.cos(b.psi - c.psi) < -0.3 ? Math.max(-0.2, 0.12 - (c.stuck - 6) * 0.06) : 0.12; // stood here for a while: they inch past with less to spare
       if (away < L + 1 + reach) { const o = this.body(b), now = overlap(this.body(c, c, m), o); let low = now?.depth || 0; for (let d = 0.4, was = 0; was < reach; was = d, d += 0.8) { const q = overlap(at(+d.toFixed(1)), o); if (!q) { low = 0; continue; } if (q.depth <= low) { low = q.depth; continue; } /* coming apart */ free = Math.min(free, was); break; } }
@@ -82,6 +82,13 @@ export class Traffic {
       for (const t of [0.5, 1, 1.5]) if (overlap(at(+(Math.max(c.v, 1) * t).toFixed(1)), this.body(b, this.pose(b, b.v * t)))) { if (this.yields(c, b)) free = Math.min(free, Math.max(0, c.v * t - 1.2)); break; }
     }
     return free === Infinity ? Infinity : Math.sqrt(7 * Math.max(0, free - 0.1));
+  }
+  // Amber: stop if there is room, or if it would still be short of the line when the light turns red (it slows down for a turn).
+  late(far, c, left) { return far > c.v * c.v / 6 || far > c.v * c.v / 15 && far + 3.4 > left * Math.min(c.v, Math.abs(c.rel || 0) > 0.35 ? 4.2 : 9); }
+  // The last word: a step that would take it into another vehicle, or deeper into one, is not taken.
+  step(c, near, back) {
+    if (c.loose || c.path !== back.path || !(c.s > back.s)) return; const me = this.body(c), was = this.body(c, back);
+    for (const b of near) { if (b.loose || b === c.eased || b.eased === c && c.stuck > 5) continue; const L = (c.hl || 2.13) + (b.hl || 2.13) + 0.5; if (Math.abs(b.x - c.x) > L || Math.abs(b.z - c.z) > L) continue; const o = overlap(me, this.body(b)); if (!o) continue; const p = overlap(was, this.body(b)); if (p && p.depth >= o.depth) continue; c.s = back.s; c.v = 0; this.place(c); return; }
   }
   yields(c, b) { const dx = b.x - c.x, dz = b.z - c.z, f = dx * Math.sin(c.psi) + dz * Math.cos(c.psi), g = -dx * Math.sin(b.psi) - dz * Math.cos(b.psi); return f > g + 0.3 || Math.abs(f - g) <= 0.3 && c.id > b.id; }
   // Two big vehicles meeting where it is tight each move over towards their own kerb, and further if they are already standing nose to nose.
@@ -91,19 +98,19 @@ export class Traffic {
       if (!b.path || b.rider || b.loose || b.pass || !(c.bus || b.bus || c.stuck > 2) || Math.cos(b.psi - c.psi) > -0.3) continue; const dx = b.x - c.x, dz = b.z - c.z, f = dx * s + dz * k, l = Math.abs(dx * k - dz * s), L = (c.hl || 2.13) + (b.hl || 2.13);
       if (f < -L || f > L + 12 || f < L && l > (c.hw || 0.9) + (b.hw || 0.9) + 0.6 + (c.side || 0)) continue; want = Math.max(want, 0.4 + clamp((c.stuck - 2) * 0.15, 0, 0.8));
     }
-    if (want) for (const d of [(c.hl || 2.13) + 7, (c.hl || 2.13) + 3.5, c.hl || 2.13, 0]) for (const e of [0.3, 0.6, 0.9, 1.2]) { if (e > want + 0.29) break; const r = (c.hw || 0.9) + e, x = c.x + s * d - k * r, z = c.z + k * d + s * r; if ((this.crash?.room?.(x, z) ?? 9) < 0.25 || this.town.parked.some((q) => Math.hypot(q.x - x, q.z - z) < 2.4)) { want = Math.max(0, e - 0.3); break; } }
+    if (want) for (const d of [(c.hl || 2.13) + 7, (c.hl || 2.13) + 3.5, c.hl || 2.13, 0, -(c.hl || 2.13)]) for (const e of [0.3, 0.6, 0.9, 1.2]) { if (e > want + 0.29) break; const r = (c.hw || 0.9) + e, x = c.x + s * d - k * r, z = c.z + k * d + s * r; if ((this.crash?.room?.(x, z) ?? 9) < 0.25 || this.town.parked.some((q) => Math.hypot(q.x - x, q.z - z) < 2.4)) { want = Math.max(0, e - 0.3); break; } }
     const by = (0.15 + c.v * 0.12) * dt; c.side = (c.side || 0) + clamp(want - (c.side || 0), c.v > 0.3 ? -by : 0, by); this.shy(c, near, dt);
   }
   // Two that have come to touch while inching past each other lean apart, both a little, and straighten up afterwards.
   shy(c, near, dt) {
     let x = 0, z = 0, held = false, v = c.v; for (const b of near) {
-      if (b === c || b === this.player || b.rider || b.loose || Math.abs(b.x - c.x) > 9 || Math.abs(b.z - c.z) > 9) continue; const o = overlap(this.body(c, c, 0.14), this.body(b)); if (!o) continue; held = true; v = Math.max(v, b.v || 0);
+      if (b === c || b === this.player || b.loose || Math.abs(b.x - c.x) > 9 || Math.abs(b.z - c.z) > 9) continue; if (Math.cos(b.psi - c.psi) > 0.9 && Math.abs((b.x - c.x) * Math.sin(c.psi) + (b.z - c.z) * Math.cos(c.psi)) > 3) continue; /* in a queue */ const o = overlap(this.body(c, c, 0.14), this.body(b)); if (!o) continue; held = true; v = Math.max(v, b.v || 0);
       if (o.depth > 0.08) { const d = (o.depth - 0.04) * (b.path ? 0.6 : 1); x += o.nx * d; z += o.nz * d; }
     }
     if (!held && !c.nx && !c.nz) return; const by = (held ? 0.1 + v * 0.25 : 0.05 + c.v * 0.05) * dt; if (!held) { x = -c.nx; z = -c.nz; }
     const l = Math.hypot(x, z); if (l < 1e-3) { if (!held) c.nx = c.nz = 0; return; } const k = Math.min(1, by / l); c.nx = clamp((c.nx || 0) + x * k, -0.5, 0.5); c.nz = clamp((c.nz || 0) + z * k, -0.5, 0.5);
   }
-  jammed(c) { return c.stuck > 14 && c.blockedBy?.path && !c.src && Math.hypot(c.x - this.player.x, c.z - this.player.z) > 40 && this.people.hidden(c.x, c.z); } // cars waiting for each other, out of your sight
+  jammed(c) { return c.stuck > 9 && c.blockedBy?.path && !c.src && Math.hypot(c.x - this.player.x, c.z - this.player.z) > 40 && this.people.hidden(c.x, c.z); } // cars waiting for each other, out of your sight
 
   // ---- vans parked in the lane, and bus stops
   // How far this car may go before it must wait for a van, or Infinity. Sets c.pass once there is room to go round.
@@ -184,7 +191,7 @@ export class Traffic {
 
   mayEnter(c, n, inDir) {
     const T = this.town, sig = n.type === 'lights' ? T.signal(n, inDir, this.time) : null, need = c.path.len - c.s;
-    if (sig === 'r' || (sig === 'a' && need > c.v * c.v / 6)) return false;
+    if (sig === 'r' || sig === 'a' && this.late(need, c, 3 - T.amberAge(n, inDir, this.time))) return false;
     if (n.type === 'stop' && n.minor.includes(inDir) && c.waited < 1) return false;
     if (n.type !== 'bend' && this.conflicts(n, inDir, c.rel, c, n.type === 'round' ? 2.4 : 5).length) return false;
     // Never share a small junction with a car from another arm, and never block it.

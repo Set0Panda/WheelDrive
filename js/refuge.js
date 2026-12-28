@@ -1,10 +1,10 @@
 // After a crash: the nearest empty space at the kerb, with room in front, from which you can pull out safely.
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-export function refuge(town, crash, from) { // from: the last good place in a lane; null when no space is near, or on the motorway
+export function refuge(town, crash, from) { // from: the last good place in a lane; null only on the motorway
   if (town.next) return null; if (!town.real) { let best = null, d = Infinity; for (const b of town.bays) { const k = Math.hypot(b.x - from.x, b.z - from.z) + (Math.cos(b.psi - from.psi) < 0.5 ? 25 : 0); if (k < d) { d = k; best = b; } } return best; }
-  const here = town.where(from.x, from.z, from.psi).edge, far = 260, l = town.edges.filter((e) => e.ok && !e.rural && !e.ring && (e.park[0] || e.park[1]) && e.len > 34).map((e) => { const x = Math.max(e.x0, Math.min(e.x1, from.x)), z = Math.max(e.z0, Math.min(e.z1, from.z)); return [Math.hypot(x - from.x, z - from.z), e]; }).filter(([d]) => d < far).sort((a, b) => a[0] - b[0]);
-  let best = null, score = far;
+  const here = town.where(from.x, from.z, from.psi).edge, l = town.edges.filter((e) => e.ok && !e.rural && !e.ring && (e.park[0] || e.park[1]) && e.len > 34).map((e) => { const x = Math.max(e.x0, Math.min(e.x1, from.x)), z = Math.max(e.z0, Math.min(e.z1, from.z)); return [Math.hypot(x - from.x, z - from.z), e]; }).sort((a, b) => a[0] - b[0]);
+  let best = null, score = Infinity;
   for (const [near, e] of l) {
     if (near - 40 > score) break;
     for (const sense of e.oneway ? [1] : [1, -1]) {
