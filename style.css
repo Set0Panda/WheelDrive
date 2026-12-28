@@ -196,6 +196,7 @@ kbd { display: inline-block; padding: 1px 9px; margin: 1px 0; font: inherit; fon
 @media (max-height: 860px) { #home h1 { margin: 0 0 10px; font-size: 52px; } #home .modes { gap: 10px; margin: 0 0 12px; } #home .big { padding: 11px 20px; font-size: 22px; } #home .big small { margin-top: 2px; } #home .btns { margin: 8px 0; gap: 10px; } #home .btns button { min-height: 42px; padding: 6px 16px; } #home p { margin: 8px 0; } #home #bWork { margin: 0 0 10px; } }
 
 #home .modes .big { padding-right: 70px; }
+#exam.drill { width: min(560px, 100%); min-height: 112px; } #exam.drill b { font-size: 16px; font-weight: 400; color: #e3edf9; } #exam.drill #xEn { display: block; font-size: 22px; font-weight: 700; line-height: 1.25; color: #fff; }
 #where, #exam { text-shadow: none; }
 /* wheel setup before any wheel is found */
 #sNone ol { margin: 18px 0 22px; padding-left: 24px; font-size: 19px; line-height: 1.45; } #sNone li { margin-bottom: 12px; } #sNone p { font-size: 17px; }

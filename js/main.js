@@ -232,7 +232,7 @@ const stalk = () => input.pad && gears() === 'auto' && S.paddles !== 'gears';
 const foot = () => (input.pad ? gamepad() ? `the brake (${buttonName(input.pad, 6)})` : 'the brake' : 'the down arrow to brake'), gas = () => (input.pad ? gamepad() ? `the throttle (${buttonName(input.pad, 7)})` : 'the throttle' : 'the up arrow');
 const leaveP = () => `You are in P. Hold ${foot()}, then ${/paddle/.test(button('shiftUp')) ? 'pull the' : 'press'} ${button('shiftUp')} for D.`;
 function showHud() {
-  { const nav = game === 'free' && !basics, x = $('exam'); if (nav !== x.classList.contains('nav')) { x.classList.toggle('nav', nav); if (nav) $('corner').prepend(x); else $('where').after(x); } $('xDist').textContent = ''; shownNav = ''; }
+  { const nav = game === 'free' && !basics, x = $('exam'); if (nav !== x.classList.contains('nav')) { x.classList.toggle('nav', nav); if (nav) $('corner').prepend(x); else $('where').after(x); } x.classList.toggle('drill', !!basics?.drill); $('xDist').textContent = ''; shownNav = ''; }
   const t = game === 'test'; units.mph = !t && S.units === 'mph'; $('xLeft').textContent = $('xIcon').className = ''; showStep.now = null;
   $('osm').hidden = here === 'town'; $('mapBox').hidden = t && (exam.exam || !S.test.map); $('where').hidden = $('xBar').hidden = false; street = null; $('hud').classList.toggle('testing', t); $('exam').hidden = !t && !(game === 'free' && gps.next); $('xHint').hidden = !t; $('xTime').hidden = $('xCount').hidden = !t; $('xLimit').hidden = false; $('xHint').textContent = ''; $('prnd').hidden = !inTown() || gears() !== 'auto'; $('xFault').hidden = true;
 }
@@ -296,7 +296,7 @@ const best = (id) => Math.min(3, lessons()[`yard:${id}`] || 0);
 function openYard() {
   const next = DRILLS.find((d) => !best(d.id)) || DRILLS.find((d) => best(d.id) < 3) || DRILLS[0];
   $('yList').replaceChildren(...DRILLS.map((d) => { const b = el('button', d === next ? 'next' : ''), n = best(d.id), s = el('small', '', n ? stars(n) : 'Not done yet'); b.innerHTML = plan(d); if (n) { s.className = 'got'; s.setAttribute('aria-label', `${n} of 3 stars`); } b.append(el('span', '', d.name), s); b.onclick = () => openDrill(d); if (d === next) b.id = 'yNext'; return b; }));
-  $('yCar').value = S.car; $('yGo').textContent = !DRILLS.some((d) => best(d.id)) ? 'Start' : best(next.id) < 3 ? 'Next exercise' : 'Start again'; $('yGo').onclick = () => openDrill(next); setMode('yard'); $('yGo').focus({ preventScroll: true });
+  $('yCar').value = S.car; $('yCoach').value = S.coach === false ? '' : '1'; $('yGo').textContent = !DRILLS.some((d) => best(d.id)) ? 'Start' : best(next.id) < 3 ? 'Next exercise' : 'Start again'; $('yGo').onclick = () => openDrill(next); setMode('yard'); $('yGo').focus({ preventScroll: true });
 }
 function openDrill(d, run = null) { // run: the go that has just finished
   const i = DRILLS.indexOf(d), after = DRILLS[i + 1]; card = d; cardFrom = 'yard'; $('cNo').textContent = `Practice yard, exercise ${i + 1} of ${DRILLS.length}`; $('cTitle').textContent = d.name; $('cPic').innerHTML = plan(d, null, false, run);
@@ -308,14 +308,28 @@ function openDrill(d, run = null) { // run: the go that has just finished
 function startDrill(id) {
   if (swap) changeCar(); S.last = 'yard'; S.yard = id; input.save();
   if (game === 'test') keepTest(); useRealm('town'); game = 'free'; basics = new Drill(DRILLS.find((d) => d.id === id)); tutor = null; bravo = 0; scene = settle('day', 'clear'); beams = wipers = hazard = false; exam.needs = needs(scene); shown = null; lostT = 0; tally = null;
-  place(); traffic.count = traffic.risk = 0; mend(); gps.go('none'); free.start(car); car.w = null; free.safe = basics.from; putCar(free.safe); traffic.reset(car); world.snapCamera(); acc = 0; resume(); wait = 0; world.town.yard.show(basics); drillPanel(); drillSays();
+  place(); traffic.count = traffic.risk = 0; mend(); gps.go('none'); free.start(car); car.w = null; free.safe = basics.from; putCar(free.safe); traffic.reset(car); world.snapCamera(); acc = 0; resume(); wait = 0; world.town.yard.show(basics); coached = ''; drillPanel(); drillSays();
 }
 function drillSays() {
   const d = basics.drill, k = stepNames(), back = d.steps?.[0][0] < 0; if (!muted) speak(S.test.voice && 'en', '', d.goal, S.volume);
   say(gears() === 'auto' ? !hold ? d.goal : back ? `You are in P. Hold ${k.foot}, then ${/paddle/.test(button('shiftDown')) ? 'pull the' : 'press'} ${button('shiftDown')} for R.` : leaveP() : back ? 'Choose reverse.' : d.goal, 6);
 }
+// What to do now, step by step. Before setting off it is the aim of the exercise.
+function coach() {
+  const b = basics, n = b.now, k = stepNames(); if (S.coach === false || hold || !n || b.over) return b.drill.goal;
+  if (n.end) return 'Stop in the green box.';
+  if (n.gap) return `Go to the ${n.gap} of the next cone.`;
+  if (n.off) return `You are off the plan. Carry on, or press ${button('reset')} to start again.`;
+  const wide = Math.abs(n.R), turn = n.R ? `${wide < 5.3 ? 'fully' : wide < 5.8 ? 'almost fully' : 'well'} ${n.R > 0 ? 'right' : 'left'}` : 'straight';
+  if (n.back !== car.gear < 0) return k.auto ? n.back ? `Stop, then ${k.reverse} for R. Wheel ${turn}.` : `Stop, then ${/paddle/.test(k.up) ? 'pull' : 'press'} ${k.up} for D. Wheel ${turn}.` : `Stop, then choose ${n.back ? 'reverse' : 'first gear'}. Wheel ${turn}.`;
+  return `${n.back ? 'Reverse' : 'Go forwards'} slowly to the white dot, wheel ${turn}.`;
+}
+let coached = '', coachT = 0;
+function coachStep(dt) { // the sign follows at once, the voice once the words have settled
+  const t = coach(); if (t !== coached) { coached = t; coachT = 0.35; } else if (coachT > 0 && (coachT -= dt) <= 0 && t !== basics.drill.goal && !muted) speak(S.test.voice && 'en', '', t.replace(' to the white dot', ''), S.volume);
+}
 function drillPanel() {
-  const b = basics; $('exam').hidden = false; $('xIcon').className = $('xIcon').innerHTML = $('xLeft').textContent = ''; $('xEs').textContent = b.drill.name; $('xEn').textContent = b.drill.goal; $('xHint').hidden = !b.hint; $('xHint').textContent = b.hint;
+  const b = basics; $('exam').hidden = false; $('xIcon').className = $('xIcon').innerHTML = $('xLeft').textContent = ''; $('xEs').textContent = b.drill.name; $('xEn').textContent = coached || b.drill.goal; $('xHint').hidden = !b.hint; $('xHint').textContent = b.hint;
   $('xLimit').hidden = true; $('xTime').hidden = $('xCount').hidden = false; $('xTime').textContent = clock(b.t); $('xCount').textContent = [b.cones && `${b.cones} cone${b.cones > 1 ? 's' : ''} down`, b.kerbs && `kerb ${b.kerbs}×`, b.hits && 'car hit', b.extra && `${b.extra} extra`].filter(Boolean).join(', ') || 'Clean';
 }
 function drillStep(dt, hit) {
@@ -324,7 +338,7 @@ function drillStep(dt, hit) {
   if (what === 'cone') { sound.crash(1); world.town.yard.show(b); say('You knocked over a cone.', 2); }
   if (what === 'kerb') { sound.crash(1); say('You touched the kerb.', 2); }
   if (what === 'lost') { bravo = 2.2; say('That was the wrong side of the cone. Here you go again.', 2.2); }
-  if (what === 'done') { bravo = 1.4; sound.beep(1320, 0.08); say(b.done > 2 ? 'Perfect!' : 'Done!', 1.4); }
+  coachStep(dt); if (what === 'done') { bravo = 1.4; sound.beep(1320, 0.08); say(b.done > 2 ? 'Perfect!' : 'Done!', 1.4); }
   drillPanel();
 }
 const stepNames = () => { const st = stalk(), D = input.pad && (isG29(input.pad.id) || input.hat), G = gamepad(), the = (n) => `${/paddle/.test(button(n)) ? 'the ' : ''}${button(n)}`, two = st ? G ? `${button('shiftDown')} and ${button('shiftUp')} together` : 'both paddles together' : `${button('indLeft')} and ${button('indRight')} together`; return { foot: foot(), gas: gas(), auto: gears() === 'auto', mph: S.units === 'mph', up: `${/paddle/.test(button('shiftUp')) ? 'the ' : ''}${button('shiftUp')}`, hand: button('handbrake'), left: st ? the('shiftDown') : button('indLeft'), right: st ? the('shiftUp') : button('indRight'), lights: button('lights'), hazard: input.pad ? two : 'H', lookLeft: G ? 'the right stick' : D ? 'D-pad left' : button('lookLeft'), lookRight: G ? 'the same stick' : D ? 'D-pad right' : button('lookRight'), reverse: st ? `hold ${the('shiftDown')}` : `press ${button('shiftDown')}` }; };
@@ -635,7 +649,7 @@ for (const id of ['fDest', 'mDest']) {
 function setCar(id) { S.car = id; car.spec = SPECS[id]; car.reset(0, true); world.setCar(id); for (const e of ['fCar', 'tCar']) $(e).value = id; for (const e of document.querySelectorAll('.carNote')) e.textContent = SPECS[id].note; }
 for (const e of ['fCar', 'tCar']) { $(e).append(...Object.keys(SPECS).filter((k) => k !== 'road').map((k) => new Option(SPECS[k].name, k))); $(e).onchange = (v) => { setCar(v.target.value); input.save(); }; }
 setCar(S.car);
-$('yCar').innerHTML = $('fCar').innerHTML; $('yCar').onchange = (e) => { if (game) { S.car = e.target.value; swap = car.spec !== SPECS[S.car]; } else setCar(e.target.value); input.save(); };
+$('yCoach').onchange = (e) => { S.coach = !!e.target.value; input.save(); }; $('yCar').innerHTML = $('fCar').innerHTML; $('yCar').onchange = (e) => { if (game) { S.car = e.target.value; swap = car.spec !== SPECS[S.car]; } else setCar(e.target.value); input.save(); };
 function changeCar() { swap = false; setCar(S.car); }
 $('mCar').innerHTML = $('fCar').innerHTML; $('mCar').onchange = (e) => { S.car = e.target.value; swap = car.spec !== SPECS[S.car]; $('mCarNote').textContent = swap ? 'You change cars when you resume, and start again in P' : SPECS[S.car].note; input.save(); };
 for (const id of ['fVoice', 'mVoice']) { $(id).value = S.gpsVoice; $(id).onchange = (e) => { S.gpsVoice = $('fVoice').value = $('mVoice').value = e.target.value; input.save(); speak(S.gpsVoice, 'En cien metros, gire a la derecha.', 'In 100 metres, turn right.', muted ? 0 : S.volume); }; }
@@ -768,7 +782,7 @@ function hud(st) {
     left: (hazard || exam.ind < 0) && blinkOn, right: (hazard || exam.ind > 0) && blinkOn });
   $('hud').classList.toggle('inside', world.mode === 1); // the cockpit already shows speed, gear and arrows
   if (basics?.drill) {
-    if (!$('mapBox').hidden && (mapT ^= 1)) { if (map.canvas.height !== 640) map.canvas.height = 640; drawPlan(map, 640, 640, basics, car); } $('wStreet').textContent = 'Practice yard'; $('wTown').textContent = 'Villar del Toro';
+    if (!$('mapBox').hidden && (mapT ^= 1)) { if (map.canvas.height !== 640) map.canvas.height = 640; drawPlan(map, 640, 640, basics, car, S.coach !== false); } $('wStreet').textContent = 'Practice yard'; $('wTown').textContent = 'Villar del Toro';
     if (world.mode === 1 && (navT -= 1) <= 0) { navT = 8; drawPlan(world.nav.image.getContext('2d'), 512, 256, basics, car); world.nav.needsUpdate = true; }
     return;
   }

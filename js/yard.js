@@ -36,11 +36,11 @@ export function local(d, q) { const p = d.at[2] * RAD, s = Math.sin(p), c = Math
 
 // The good way as points for the middle of the car, one list for each time it goes forwards or back.
 export function route(d) {
-  if (d.weave) { const l = []; for (let f = d.from[1]; f <= d.to[1]; f += 1) { const c = d.cones, a = c[0][1], b = c.at(-1)[1], e = f < a - 6 || f > b + 6 ? 0 : Math.cos((f - a) / 12 * Math.PI); l.push([1.75 * e, f, 0]); } return [{ back: false, pts: l }]; }
-  let [r, f, h] = d.from; h *= RAD; r -= AXLE * Math.sin(h); f -= AXLE * Math.cos(h); const out = []; const mark = (leg) => leg.pts.push([r + AXLE * Math.sin(h), f + AXLE * Math.cos(h), h / RAD]);
-  for (const [len, R] of d.steps) {
-    const back = len < 0; let leg = out.at(-1); if (!leg || leg.back !== back) { leg = { back, pts: [] }; out.push(leg); mark(leg); }
-    const n = Math.ceil(Math.abs(len) / 0.25), ds = len / n; for (let i = 0; i < n; i++) { const t = R ? ds / R : 0; r += ds * Math.sin(h + t / 2); f += ds * Math.cos(h + t / 2); h += t; mark(leg); }
+  if (d.weave) { const l = []; for (let j = 0, n = Math.round((d.to[1] - d.from[1]) * 2.5); j <= n; j++) { const f = d.from[1] + j / 2.5, c = d.cones, a = c[0][1], b = c.at(-1)[1], e = f < a - 6 || f > b + 6 ? 0 : Math.cos((f - a) / 12 * Math.PI); l.push([1.75 * e, f, 0]); } return [{ back: false, pts: l }]; }
+  let [r, f, h] = d.from; h *= RAD; r -= AXLE * Math.sin(h); f -= AXLE * Math.cos(h); const out = []; const mark = (leg, i) => leg.pts.push([r + AXLE * Math.sin(h), f + AXLE * Math.cos(h), h / RAD, i]);
+  for (const [i, [len, R]] of d.steps.entries()) {
+    const back = len < 0; let leg = out.at(-1); if (!leg || leg.back !== back) { leg = { back, pts: [] }; out.push(leg); mark(leg, i); }
+    const n = Math.ceil(Math.abs(len) / 0.25), ds = len / n; for (let j = 0; j < n; j++) { const t = R ? ds / R : 0; r += ds * Math.sin(h + t / 2); f += ds * Math.cos(h + t / 2); h += t; mark(leg, i); }
   }
   return out;
 }
@@ -54,11 +54,25 @@ export function rate(cones, kerbs, cars, extra) { if (cars) return 1; const hits
 
 // ---- one go at an exercise
 export class Drill {
-  constructor(d) { this.drill = d; this.t = 0; this.turns = 0; this.cones = this.kerbs = this.hits = 0; this.sense = 0; this.run = 0; this.still = 0; this.done = 0; this.hint = ''; this.hitT = this.kerbT = 0; this.kerbOn = false; this.lost = false; this.gate = 0; this.from = place(d, ...d.from); this.goal = place(d, ...d.to); this.down = new Map(); this.trail = []; this.marks = []; }
+  constructor(d) { this.drill = d; this.t = 0; this.turns = 0; this.cones = this.kerbs = this.hits = 0; this.sense = 0; this.run = 0; this.still = 0; this.done = 0; this.hint = ''; this.hitT = this.kerbT = 0; this.kerbOn = false; this.lost = false; this.gate = 0; this.from = place(d, ...d.from); this.goal = place(d, ...d.to); this.down = new Map(); this.trail = []; this.marks = []; this.at = 0; this.path = d.weave ? null : route(d).flatMap(({ back, pts }) => pts.map((p) => ({ p, back }))); this.now = this.advice(...d.from); }
   get standing() { const l = []; this.drill.cones?.forEach(([r, f], i) => { if (!this.down.has(i)) l.push({ ...place(this.drill, r, f), hl: CONE, hw: CONE }); }); return l; } // for the parking sensors
   get step() { return null; } // it is not one of the first lesson's steps
   get over() { return this.done > 0; }
   get extra() { return Math.max(0, this.turns - this.drill.base); }
+
+  // How far along the suggested way the car is, and so what to do next: which way to go, how to hold
+  // the wheel (`R`, the radius: positive right, 0 straight) and the place where that changes.
+  advice(r, f, h) {
+    const d = this.drill, P = this.path;
+    if (!P) { const c = d.cones[this.gate]; return c ? { gap: this.gate % 2 ? 'left' : 'right', stop: [c[0] + (this.gate % 2 ? -1.75 : 1.75), c[1]] } : { end: true, stop: d.to }; }
+    const from = (j) => Math.hypot(P[j].p[0] - r, P[j].p[1] - f) + Math.abs(wrap((P[j].p[2] - h) * RAD)) * 2.3, best = (a, b, ok = () => true) => { let at = -1, m = 1e9; for (let j = a; j <= b; j++) if (ok(j) && from(j) < m) { m = from(j); at = j; } return [at, m]; };
+    const last = P.length - 1, edge = (j, s) => { while (P[j + s] && P[j + s].back === P[j].back) j += s; return j; }, ahead = (j) => { const [a, b] = P[j].p; return ((a - r) * Math.sin(h * RAD) + (b - f) * Math.cos(h * RAD)) * (P[j].back ? -1 : 1); };
+    let e = edge(this.at, 1), [at, m] = best(Math.max(edge(this.at, -1), this.at - 12), Math.min(e, this.at + 16));
+    if (m > 1.5) { const way = this.sense ? this.sense < 0 : P[this.at].back, [j, n] = best(0, last, (k) => P[k].back === way); if (j >= 0 && n < 1) { at = j; m = n; e = edge(at, 1); } } // it came back to the plan somewhere else
+    if (e < last && Math.hypot(P[e].p[0] - r, P[e].p[1] - f) < 2.5 && (ahead(e) < 0.7 || (this.sense && this.sense < 0 !== P[e].back))) { at = e + 1; e = edge(at, 1); }
+    this.at = at; const i = P[Math.min(e, at + 2)].p[3]; let z = at; while (z < e && P[z + 1].p[3] <= i) z++;
+    return { back: P[at].back, R: d.steps[i][1], stop: P[z].p, off: m > 1.5, end: e === last && ahead(last) < 0.8 };
+  }
 
   // Returns what just happened: 'cone', 'kerb', 'lost', 'done' or null.
   update(dt, car, bumped) {
@@ -71,6 +85,7 @@ export class Drill {
     const wheels = { ...me, hl: 1.55, hw: 0.86 }, on = (d.kerbs || []).some(([r0, f0, r1, f1]) => { if (r < r0 - 3 || r > r1 + 3) return false; const p = place(d, (r0 + r1) / 2, (f0 + f1) / 2); return overlap(wheels, { ...p, hl: (f1 - f0) / 2, hw: (r1 - r0) / 2 }); });
     if (on && !this.kerbOn) { this.kerbs++; this.marks.push([r, f]); what = 'kerb'; } this.kerbOn = on;
     if (d.weave) { const c = d.cones[this.gate]; if (c && f > c[1]) { if (Math.sign(r) !== (this.gate % 2 ? -1 : 1)) { this.lost = true; return 'lost'; } this.gate++; } }
+    this.now = this.advice(r, f, h);
     // Standing still for a second in the box, facing the right way, is the end of it.
     const [R, F, H] = d.to, a = ((h - H + 540) % 360) - 180, s = Math.sin(H * RAD), c = Math.cos(H * RAD), across = (r - R) * c - (f - F) * s, along = (r - R) * s + (f - F) * c, near = Math.hypot(across, along);
     this.still = car.speed < 0.08 && this.run > 2 ? this.still + dt : 0; this.hint = '';
@@ -106,8 +121,10 @@ export function plan(d, down = null, alone = false, run = null) { // run: also t
 }
 
 const pics = new Map();
-export function drawPlan(g, w, h, run, car) { // the live map: the same plan, with the car where it is now
+export function drawPlan(g, w, h, run, car, dot = false) { // the live map: the same plan, with the car where it is now
+  // Close enough to see the gaps, so a long exercise scrolls along with the car. dot: mark where the next change is
   const d = run.drill, key = `${d.id}:${[...run.down.keys()].join()}`; let im = pics.get(key); if (!im) { if (pics.size > 24) pics.clear(); im = new Image(); im.src = `data:image/svg+xml,${encodeURIComponent(plan(d, run.down, true))}`; pics.set(key, im); }
-  const [r0, f0, r1, f1] = d.view, k = Math.min(w / (r1 - r0), h / (f1 - f0)), x = (w - (r1 - r0) * k) / 2, y = (h - (f1 - f0) * k) / 2; g.fillStyle = '#20272c'; g.fillRect(0, 0, w, h); if (im.complete && im.naturalWidth) { g.drawImage(im, x, y, (r1 - r0) * k, (f1 - f0) * k); drawPlan.last = im; } else if (drawPlan.last?.key === d.id) g.drawImage(drawPlan.last, x, y, (r1 - r0) * k, (f1 - f0) * k); im.key = d.id;
-  const [r, f, a] = local(d, car); g.save(); g.translate(x + (r - r0) * k, y + (f1 - f) * k); g.rotate(a * RAD); g.fillStyle = '#2f8dff'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.roundRect(-HW * k, -HL * k, HW * 2 * k, HL * 2 * k, 0.4 * k); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -1.7 * k); g.lineTo(0.55 * k, -0.7 * k); g.lineTo(-0.55 * k, -0.7 * k); g.fill(); g.restore();
+  const [r, f, a] = local(d, car), [r0, f0, r1, f1] = d.view, k = Math.max(Math.min(w / (r1 - r0), h / (f1 - f0)), Math.min(w, h) / 27), slide = (size, len, at) => (len * k <= size ? (size - len * k) / 2 : Math.max(size - len * k, Math.min(0, size / 2 - at * k))), x = slide(w, r1 - r0, r - r0), y = slide(h, f1 - f0, f1 - f); g.fillStyle = '#20272c'; g.fillRect(0, 0, w, h); if (im.complete && im.naturalWidth) { g.drawImage(im, x, y, (r1 - r0) * k, (f1 - f0) * k); drawPlan.last = im; } else if (drawPlan.last?.key === d.id) g.drawImage(drawPlan.last, x, y, (r1 - r0) * k, (f1 - f0) * k); im.key = d.id;
+  g.save(); g.translate(x + (r - r0) * k, y + (f1 - f) * k); g.rotate(a * RAD); g.fillStyle = '#2f8dff'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.roundRect(-HW * k, -HL * k, HW * 2 * k, HL * 2 * k, 0.4 * k); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -1.7 * k); g.lineTo(0.55 * k, -0.7 * k); g.lineTo(-0.55 * k, -0.7 * k); g.fill(); g.restore();
+  if (dot && run.now?.stop) { const [p, q] = run.now.stop; g.beginPath(); g.arc(x + (p - r0) * k, y + (f1 - q) * k, 15, 0, 7); g.fillStyle = '#fff'; g.strokeStyle = '#14171a'; g.lineWidth = 7; g.stroke(); g.fill(); }
 }

@@ -27,6 +27,7 @@ The first chapter, *The car's controls*, is in an empty town with nothing marked
 *Practice yard* on the home screen has seven short exercises on an empty, fenced area, with no traffic: weaving between cones, reversing in a straight line, reversing round a corner, driving into a parking bay, reversing into one, turning round in a narrow road, and parking between two cars. Each takes about a minute, and you can do them in any order.
 
 - **The plan:** every exercise opens with a drawing. White is forwards, yellow is backwards. While you drive, the same plan is on the map with your car on it.
+- **Step by step:** while you drive, the sign and the voice say what to do next: which way to go, when to change gear and how far to turn the wheel. A white dot on the map marks where that changes: drive until the middle of the car is on it. If you leave the plan it says so, and you can finish your own way. Switch it off with *Help while you drive*, above the exercises.
 - **To finish:** stop with the whole car inside the green box, straight, for a second. If you are close but not there, it says what is wrong.
 - **Stars:** three for touching nothing, with at most two extra changes of direction. Two if you touch one cone or kerb, or need up to five extra changes. One for finishing. Time is shown but does not count. Your best is kept for each driver and goes into the save file.
 - **Your way:** afterwards, the plan also shows the way you went in blue, with a red cross where you touched something.
