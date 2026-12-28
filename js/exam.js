@@ -402,8 +402,9 @@ export class Exam {
     // Turning left across oncoming traffic.
     const turned = wrap(c.psi - PSI[e.dir]);
     if (e.node.type !== 'round' && e.node.type !== 'bend' && turned > 0.45 && !e.crossed && v > 0.8) { e.crossed = true; if (TR.conflicts(e.node, e.dir, 3, c, 1.8).some((o) => o.w.dir === mod4(e.dir + 2))) this.fault('giveWay'); }
-    // Someone had to brake hard because of us.
-    for (const o of TR.movers) if (o.blockedBy === c && o.a < -6 && o.v > 3.5 && v > 0.3 && Math.cos(o.psi - c.psi) < 0.8) this.fault('evasive', 12);
+    // Someone who had priority over us had to brake hard. If they should have given way, it is their mistake.
+    const hard = TR.movers.filter((o) => o.blockedBy === c && o.a < -6 && o.v > 3.5 && v > 0.3 && Math.cos(o.psi - c.psi) < 0.8);
+    if (hard.length) { const first = TR.conflicts(e.node, e.dir, turned > 0.45 ? 3 : turned < -0.45 ? 1 : 0, c, 6); if (hard.some((o) => first.includes(o))) this.fault('evasive', 12); }
     // Out the other side.
     if (w.edge && (w.edge !== e.node.arms[mod4(e.dir + 2)] || w.sense !== (e.dir < 2 ? 1 : -1))) {
       const rel = mod4(w.dir - e.dir), n = e.node; this.entry = null; this.redHold = null;

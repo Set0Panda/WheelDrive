@@ -225,15 +225,19 @@ export class CityTraffic extends Traffic {
   get wanted() { return this.count ? Math.min(40, Math.round(this.count * 1.5)) : 0; }
 
   spawn(c) {
-    if (c.src) { c.gone = true; return; }
-    const T = this.town, P = this.player, now = performance.now();
+    if (c.src) { c.gone = true; return; } if (c.rest > this.time && c.rest < this.time + 2) return; // no room for it a moment ago
+    let found = false; const T = this.town, P = this.player, now = performance.now();
     if (!this.pool || now - this.poolT > 1500) { this.poolT = now; this.pool = T.edges.filter((e) => e.ok && e.len > 18 && Math.hypot(clamp(P.x, e.x0, e.x1) - P.x, clamp(P.z, e.z0, e.z1) - P.z) < 210); }
     const most = c.bus ? 240 : 50; for (let tries = 0; tries < most || !c.path && tries < 500; tries++) { // a bus needs a wide street, and there may be none close by
       const e = pick(this.pool.length && tries < most - 5 ? this.pool : T.edges), sense = e.oneway || pick([1, -1]); if (e.c < 1 && (c.bus || Math.random() < 0.7) || c.bus && tight(e) || !e.ok || e.rural && (c.rider || c.bus)) continue; const path = T.lanePath(e, sense, c.rider || c.bus ? 0 : Math.floor(Math.random() * T.count(e, sense))), s = Math.random() * Math.max(0, path.len - 8);
-      Object.assign(c, { loose: null, hazard: false, ease: 0, repaired: true, path, s, v: 4, a: 0, stuck: 0, waited: 0, ind: 0, next: null, q: null, pass: null, back: null, served: null, dwell: 0, side: 0 }); this.place(c);
-      const d = Math.hypot(c.x - P.x, c.z - P.z); if (d > (P.v > 0 || tries > 30 ? 85 : 45) && d < (c.rider ? 190 : 260) && this.movers.every((o) => o === c || Math.hypot(o.x - c.x, o.z - c.z) > 13 + extra(o) + extra(c)) && !this.hz.vans.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 26 + extra(c))) break;
+      Object.assign(c, { loose: null, hazard: false, ease: 0, repaired: true, path, s, v: 4, a: 0, stuck: 0, waited: 0, ind: 0, next: null, q: null, pass: null, back: null, served: null, dwell: 0, side: 0, nx: 0, nz: 0 }); this.place(c);
+      const d = Math.hypot(c.x - P.x, c.z - P.z); if (d > (P.v > 0 || tries > 30 ? 85 : 45) && d < (c.rider ? 190 : 260) && this.movers.every((o) => o === c || Math.hypot(o.x - c.x, o.z - c.z) > 13 + extra(o) + extra(c)) && !this.hz.vans.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 26 + extra(c))) { found = true; break; }
     }
-    this.plan(c); c.w = this.on(c);
+    if (!found) { // the streets round here are full or too few: it waits far away, and tries again in a second
+      let far = null, most = 0; for (const e of T.edges) { if (!e.ok || e.len < 18) continue; const d = Math.hypot(e.x0 - P.x, e.z0 - P.z); if (d > most) { most = d; far = e; } }
+      if (far) { c.path = T.lanePath(far, 1, 0); c.s = 0; this.place(c); } c.x = P.x + 3000 + (c.id + (c.rider ? 100 : 0)) * 40; c.z = P.z + 3000; c.v = 0; c.rest = this.time + 0.7 + Math.random() * 0.6;
+    } else c.rest = 0;
+    this.plan(c); c.w = found ? this.on(c) : null;
   }
   on(c) { const p = c.path; if (p.turn) return { node: p.node, turn: p }; const s = p.s0 + c.s, e = p.edge; return { edge: e, sense: p.sense, s, u: p.sense > 0 ? s : e.len - s, rem: p.len - c.s, dest: this.town.dest(e, p.sense), dir: p.psi1, lane: p.lane }; }
 
@@ -281,7 +285,7 @@ export class CityTraffic extends Traffic {
       if (p.turn) slow(turnV(p)); else {
         const e = p.edge, k = p.sense; slow(e.ring ? 6.5 : e.limit / 3.6 * (0.84 + (c.id % 4) * 0.03));
         for (const q of e.stops[k]) {
-          const far = q.s - p.s0 + d - 2.4 - x0; if (far < -1.2 || c.stopped === q) continue; if (q.kind === 3) { const l = T.light(q, this.time); if (l === 'r' || l === 'a' && far > c.v * c.v / 6) stop = Math.min(stop, far - 0.4); }
+          const far = q.s - p.s0 + d - 2.4 - x0; if (far < -1.2 || c.stopped === q) continue; if (q.kind === 3) { const l = T.light(q, this.time); if (l === 'r' || l === 'a' && far > c.v * c.v / 6) stop = Math.min(stop, far - 0.9); }
           else if (q.kind === 1) { stop = Math.min(stop, far - 0.2); if (far < 1.2 && c.v < 0.3 && (c.waited += dt) > 0.8) { c.stopped = q; c.waited = 0; } }
         }
         for (const z of e.zebras) if (z.peds.some((q) => q.on || q.wait && z.mid)) { const far = (k > 0 ? z.s : e.len - z.s) - p.s0 + d - 4.8 - x0; if (far > -1.5) stop = Math.min(stop, far); }

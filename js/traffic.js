@@ -33,7 +33,7 @@ export class Traffic {
     const T = this.town, P = this.player;
     for (let tries = 0; tries < 60; tries++) {
       const e = pick(T.edges); if ((c.rider || c.bus) && e.rural || c.bus && e.oneway) continue; const sense = e.oneway || pick([1, -1]), path = T.lanePath(e, sense, e.lanes === 2 && !c.rider ? pick([0, 1]) : 0), s = 4 + Math.random() * Math.max(1, path.len - 20);
-      Object.assign(c, { loose: null, hazard: false, ease: 0, repaired: true, path, s, v: 5, a: 0, stuck: 0, waited: 0, ind: 0, next: null, pass: null, back: null, served: null, dwell: 0, side: 0 }); this.place(c);
+      Object.assign(c, { loose: null, hazard: false, ease: 0, repaired: true, path, s, v: 5, a: 0, stuck: 0, waited: 0, ind: 0, next: null, pass: null, back: null, served: null, dwell: 0, side: 0, nx: 0, nz: 0 }); this.place(c);
       if (Math.hypot(c.x - P.x, c.z - P.z) > 70 && this.movers.every((o) => o === c || Math.hypot(o.x - c.x, o.z - c.z) > 14 + extra(o) + extra(c)) && !this.hz.vans.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 26 + extra(c))) break;
     }
     this.plan(c); c.w = T.where(c.x, c.z, c.psi);
@@ -63,7 +63,7 @@ export class Traffic {
   axle(c, d, w) { let x = 0, z = 0, n = 0; for (let i = -3; i <= 3; i++) { const k = 4 - Math.abs(i), p = this.spot(c, d + w * i / 3); x += p[0] * k; z += p[1] * k; n += k; } return [x / n, z / n]; }
   pose(c, d = 0) { // where it is, or will be d metres further on
     const f = c.bus ? 2.95 : c.rider ? 0.55 : 1.35, b = c.bus ? -2.75 : -f, w = c.bus ? 4 : c.rider ? 2.6 : 4.2; this.lead = d; const [ax, az] = this.axle(c, f + d, w), [bx, bz] = this.axle(c, b + d, w), psi = Math.atan2(ax - bx, az - bz), r = c.side || 0;
-    this.lead = 0; return { x: (ax + bx) / 2 - Math.cos(psi) * r, z: (az + bz) / 2 + Math.sin(psi) * r, psi };
+    this.lead = 0; return { x: (ax + bx) / 2 - Math.cos(psi) * r + (c.nx || 0), z: (az + bz) / 2 + Math.sin(psi) * r + (c.nz || 0), psi };
   }
   place(c) {
     const { x, z, psi } = this.pose(c); c.x = x; c.z = z; c.psi = c.ease ? c.psi + wrap(psi - c.psi) * 0.06 : psi; if (c.ease) { c.x += c.from.x * c.ease; c.z += c.from.z * c.ease; } // cyclists keep to the right of the lane
@@ -74,7 +74,7 @@ export class Traffic {
   guard(c, near) {
     let free = Infinity; const reach = c.v * c.v / 8 + 1.2, ahead = {}; let m = 0.12; const at = (d) => (ahead[`${m},${d}`] ??= this.body(c, this.pose(c, d), m)), mine = c.hl || 2.13;
     for (const b of near) {
-      if (c.eased === b || c.stuck > 5 && b.stuck > 5 && b.path && !b.loose && b.eased !== c && !this.yields(c, b)) { if (overlap(this.body(c, c, 0.12), this.body(b))) { c.eased = b; continue; } c.eased = null; } // wedged side by side: the one in front goes, the other waits until it is clear
+      if (c.eased === b || c.stuck > 5 && b.stuck > 5 && b.path && !b.loose && (c.stuck > 14 || b.eased !== c && !this.yields(c, b))) { if (overlap(this.body(c, c, 0.12), this.body(b))) { c.eased = b; continue; } c.eased = null; } // wedged side by side: the one in front goes, the other waits until it is clear
       const L = mine + (b.hl || 2.13), away = Math.hypot(b.x - c.x, b.z - c.z); if (away > L + 1 + reach + (b.v + c.v) * 1.5) continue;
       m = c.stuck > 6 && b.path && !b.loose && Math.cos(b.psi - c.psi) < -0.3 ? Math.max(-0.2, 0.12 - (c.stuck - 6) * 0.06) : 0.12; // stood here for a while: they inch past with less to spare
       if (away < L + 1 + reach) { const o = this.body(b), now = overlap(this.body(c, c, m), o); let low = now?.depth || 0; for (let d = 0.4, was = 0; was < reach; was = d, d += 0.8) { const q = overlap(at(+d.toFixed(1)), o); if (!q) { low = 0; continue; } if (q.depth <= low) { low = q.depth; continue; } /* coming apart */ free = Math.min(free, was); break; } }
@@ -92,7 +92,16 @@ export class Traffic {
       if (f < -L || f > L + 12 || f < L && l > (c.hw || 0.9) + (b.hw || 0.9) + 0.6 + (c.side || 0)) continue; want = Math.max(want, 0.4 + clamp((c.stuck - 2) * 0.15, 0, 0.8));
     }
     if (want) for (const d of [(c.hl || 2.13) + 7, (c.hl || 2.13) + 3.5, c.hl || 2.13, 0]) for (const e of [0.3, 0.6, 0.9, 1.2]) { if (e > want + 0.29) break; const r = (c.hw || 0.9) + e, x = c.x + s * d - k * r, z = c.z + k * d + s * r; if ((this.crash?.room?.(x, z) ?? 9) < 0.25 || this.town.parked.some((q) => Math.hypot(q.x - x, q.z - z) < 2.4)) { want = Math.max(0, e - 0.3); break; } }
-    const by = (0.15 + c.v * 0.12) * dt; c.side = (c.side || 0) + clamp(want - (c.side || 0), c.v > 0.3 ? -by : 0, by);
+    const by = (0.15 + c.v * 0.12) * dt; c.side = (c.side || 0) + clamp(want - (c.side || 0), c.v > 0.3 ? -by : 0, by); this.shy(c, near, dt);
+  }
+  // Two that have come to touch while inching past each other lean apart, both a little, and straighten up afterwards.
+  shy(c, near, dt) {
+    let x = 0, z = 0, held = false, v = c.v; for (const b of near) {
+      if (b === c || b === this.player || b.rider || b.loose || Math.abs(b.x - c.x) > 9 || Math.abs(b.z - c.z) > 9) continue; const o = overlap(this.body(c, c, 0.14), this.body(b)); if (!o) continue; held = true; v = Math.max(v, b.v || 0);
+      if (o.depth > 0.08) { const d = (o.depth - 0.04) * (b.path ? 0.6 : 1); x += o.nx * d; z += o.nz * d; }
+    }
+    if (!held && !c.nx && !c.nz) return; const by = (held ? 0.1 + v * 0.25 : 0.05 + c.v * 0.05) * dt; if (!held) { x = -c.nx; z = -c.nz; }
+    const l = Math.hypot(x, z); if (l < 1e-3) { if (!held) c.nx = c.nz = 0; return; } const k = Math.min(1, by / l); c.nx = clamp((c.nx || 0) + x * k, -0.5, 0.5); c.nz = clamp((c.nz || 0) + z * k, -0.5, 0.5);
   }
   jammed(c) { return c.stuck > 14 && c.blockedBy?.path && !c.src && Math.hypot(c.x - this.player.x, c.z - this.player.z) > 40 && this.people.hidden(c.x, c.z); } // cars waiting for each other, out of your sight
 
