@@ -54,7 +54,8 @@ export function rate(cones, kerbs, cars, extra) { if (cars) return 1; const hits
 
 // ---- one go at an exercise
 export class Drill {
-  constructor(d) { this.drill = d; this.t = 0; this.turns = 0; this.cones = this.kerbs = this.hits = 0; this.sense = 0; this.run = 0; this.still = 0; this.done = 0; this.hint = ''; this.hitT = this.kerbT = 0; this.kerbOn = false; this.lost = false; this.gate = 0; this.from = place(d, ...d.from); this.goal = place(d, ...d.to); this.down = new Map(); }
+  constructor(d) { this.drill = d; this.t = 0; this.turns = 0; this.cones = this.kerbs = this.hits = 0; this.sense = 0; this.run = 0; this.still = 0; this.done = 0; this.hint = ''; this.hitT = this.kerbT = 0; this.kerbOn = false; this.lost = false; this.gate = 0; this.from = place(d, ...d.from); this.goal = place(d, ...d.to); this.down = new Map(); this.trail = []; this.marks = []; }
+  get standing() { const l = []; this.drill.cones?.forEach(([r, f], i) => { if (!this.down.has(i)) l.push({ ...place(this.drill, r, f), hl: CONE, hw: CONE }); }); return l; } // for the parking sensors
   get step() { return null; } // it is not one of the first lesson's steps
   get over() { return this.done > 0; }
   get extra() { return Math.max(0, this.turns - this.drill.base); }
@@ -62,13 +63,13 @@ export class Drill {
   // Returns what just happened: 'cone', 'kerb', 'lost', 'done' or null.
   update(dt, car, bumped) {
     if (this.over || this.lost) return null; const d = this.drill, [r, f, h] = local(d, car); let what = null;
-    if (car.speed > 0.05 || this.run) this.t += dt;
+    if (car.speed > 0.05 || this.run) this.t += dt; const z = this.trail.at(-1); if (!z || Math.hypot(z[0] - r, z[1] - f) > 0.3) this.trail.push([r, f]);
     if (Math.abs(car.vx) > 0.08) { const s = Math.sign(car.vx); if (s !== this.sense) { this.next = s === this.way ? (this.next || 0) + car.speed * dt : car.speed * dt; this.way = s; if (this.next > 0.3) { if (this.sense) this.turns++; this.sense = s; this.next = 0; } } else { this.next = 0; this.way = s; } this.run += car.speed * dt; }
-    if (bumped) { if (this.hitT <= 0) this.hits++; this.hitT = 1.5; } else this.hitT -= dt;
+    if (bumped) { if (this.hitT <= 0) { this.hits++; this.marks.push([r, f]); } this.hitT = 1.5; } else this.hitT -= dt;
     const me = { x: car.x, z: car.z, psi: car.psi, hl: HL, hw: HW };
-    d.cones?.forEach(([a, b], i) => { if (this.down.has(i) || Math.hypot(a - r, b - f) > 3) return; const p = place(d, a, b); if (!overlap(me, { ...p, hl: CONE, hw: CONE })) return; const v = Math.sign(car.vx) || 1, side = Math.sin(car.psi) * (p.z - car.z) - Math.cos(car.psi) * (p.x - car.x) > 0 ? 1 : -1; const s = Math.sin(car.psi), c = Math.cos(car.psi); this.down.set(i, { x: p.x + s * v * 0.9 - c * side * 0.55, z: p.z + c * v * 0.9 + s * side * 0.55, psi: car.psi + side * 0.8 }); this.cones++; what = 'cone'; });
+    d.cones?.forEach(([a, b], i) => { if (this.down.has(i) || Math.hypot(a - r, b - f) > 3) return; const p = place(d, a, b); if (!overlap(me, { ...p, hl: CONE, hw: CONE })) return; const v = Math.sign(car.vx) || 1, side = Math.sin(car.psi) * (p.z - car.z) - Math.cos(car.psi) * (p.x - car.x) > 0 ? 1 : -1; const s = Math.sin(car.psi), c = Math.cos(car.psi); this.down.set(i, { x: p.x + s * v * 0.9 - c * side * 0.55, z: p.z + c * v * 0.9 + s * side * 0.55, psi: car.psi + side * 0.8 }); this.cones++; this.marks.push([a, b]); what = 'cone'; });
     const wheels = { ...me, hl: 1.55, hw: 0.86 }, on = (d.kerbs || []).some(([r0, f0, r1, f1]) => { if (r < r0 - 3 || r > r1 + 3) return false; const p = place(d, (r0 + r1) / 2, (f0 + f1) / 2); return overlap(wheels, { ...p, hl: (f1 - f0) / 2, hw: (r1 - r0) / 2 }); });
-    if (on && !this.kerbOn) { this.kerbs++; what = 'kerb'; } this.kerbOn = on;
+    if (on && !this.kerbOn) { this.kerbs++; this.marks.push([r, f]); what = 'kerb'; } this.kerbOn = on;
     if (d.weave) { const c = d.cones[this.gate]; if (c && f > c[1]) { if (Math.sign(r) !== (this.gate % 2 ? -1 : 1)) { this.lost = true; return 'lost'; } this.gate++; } }
     // Standing still for a second in the box, facing the right way, is the end of it.
     const [R, F, H] = d.to, a = ((h - H + 540) % 360) - 180, s = Math.sin(H * RAD), c = Math.cos(H * RAD), across = (r - R) * c - (f - F) * s, along = (r - R) * s + (f - F) * c, near = Math.hypot(across, along);
@@ -87,7 +88,8 @@ export class Drill {
 }
 
 // ---- the plan of an exercise, for the cards, its page and the map
-export function plan(d, down = null, alone = false) { // alone: just the ground, for the map, where the car is drawn on top
+export function plan(d, down = null, alone = false, run = null) { // run: also the way you went, in blue
+  // alone: just the ground, for the map, where the car is drawn on top
   const [r0, f0, r1, f1] = d.view, land = d.turn && !alone, W = land ? f1 - f0 : r1 - r0, H = land ? r1 - r0 : f1 - f0, X = (r, f) => (land ? [f - f0, r - r0] : [r - r0, f1 - f]).map((v) => v.toFixed(2)).join(' '), turn = land ? 90 : 0;
   const car = (r, f, h, fill, ghost = '') => `<g transform="translate(${X(r, f)}) rotate(${h + turn})"><rect x="-.9" y="-2.13" width="1.8" height="4.26" rx=".45" fill="${fill}" ${ghost}/>${ghost ? '' : '<rect x="-.7" y="-1.05" width="1.4" height=".75" rx=".15" fill="#1c2329"/><rect x="-.7" y="1.05" width="1.4" height=".45" rx=".15" fill="#1c2329"/>'}</g>`;
   const rect = (a, b, c, e, more) => { const [x, y] = X(a, b).split(' ').map(Number), [u, v] = X(c, e).split(' ').map(Number); return `<rect x="${Math.min(x, u)}" y="${Math.min(y, v)}" width="${Math.abs(u - x)}" height="${Math.abs(v - y)}" ${more}/>`; };
@@ -98,6 +100,7 @@ export function plan(d, down = null, alone = false) { // alone: just the ground,
   const legs = route(d), head = (p, q) => Math.atan2(...(land ? [q[0] - p[0], q[1] - p[1]] : [-(q[1] - p[1]), q[0] - p[0]])) / RAD;
   for (const { back, pts } of legs) { const l = pts.filter((_, i) => i % 3 === 0 || i === pts.length - 1), z = l.at(-1), w = Math.max(0.16, Math.max(W, H) / 110); s += `<path d="M${l.map(([r, f]) => X(r, f)).join('L')}" fill="none" stroke="${back ? '#f4c81d' : '#fff'}" stroke-width="${w}" ${back ? `stroke-dasharray="${w * 4} ${w * 2.4}"` : ''}/><path transform="translate(${X(z[0], z[1])}) rotate(${head(l.at(-2), z)}) scale(${w})" d="M-3.4-3.2 2.4 0-3.4 3.2z" fill="${back ? '#f4c81d' : '#fff'}"/>`; }
   for (const [i, [r, f]] of (d.cones || []).entries()) if (!down?.has(i)) s += `<circle cx="${X(r, f).split(' ')[0]}" cy="${X(r, f).split(' ')[1]}" r="${d.turn ? 0.55 : 0.36}" fill="#ff7a1a"/>`;
+  if (run) { const w = Math.max(0.2, Math.max(W, H) / 85); s += `<path d="M${run.trail.map(([r, f]) => X(r, f)).join('L')}" fill="none" stroke="#4aa3ff" stroke-width="${w}" stroke-linejoin="round"/>`; for (const [r, f] of run.marks) s += `<path transform="translate(${X(r, f)}) scale(${w})" d="M-4-4 4 4M4-4-4 4" stroke="#ff4a3d" stroke-width="2"/>`; }
   if (!alone) s += car(d.from[0], d.from[1], d.from[2], '#fff');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" ${alone ? `width="${W * 20}" height="${H * 20}"` : ''} aria-hidden="true">${s}</svg>`;
 }

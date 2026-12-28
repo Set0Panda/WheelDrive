@@ -71,9 +71,9 @@ export class Crash {
   }
 
   // Parking sensors: metres from the front and rear bumpers to the nearest solid thing, up to 2.5.
-  sensors(car) {
+  sensors(car, more = []) {
     const sn = Math.sin(car.psi), cs = Math.cos(car.psi), out = { front: 2.5, back: 2.5 }, near = (o, d) => Math.abs(o.x - car.x) < d && Math.abs(o.z - car.z) < d, T = this.town, TR = this.traffic;
-    const list = [...this.walls.filter((w) => Math.abs(w.x - car.x) < w.hw + 6 && Math.abs(w.z - car.z) < w.hl + 6), ...this.around(car.x, car.z), ...[...T.parked.filter((q) => !q.out), ...TR.hz.vans, ...TR.movers].filter((q) => near(q, 11)).map((q) => ({ x: q.x, z: q.z, psi: q.psi, hl: q.rider ? 0.8 : q.hl || HL, hw: q.rider ? 0.3 : q.hw || HW })), ...TR.peds.filter((p) => near(p, 6)).map((p) => ({ x: p.x, z: p.z, psi: 0, hl: 0.25, hw: 0.25 }))];
+    const list = [...more, ...this.walls.filter((w) => Math.abs(w.x - car.x) < w.hw + 6 && Math.abs(w.z - car.z) < w.hl + 6), ...this.around(car.x, car.z), ...[...T.parked.filter((q) => !q.out), ...TR.hz.vans, ...TR.movers].filter((q) => near(q, 11)).map((q) => ({ x: q.x, z: q.z, psi: q.psi, hl: q.rider ? 0.8 : q.hl || HL, hw: q.rider ? 0.3 : q.hw || HW })), ...TR.peds.filter((p) => near(p, 6)).map((p) => ({ x: p.x, z: p.z, psi: 0, hl: 0.25, hw: 0.25 }))];
     for (const [k, f] of [['front', HL], ['back', -HL]]) for (const r of [-0.8, -0.4, 0, 0.4, 0.8]) {
       const x = car.x + sn * f + cs * r, z = car.z + cs * f - sn * r;
       for (const o of list) { const s = Math.sin(o.psi), c = Math.cos(o.psi), ex = x - o.x, ez = z - o.z, a = Math.max(-o.hl, Math.min(o.hl, ex * s + ez * c)), b = Math.max(-o.hw, Math.min(o.hw, ex * c - ez * s)), nx = o.x + s * a + c * b - x, nz = o.z + c * a - s * b - z, d = Math.hypot(nx, nz); if (d < out[k] && (nx * sn + nz * cs) * Math.sign(f) >= d * 0.5) out[k] = d; } // only what is beyond the bumper, not beside it

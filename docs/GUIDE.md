@@ -29,6 +29,8 @@ The first chapter, *The car's controls*, is in an empty town with nothing marked
 - **The plan:** every exercise opens with a drawing. White is forwards, yellow is backwards. While you drive, the same plan is on the map with your car on it.
 - **To finish:** stop with the whole car inside the green box, straight, for a second. If you are close but not there, it says what is wrong.
 - **Stars:** three for touching nothing, with at most two extra changes of direction. Two if you touch one cone or kerb, or need up to five extra changes. One for finishing. Time is shown but does not count. Your best is kept for each driver and goes into the save file.
+- **Your way:** afterwards, the plan also shows the way you went in blue, with a red cross where you touched something.
+- **Car:** choose it above the list of exercises. The parking sensors notice the cones too.
 - **Again:** *Back to the road* (Circle on the wheel, T on the keyboard) puts you straight back at the start.
 - The parking view helps at first. Later, try it from the cockpit with the mirrors, as in a real car.
 

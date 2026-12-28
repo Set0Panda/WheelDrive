@@ -275,7 +275,7 @@ addEventListener('error', (e) => {
 </main>
 <main id="yard" class="drawer roomy" hidden>
   <header><h1>Practice yard</h1></header>
-  <div class="body"><p>Short exercises for parking and reversing, with no traffic. White is forwards, yellow is backwards.</p><div id="yList"></div></div>
+  <div class="body"><p>Short exercises for parking and reversing, with no traffic. White is forwards, yellow is backwards.</p><label class="set"><span>Car</span><select id="yCar"></select></label><div id="yList"></div></div>
   <footer><div class="btns"><button id="yBack">Back</button></div><p class="padhelp"></p></footer>
 </main>
 <main id="brief" class="drawer" hidden>
@@ -291,7 +291,7 @@ addEventListener('error', (e) => {
 </main>
 <main id="report" class="panel wide" hidden>
   <header><h1 id="rTitle"></h1><button id="rDone" class="primary">Done</button></header>
-  <p id="rSum"></p><canvas id="rMap" width="1200" height="520" role="img" aria-label="Map of the route you drove, with your mistakes numbered as in the list"></canvas><div id="rList"></div><div class="btns"><button id="rBack" hidden>Back to my report</button><button id="rNext" class="primary" hidden></button><button id="rLesson" hidden></button><button id="rAgain">Try again</button></div>
+  <p id="rSum"></p><canvas id="rMap" width="1200" height="520" role="img" aria-label="Map of the route you drove, with your mistakes numbered as in the list"></canvas><div id="rList"></div><div class="btns"><button id="rBack" hidden>Back to my report</button><button id="rYard" hidden>Practise parking in the yard</button><button id="rNext" class="primary" hidden></button><button id="rLesson" hidden></button><button id="rAgain">Try again</button></div>
 </main>
 
 <main id="setup" class="drawer roomy" hidden>

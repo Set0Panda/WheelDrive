@@ -1,7 +1,7 @@
 // Several people on one PC. The driver at the wheel lives in the ordinary save (settings, lessons, results), so the
 // rest of the game knows nothing about this; the others wait here, and changing driver swaps the two.
 // Whatever belongs to the PC and the wheel is shared. Every other option, new ones included, is the driver's own.
-const KEY = 'wheeldrive.drivers.v1', SHARED = ['deviceId', 'profiles', 'ffb', 'gearbox', 'paddles', 'gfx', 'gfxAuto', 'volume', 'own', 'around', 'voices'], HISTORY = ['last', 'spots', 'recent', 'dest', 'tour'];
+const KEY = 'wheeldrive.drivers.v1', SHARED = ['deviceId', 'profiles', 'ffb', 'gearbox', 'paddles', 'gfx', 'gfxAuto', 'volume', 'own', 'around', 'voices'], HISTORY = ['last', 'spots', 'recent', 'dest', 'tour', 'yard'];
 export const MOST = 8;
 const obj = (x) => !!x && typeof x === 'object' && !Array.isArray(x), copy = (x) => JSON.parse(JSON.stringify(x)), fresh = () => Math.random().toString(36).slice(2, 10);
 export const cleanName = (t) => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, 20);
